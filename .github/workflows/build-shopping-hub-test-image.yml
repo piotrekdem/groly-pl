@@ -62,7 +62,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/piotrekdem/groly-pl:shopping-hub-test
+          tags: ghcr.io/piotrekdem/groly-pl:shopping-hub-test-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/piotrekdem/groly-pl
             org.opencontainers.image.revision=${{ github.sha }}
