@@ -179,6 +179,74 @@
 				}
 			]
 		}
+	] : lang === 'pl' ? [
+		{
+			section: 'Aplikacja i podstawy',
+			svg: `<rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>`,
+			items: [
+				{ title: t.settings_help_title, text: t.settings_help_description, link: { href: '/einstellungen', label: t.nav_settings } },
+				{ title: t.admin_page_title, text: t.admin_help_description },
+				{ title: t.icon_settings_title, text: t.icon_help, link: { href: '/einstellungen#app-icon', label: t.icon_settings_title } },
+				{ title: 'Obsługa jedną ręką', text: 'Groly zaprojektowano z myślą o obsłudze jedną ręką. Nowe wpisy pojawiają się na dole, a listy rozrastają się ku górze. Nawigacja i okna również otwierają się od dołu.' },
+				{ title: 'Tryb offline i synchronizacja', text: 'Możesz pracować bez połączenia z internetem. Zmiany są zapisywane na urządzeniu i automatycznie synchronizowane po ponownym połączeniu. Dane offline i oczekujące zmiany pozostają przypisane do Twojego konta podczas przełączania kont.' },
+				{ title: 'Bezpieczeństwo konta', text: 'Zmiana hasła wylogowuje pozostałe urządzenia i unieważnia stare linki resetowania hasła. Reset hasła kończy wszystkie aktywne sesje. Po wylogowaniu powiadomienia push dla tego konta na tym urządzeniu zostają wstrzymane i wracają po ponownym zalogowaniu.' },
+				{ title: 'Język', text: 'Strony logowania i zaproszeń są wyświetlane po niemiecku, angielsku lub polsku zgodnie z preferencjami przeglądarki. Po zalogowaniu możesz wybrać język w Ustawieniach. Wybór jest zapisywany na Twoim koncie.' },
+				{ title: 'Format daty i godziny', text: 'Oba formaty ustawisz w Ustawieniach → Ogólne. Groly proponuje początkowe wartości na podstawie regionu przeglądarki i zapisuje je na koncie. Ustawienia obowiązują w całej aplikacji i na pozostałych urządzeniach.' },
+				{ title: 'Aktualizacje', text: 'Gdy aktualizacja będzie gotowa, na górnym pasku pojawi się strzałka. Dotknij jej i odśwież Groly w wyświetlonym oknie.' },
+				{ title: 'Kopie zapasowe przed aktualizacją', text: 'Przed pierwszym uruchomieniem nowej wersji serwera Groly tworzy i weryfikuje kopię bazy danych oraz przesłanych obrazów w katalogu backups obok bazy. Upewnij się, że jest wystarczająco dużo wolnego miejsca. Jeśli kopia się nie powiedzie, uruchomienie zostanie zatrzymane. Kopie nie są automatycznie usuwane. Aby przywrócić dane, zatrzymaj Groly, odtwórz bazę i obrazy z tej samej kopii, a następnie uruchom odpowiedni poprzedni obraz kontenera.' },
+				{ title: 'Szybki dostęp', text: t.shortcut_help_details, link: { href: '/einstellungen/schnellzugriff', label: 'Skonfiguruj skróty' } },
+				{ title: 'Nie wyłączaj ekranu', text: 'Groly może utrzymywać ekran włączony podczas zakupów, gotowania z przepisu lub medytacji. Każdy z tych trybów można włączyć osobno w Ustawieniach.', link: { href: '/einstellungen', label: 'Zarządzaj w Ustawieniach' } }
+			]
+		},
+		{
+			section: 'Listy',
+			svg: `<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>`,
+			items: [
+				{ title: t.sort_mode_title, text: t.lists_sort_help },
+				{ title: 'Otwieranie, edycja i sortowanie', text: 'Dotknij listy, aby ją otworzyć. Przytrzymaj własną listę, aby zmienić jej nazwę, dodatkowe informacje, ikonę, sposób sortowania produktów i lokalizację. Zapisz zmiany lub anuluj, aby je odrzucić.' },
+				{ title: 'Checklisty', text: 'W sekcji Listy dotknij + i wybierz typ Checklist. Przytrzymaj listę w widoku głównym, aby ją skopiować lub ponownie otworzyć wszystkie wpisy. Dodawaj kilka wpisów z dolnego paska. Możesz tworzyć sekcje, dodawać notatki i ustawiać sekcję domyślną. Jeśli nie ustawiono domyślnej sekcji, Groly wybierze ostatnio używaną na tym urządzeniu. Postęp checklisty pokazuje liczbę ukończonych wpisów. W menu Zarządzaj możesz dodawać, zmieniać nazwy, sortować i usuwać sekcje. Wpisy można przenosić, oznaczać przypomnieniami i zapisywać jako ulubione. Przypomnienie musi najpierw zsynchronizować się z serwerem, aby mogło wysłać powiadomienie push.' },
+				{ title: 'Udostępnianie i powiadomienia', text: 'Przytrzymaj listę i otwórz Udostępnianie i członkowie, aby zapraszać użytkowników lub zarządzać dostępem. Powiadomienia dla udostępnionej listy zmienisz w edytorze listy i zatwierdzisz przyciskiem Zapisz.' },
+				{ title: 'Wykrywanie lokalizacji', text: 'Podczas edycji listy ustaw jej lokalizację. Groly może automatycznie otworzyć ją po uruchomieniu aplikacji lub powrocie do niej, gdy znajdziesz się w promieniu 100 metrów. Po dotknięciu powiadomienia push otworzy się jego właściwy cel. Lokalizacja GPS pozostaje na urządzeniu; do OpenStreetMap wysyłane są tylko zapytania o adres.', link: { href: '/einstellungen?expand=location', label: 'Włącz wykrywanie lokalizacji' } },
+				{ title: 'Dostęp do lokalizacji na iPhonie', text: 'Jeśli zainstalowana aplikacja Groly ponownie pyta o lokalizację, otwórz ten sam adres Groly w Safari. W menu strony wybierz Ustawienia witryny → Lokalizacja → Zezwalaj. Sprawdź również Ustawienia iPhone’a → Prywatność i ochrona → Usługi lokalizacji → Witryny Safari. Zachowanie uprawnień może się różnić w zależności od wersji iOS.' },
+				{ title: 'Widok listy', text: 'Wolisz zwarte wiersze zamiast kafelków? Włącz widok listy w Ustawieniach. Produkty są wyświetlane w jednej karcie z separatorami, ikonami kategorii po lewej i ilościami po prawej. Dotknięcie odhacza produkt, a przytrzymanie otwiera edycję. Ukończone produkty pozostają w osobnej, zwijanej grupie.', link: { href: '/einstellungen', label: 'Wybierz widok listy' } }
+			]
+		},
+		{
+			section: 'Produkty',
+			svg: `<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><polyline points="3 6 4 7 6 5"/><polyline points="3 12 4 13 6 11"/><polyline points="3 18 4 19 6 17"/>`,
+			items: [
+				{ title: 'Dodawanie produktów', text: 'Oddzielaj przecinkami kilka produktów, np. „2 szt. mleka, 500 g mięsa mielonego, chleb”. Ilości wpisane na początku są rozpoznawane automatycznie. Przy pustym polu pojawiają się często używane produkty, których nie ma jeszcze na liście. Podczas pisania przeszukiwana jest historia. Dotknij podpowiedzi, aby dodać produkt z podaną ilością.' },
+				{ title: 'Używanie i edycja', text: 'Dotknij produktu, aby go odhaczyć. Przytrzymaj go, aby edytować lub usunąć. W oknie edycji możesz wybrać inną listę zakupów i zapisać produkt, aby go przenieść. Dostępne są listy, do których masz uprawnienia zapisu. Offline możesz wybrać listy wcześniej załadowane na urządzeniu.' },
+				{ title: 'Kategorie', text: 'Groly automatycznie rozpoznaje produkty i dobiera ikony kategorii lub konkretnych produktów. Przytrzymaj produkt, aby zmienić kategorię albo wrócić do ustawienia Automatycznie. Aplikacja zapamiętuje wybór dla produktów o tej samej nazwie. W Ustawieniach → Listy zakupów → Sortowanie produktów wybierzesz sortowanie według kategorii, A–Z, Z–A lub bez sortowania.', link: { href: '/einstellungen/kategorien', label: 'Ustaw sortowanie produktów' } },
+				{ title: 'Ulubione', text: 'Przytrzymaj produkt i dotknij gwiazdki obok ilości. Przez + → Ulubione szybko dodasz zapisane produkty. Przytrzymanie ulubionego elementu pozwala edytować nazwę, ilość i kategorię. Ulubione działają offline po wcześniejszym załadowaniu na urządzeniu, a zmiany synchronizują się po ponownym połączeniu.' }
+			]
+		},
+		{
+			section: 'Trackery',
+			svg: `<path d="M3 3v18h18"/><path d="m7 15 3-3 3 2 4-5"/>`,
+			items: [
+				{ title: 'Dzisiaj i historia', text: 'Wspólny nagłówek trackera zawiera widoki Dzisiaj, Historia oraz — jeśli włączono — Odżywianie. Przełączaj daty strzałkami pod nagłówkiem. Przycisk + otwiera szybkie rejestrowanie. Dotknij karty trackera, aby rozwinąć ją i zarządzać wpisami. Historia grupuje dane według dnia, tygodnia lub miesiąca.' },
+				{ title: 'Eksport PDF', text: 'W widoku historii wybierz zakres dat i sekcje raportu w eksporcie PDF. Do pobrania danych raportu wymagane jest połączenie z serwerem. Jeśli eksport się nie powiedzie, wybór pozostanie w oknie i możesz spróbować ponownie po połączeniu.' },
+				{ title: 'Suplementy i przypomnienia', text: 'Dodawaj suplementy w sekcji Zarządzaj, podając nazwę, jednostkę i opcjonalne składniki odżywcze. Przypomnienia zaplanujesz ikoną dzwonka. Rejestracja przyjęcia do 45 minut przed przypomnieniem oznacza je jako zrealizowane. Tygodniowy plan pokazuje zaplanowane i przyjęte dawki.', link: { href: '/tracker/verwalten', label: 'Otwórz zarządzanie' } },
+				{ title: 'Woda', text: 'Włącz tracker wody w sekcji Zarządzaj. Dodawaj ilość przez kartę, ustaw dzienny cel i rozwiń kartę, aby sprawdzić lub usunąć wpisy.' },
+				{ title: 'Kofeina', text: 'Zapisz używane napoje i rejestruj je na karcie kofeiny. Groly zlicza objętość i ilość kofeiny w ramach dziennego limitu. Napoje i limit edytujesz w sekcji Zarządzaj.' },
+				{ title: 'Medytacja', text: 'Wybierz gotowy czas lub ustaw własny i uruchom timer. Czas przygotowania, dźwięki, dzienny cel i dni przypomnień ustawisz w sekcji Zarządzaj. Zapisywane jest również wcześniejsze zakończenie sesji.' },
+				{ title: 'Dziennik nastroju', text: 'Zapisuj nastrój i poziom energii w skali od 1 do 5. Opcjonalnie dodaj emocje, aktywności, kontekst, wdzięczność lub notatkę. Historia pozwala przeglądać wpisy z poprzednich dni i tygodni.' },
+				{ title: 'Odżywianie', text: 'Rejestruj posiłki przez wyszukiwanie produktów, skanowanie kodów kreskowych lub wpisanie własnych wartości odżywczych. Bilans dnia pokazuje kalorie i makroskładniki. Zapisuj ulubione produkty i posiłki, ustawiaj dzienne cele i przypisuj wartości odżywcze do przepisów, aby rejestrować je według porcji.' }
+			]
+		},
+		{
+			section: 'Przepisy',
+			svg: `<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>`,
+			items: [
+				{ title: 'Tworzenie i importowanie', text: 'Przez + utworzysz przepis ręcznie lub zaimportujesz go z publicznej strony zawierającej zgodne dane strukturalne. Jeśli import się nie powiedzie, Groly wyświetli informację. Możesz wkleić kilka wierszy składników, a aplikacja rozdzieli ilość, jednostkę i nazwę.' },
+				{ title: 'Gotowanie i zakupy', text: 'Podczas gotowania wszystkie składniki pozostają czytelne. Dotknij ikony torby, wybierz składniki i docelową listę zakupów, a następnie zatwierdź wybór. Wybór składników jest zapamiętywany dla każdego przepisu. W oknie możesz również utworzyć nową listę.' },
+				{ title: 'Plan posiłków', text: 'Planuj kilka posiłków na każdy dzień, dostosowuj liczbę porcji i dodawaj składniki pojedynczego dania lub całego tygodnia do listy zakupów. Nowe plany korzystają z lokalnej daty urządzenia.' },
+				{ title: 'Organizacja i zapamiętywanie', text: 'Wspólny nagłówek zawiera przepisy i plan tygodniowy. Przepisy są grupowane według kategorii. Podczas tworzenia lub edycji możesz wybrać kategorię albo utworzyć nową. Dodawaj tagi, filtruj po nich i zmieniaj kolejność przepisów w menu sortowania. Przepisy bez kategorii są dostępne w osobnej grupie.' },
+				{ title: 'Przepisy offline', text: 'Wcześniej otwarte przepisy wraz ze składnikami i instrukcjami są dostępne offline. Przepisy, które nie zostały jeszcze zapisane na tym urządzeniu, wyświetlają informację o braku połączenia i przycisk ponownego załadowania.' }
+			]
+		}
+
 	] : [
 		{
 			section: 'App & Grundlagen',
@@ -387,10 +455,10 @@
 	<!-- Header -->
 	<div class="px-6 mb-4 shrink-0">
 		<h2 id="info-modal-title" class="text-lg font-bold" style="color: var(--color-on-surface)">
-			{lang === 'en' ? 'How to use' : 'Bedienung'}
+			{lang === 'pl' ? 'Instrukcja obsługi' : lang === 'en' ? 'How to use' : 'Bedienung'}
 		</h2>
 		<p class="text-xs mt-0.5" style="color: var(--color-on-surface-variant)">
-			{lang === 'en' ? 'Choose a topic' : 'Thema auswählen'}
+			{lang === 'pl' ? 'Wybierz temat' : lang === 'en' ? 'Choose a topic' : 'Thema auswählen'}
 		</p>
 	</div>
 
@@ -458,7 +526,7 @@
 			class="w-full py-3.5 rounded-full text-sm font-semibold focus-visible:outline-none focus-visible:ring-2"
 			style="background-color: var(--bubble-interactive-bg); border: 1px solid var(--bubble-interactive-border); color: var(--color-on-surface-variant); --tw-ring-color: var(--color-primary)"
 		>
-			{lang === 'en' ? 'Done' : 'Fertig'}
+			{lang === 'pl' ? 'Gotowe' : lang === 'en' ? 'Done' : 'Fertig'}
 		</button>
 	</div>
 </div>
