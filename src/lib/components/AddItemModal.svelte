@@ -38,7 +38,7 @@
 	const lang = $derived(userSettings.lang ?? 'de');
 	const effectiveCategory = $derived(getCategoryForItem(name || item?.name || '', categoryOverride));
 	const categoryLabel = $derived(
-		categoryOverride ? CATEGORY_LABELS[categoryOverride]?.[lang] ?? categoryOverride : (lang === 'en' ? 'Automatic' : 'Automatisch')
+		categoryOverride ? CATEGORY_LABELS[categoryOverride]?.[lang] ?? categoryOverride : (lang === 'pl' ? 'Automatycznie' : lang === 'en' ? 'Automatic' : 'Automatisch')
 	);
 
 	const isNumeric = $derived(/^\d+$/.test(quantityInfo.trim()) || quantityInfo.trim() === '');
