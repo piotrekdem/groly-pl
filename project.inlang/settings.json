@@ -3,7 +3,8 @@
   "baseLocale": "de",
   "locales": [
     "de",
-    "en"
+    "en",
+    "pl"
   ],
   "modules": [
     "https://cdn.jsdelivr.net/npm/@inlang/plugin-message-format@4.6.1/dist/index.js"
