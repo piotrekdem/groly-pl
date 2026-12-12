@@ -74,8 +74,8 @@ function num(v: unknown): number | null {
 function extractName(product: OffProduct, lang: 'de' | 'en' | 'pl' = 'de'): string | null {
 	const name =
 		(lang === 'pl' ? product.product_name_pl?.trim() : lang === 'de' ? product.product_name_de?.trim() : product.product_name?.trim()) ||
-		product.product_name_de?.trim() ||
 		product.product_name?.trim() ||
+		product.product_name_de?.trim() ||
 		'';
 	if (!name) return null;
 	const brand = product.brands?.split(',')[0]?.trim() || '';
