@@ -1,4 +1,5 @@
 import { parsePublicRecipeUrl } from './recipeImportSecurity';
+import { findRecipeInMicrodata } from './recipeImportMicrodata';
 
 export type ImportedIngredient = {
 	amount: string | null;
@@ -304,6 +305,7 @@ export function parseRecipeHtml(html: string, baseUrl?: string): ImportedRecipe 
 		schema = findRecipeInJsonLd(block);
 		if (schema) break;
 	}
+	if (!schema) schema = findRecipeInMicrodata(html);
 	if (!schema) return null;
 	const jsonLdIndex = buildJsonLdIndex(blocks, baseUrl);
 
