@@ -274,4 +274,13 @@ describe('subgroup icons', () => {
 		expect(getCategoryForItem('Paprika').svgContent).not.toBe(getCategoryForItem('Karotte').svgContent);
 		expect(getCategoryForItem('Mango').svgContent).toBe(getCategoryByKey('obst').svgContent);
 	});
+
+	it('resolves common Polish shopping terms to the correct aisles', () => {
+		expect(resolveItem('jabłka')).toMatchObject({ categoryKey: 'obst' });
+		expect(resolveItem('łosoś')).toMatchObject({ categoryKey: 'fleisch' });
+		expect(resolveItem('mleko')).toMatchObject({ categoryKey: 'milch' });
+		expect(resolveItem('ryż')).toMatchObject({ categoryKey: 'nudeln' });
+		expect(resolveItem('płyn do naczyń')).toMatchObject({ categoryKey: 'haushalt' });
+		expect(resolveItem('szampon')).toMatchObject({ categoryKey: 'koerperpflege' });
+	});
 });
