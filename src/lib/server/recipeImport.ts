@@ -244,7 +244,7 @@ export function parseIngredient(raw: string): ImportedIngredient {
 	// Some sites place the quantity after the ingredient name. Accept only known
 	// measurement units so notes such as "9-10 kotletów" remain part of the name.
 	const units = 'kg|mg|g|dag|dkg|ml|cl|dl|l|szt(?:\\.|uki?|uk)?|łyżeczk(?:a|i|ę|ek)|łyżk(?:a|i|ęk)|szklank(?:a|i)|opakowan(?:ie|ia|ień)';
-	const trailing = text.match(new RegExp(`^(.+?)\\s+((?:około\\s*)?${number})\\s*(${units})\\.?\\s*(.*)$`, 'iu'));
+	const trailing = text.match(new RegExp(`^(.+?)\\s*((?:około\\s*)?${number})\\s*(${units})\\.?\\s*(.*)$`, 'iu'));
 	if (trailing) {
 		const name = [trailing[1], trailing[4]].filter(Boolean).join(' ').trim();
 		return {
