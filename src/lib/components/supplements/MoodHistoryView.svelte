@@ -450,7 +450,7 @@
 					</div>
 					<div class="flex-1 min-w-0">
 						<div class="text-[11px] font-medium tabular-nums" style="color: var(--color-on-surface-variant)">
-							{displayDate(new Date(previewedDate + 'T12:00:00'), { weekday: 'long', day: 'numeric', month: 'long' }, currentLang() === 'en' ? 'en-US' : 'de-DE')}
+							{displayDate(new Date(previewedDate + 'T12:00:00'), { weekday: 'long', day: 'numeric', month: 'long' }, currentLang())}
 						</div>
 					<div class="text-sm font-bold truncate" style="color: {pLevel.color}">{pLabel}</div>
 					<div class="text-[11px] font-semibold" style="color:var(--color-on-surface-variant)">{t.mood_energy_short}: {pEntry.energy ?? '–'}/5</div>
