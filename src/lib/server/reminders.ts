@@ -220,7 +220,7 @@ async function checkMeditationReminders() {
 				}
 
 				const lang = getUserLang(settings ? JSON.stringify(settings) : null);
-				const title = 'Meditacja';
+				const title = lang === 'pl' ? 'Medytacja' : 'Meditation';
 				const body = lang === 'pl' ? 'Czas na codzienną medytację' : lang === 'en' ? 'Time for your daily meditation' : 'Zeit für deine tägliche Meditation';
 				return sendPushToUser(s.userId, { title, body, url: '/tracker?action=log-meditation', tag: 'meditation-reminder' });
 			} catch { /* skip invalid */ }
