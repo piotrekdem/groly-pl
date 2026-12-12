@@ -448,7 +448,7 @@
 		<SettingsGroup id="general" label={t.settings_group_general} bind:open={openedGroups.general}>
 			{#snippet icon()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v5m0 4v7M12 4v9m0 4v3M20 4v1m0 4v11M1 9h6m2 4h6m2-8h6"/></svg>{/snippet}
 			<div class="settings-surface">
-				<SettingsSelectRow label={t.language} value={currentLang()} options={[{ value: 'de', label: t.language_de }, { value: 'en', label: t.language_en }, { value: 'pl', label: t.language_pl }, { value: 'pl', label: t.language_pl }]} onchange={(value) => setLang(value as 'de' | 'en' | 'pl')}>
+				<SettingsSelectRow label={t.language} value={currentLang()} options={[{ value: 'de', label: t.language_de }, { value: 'en', label: t.language_en }, { value: 'pl', label: t.language_pl }]} onchange={(value) => setLang(value as 'de' | 'en' | 'pl')}>
 					{#snippet icon()}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>{/snippet}
 				</SettingsSelectRow>
 				<SettingsSelectRow label={t.settings_date_format} value={userSettings.dateFormat ?? storedFormats.dateFormat ?? ''} options={dateFormats}
