@@ -31,6 +31,10 @@ const PL_SHORT: Record<string, string> = {
 	'Kapsel': 'kaps.', 'Tablette': 'tabl.', 'Stück': 'szt.', 'Portion': 'por.', 'g': 'g', 'ml': 'ml'
 };
 
+const PL_SHORT: Record<string, string> = {
+	'Kapsel': 'kaps.', 'Tablette': 'tabl.', 'Stück': 'szt.', 'Portion': 'por.', 'g': 'g', 'ml': 'ml'
+};
+
 const EN_SHORT: Record<string, string> = {
 	'Kapsel': 'Cap.',
 	'Tablette': 'Tab.',
