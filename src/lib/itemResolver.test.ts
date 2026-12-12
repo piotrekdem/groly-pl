@@ -283,5 +283,9 @@ describe('subgroup icons', () => {
 		expect(resolveItem('jabłka')).toMatchObject({ categoryKey: 'obst', visualGroup: 'apple' });
 		expect(resolveItem('łosoś')).toMatchObject({ categoryKey: 'fleisch', visualGroup: 'fish' });
 		expect(resolveItem('herbata')).toMatchObject({ categoryKey: 'getraenke', visualGroup: 'tea' });
+		expect(resolveItem('ryba mrożona')).toMatchObject({ categoryKey: 'tiefkuehl', visualGroup: 'fish' });
+		expect(resolveItem('paluszki rybne')).toMatchObject({ categoryKey: 'tiefkuehl', visualGroup: 'fish' });
+		expect(resolveItem('papryka')).toMatchObject({ categoryKey: 'obst', visualGroup: 'bell-pepper' });
+		expect(resolveItem('sos sojowy')).toMatchObject({ categoryKey: 'gewuerze', visualGroup: 'oil-bottle' });
 	});
 });
