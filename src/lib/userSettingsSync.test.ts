@@ -145,6 +145,5 @@ describe('user settings patches', () => {
 		expect(hasExplicitUserLanguage({ lang: 'pl' })).toBe(true);
 		expect(sanitizeUserSettingsPatch({ lang: 'pl' })).toEqual({ lang: 'pl' });
 		expect(sanitizeUserSettingsPatch({ lang: 'xx' })).toBeNull();
-		expect(hasExplicitUserLanguage({ lang: 'pl' })).toBe(true);
 	});
 });
