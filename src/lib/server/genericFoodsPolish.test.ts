@@ -6,7 +6,7 @@ describe('Polish nutrition catalogue', () => {
 	it('provides a Polish display name for every seeded generic food', () => {
 		for (const food of GENERIC_FOODS) {
 			const localized = POLISH_GENERIC_FOODS[food.id];
-			expect(localized, `missing Polish name for ${food.id}`).toBeTruthy();
+			if (!localized) throw new Error(`Missing Polish name for ${food.id}`);
 			expect(localized.split('|')[0].trim().length).toBeGreaterThan(0);
 		}
 		expect(Object.keys(POLISH_GENERIC_FOODS)).toHaveLength(GENERIC_FOODS.length);
