@@ -62,35 +62,25 @@
 		const lang = currentLang();
 		const kw = kwNumber(monday);
 		const sunday = weekDays[6];
-		if (userSettings.dateFormat) return `KW\u00a0${kw} · ${formatDayDate(monday)} – ${formatDayDate(sunday)}`;
+		const weekLabel = lang === 'pl' ? 'Tydz.' : lang === 'en' ? 'Week' : 'KW';
+		if (userSettings.dateFormat) return `${weekLabel}\u00a0${kw} · ${formatDayDate(monday)} – ${formatDayDate(sunday)}`;
 		const fmtDay = (d: Date) => d.getDate() + '.';
-		const fmtMonth = (d: Date) => {
-			const months = lang === 'en'
-				? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-				: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-			return months[d.getMonth()];
-		};
+		const fmtMonth = (d: Date) => new Intl.DateTimeFormat(lang, { month: 'short' }).format(d).replace(/\\.$/, '');
 		const sameMonth = monday.getMonth() === sunday.getMonth();
 		const range = sameMonth
 			? `${fmtDay(monday)}–${fmtDay(sunday)} ${fmtMonth(sunday)}`
 			: `${fmtDay(monday)} ${fmtMonth(monday)} – ${fmtDay(sunday)} ${fmtMonth(sunday)}`;
-		return `KW\u00a0${kw} · ${range}`;
+		return `${weekLabel}\u00a0${kw} · ${range}`;
 	});
 
 	const dayLabels = $derived.by(() => {
 		const lang = currentLang();
-		return lang === 'en'
-			? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-			: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+		return weekDays.map(day => new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(day).replace(/\\.$/, '').slice(0, 2));
 	});
 
 	function formatDayDate(d: Date): string {
 		if (userSettings.dateFormat) return formatDateKey(toLocalDateKey(d), userSettings.dateFormat, false);
-		const lang = currentLang();
-		const months = lang === 'en'
-			? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-			: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-		return `${d.getDate()}. ${months[d.getMonth()]}`;
+		return new Intl.DateTimeFormat(currentLang(), { day: 'numeric', month: 'short' }).format(d);
 	}
 
 	// --- Plan entries (multiple per day) ---
@@ -582,7 +572,7 @@
 				<!-- Right: + button (always visible) -->
 				<button
 					onclick={() => openPicker(date)}
-					aria-label={currentLang() === 'en' ? 'Add meal' : 'Mahlzeit hinzufügen'}
+					aria-label={currentLang() === 'pl' ? 'Dodaj posiłek' : currentLang() === 'en' ? 'Add meal' : 'Mahlzeit hinzufügen'}
 					class="flex-shrink-0 w-7 h-7 flex items-center justify-center active:opacity-60 self-start mt-0.5"
 					style="color: var(--color-primary)"
 				>
@@ -612,14 +602,14 @@
 			{longPressEntry.recipeTitle ?? longPressEntry.note ?? ''}
 		</p>
 		<p class="text-xs mb-4" style="color: var(--color-on-surface-variant)">
-			{currentLang() === 'en' ? 'Remove from meal plan?' : 'Aus dem Mahlzeitenplan entfernen?'}
+			{currentLang() === 'pl' ? 'Usunąć z planu posiłków?' : currentLang() === 'en' ? 'Remove from meal plan?' : 'Aus dem Mahlzeitenplan entfernen?'}
 		</p>
 		<div class="flex gap-3">
 			<button
 				onclick={() => longPressEntry = null}
 				class="flex-1 py-3 rounded-2xl text-sm font-semibold active:opacity-70"
 				style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant)"
-			>{currentLang() === 'en' ? 'Cancel' : 'Abbrechen'}</button>
+			>{currentLang() === 'pl' ? 'Anuluj' : currentLang() === 'en' ? 'Cancel' : 'Abbrechen'}</button>
 			<button
 				onclick={confirmDeleteEntry}
 				class="flex-1 py-3 rounded-2xl text-sm font-semibold active:opacity-70"
@@ -650,7 +640,7 @@
 			{#if pickerIsFreeText}
 				<button onclick={() => { pickerIsFreeText = false; pickerRecipeId = null; }}
 				        class="w-full text-left px-1 py-1 text-xs font-medium active:opacity-60"
-				        style="color: var(--color-primary)">← {currentLang() === 'en' ? 'Back to recipes' : 'Zurück zu Rezepten'}</button>
+				        style="color: var(--color-primary)">← {currentLang() === 'pl' ? 'Wróć do przepisów' : currentLang() === 'en' ? 'Back to recipes' : 'Zurück zu Rezepten'}</button>
 				<div class="rounded-2xl px-4 py-3" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
 					<input
 						type="text"
@@ -839,7 +829,7 @@
 									<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
 								</svg>
 							</div>
-							<span class="text-sm font-semibold" style="color: var(--color-primary)">{currentLang() === 'en' ? 'New list' : 'Neue Liste'}</span>
+							<span class="text-sm font-semibold" style="color: var(--color-primary)">{currentLang() === 'pl' ? 'Nowa lista' : currentLang() === 'en' ? 'New list' : 'Neue Liste'}</span>
 						</button>
 					{/if}
 
