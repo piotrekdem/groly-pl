@@ -89,7 +89,7 @@ describe('public icon installation', () => {
 				expect(html).toContain(`<html lang="${lang}">`);
 				expect(html).toContain(`href="${appIconAssets(icon).manifest}"`);
 				expect(html).toContain(`value="/install/${icon}?lang=${lang}"`);
-				expect(html).toContain(lang === 'de' ? 'Installationslink kopieren' : lang === 'pl' ? 'Skopiuj link instalacyjny' : 'Copy installation link');
+				expect(html).toContain(lang === 'de' ? 'Installationslink kopieren' : lang === 'pl' ? 'Kopiuj link instalacyjny' : 'Copy installation link');
 			}
 		}
 	});
