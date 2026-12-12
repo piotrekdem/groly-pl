@@ -193,6 +193,8 @@ function extractPositiveInteger(value: unknown): number | null {
 		return Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value)) : null;
 	}
 	if (typeof value === 'string') {
+		// Recipe yield may describe the finished dish's weight rather than servings.
+		if (/\b(?:mg|g|kg|ml|cl|dl|l|gram(?:s|ów|y)?|kilogram(?:s|ów|y)?|litr(?:ów|y)?)\b/i.test(value)) return null;
 		const match = value.match(/\d+(?:[.,]\d+)?/);
 		if (!match) return null;
 		const parsed = Number(match[0].replace(',', '.'));
