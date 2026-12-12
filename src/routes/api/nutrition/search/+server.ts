@@ -148,7 +148,7 @@ export const GET: RequestHandler = async (event) => {
 	// Stufe „off" — nur die langsame Online-Suche.
 	if (source === 'off') {
 		if (looksLikeBarcode) return Response.json({ products: [] });
-		const off = await searchOff(q, 15, event.request.signal);
+		const off = await searchOff(q, 15, event.request.signal, lang);
 		return Response.json({ products: off.map(mapProduct) });
 	}
 
@@ -163,7 +163,7 @@ export const GET: RequestHandler = async (event) => {
 	let products: ProductResult[] = [];
 	if (!looksLikeBarcode) {
 		const local = searchLocalCache(q, 15);
-		const off = await searchOff(q, 12, event.request.signal);
+		const off = await searchOff(q, 12, event.request.signal, lang);
 		const seen = new Set<string>();
 		const combined: ProductData[] = [];
 		for (const p of [...local, ...off]) {
