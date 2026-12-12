@@ -28,13 +28,13 @@
 	<!-- Header -->
 	<div class="flex items-center justify-between px-6 py-3 flex-shrink-0">
 		<h2 class="text-lg font-bold" style="color: var(--color-on-surface)">
-			{lang === 'en' ? 'About / Support' : 'Über Groly / Support'}
+			{lang === 'pl' ? 'O aplikacji / Wsparcie' : lang === 'en' ? 'About / Support' : 'Über Groly / Support'}
 		</h2>
 		<button
 			onclick={onClose}
 			class="w-8 h-8 flex items-center justify-center rounded-full active:opacity-60 transition-opacity"
 			style="background-color: var(--bubble-interactive-bg); border: 1px solid var(--bubble-interactive-border)"
-			aria-label={lang === 'en' ? 'Close' : 'Schließen'}
+			aria-label={lang === 'pl' ? 'Zamknij' : lang === 'en' ? 'Close' : 'Schließen'}
 		>
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-on-surface-variant)"
 			     stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -64,7 +64,7 @@
 				<div class="flex-1">
 					<div class="text-sm font-semibold" style="color: var(--color-on-surface)">Groly</div>
 					<div class="text-xs" style="color: var(--color-on-surface-variant)">
-						{lang === 'en' ? 'Made by' : 'Erstellt von'} <span style="color: var(--color-primary)">@peterthepeter</span>
+						{lang === 'pl' ? 'Autor' : lang === 'en' ? 'Made by' : 'Erstellt von'} <span style="color: var(--color-primary)">@peterthepeter</span>
 					</div>
 				</div>
 				<span class="text-xs font-semibold" style="color: var(--color-primary)">
@@ -94,7 +94,7 @@
 						<line x1="12" y1="8" x2="12" y2="12"/>
 						<line x1="12" y1="16" x2="12.01" y2="16"/>
 					</svg>
-					{lang === 'en' ? 'Report a bug' : 'Bug melden'}
+					{lang === 'pl' ? 'Zgłoś błąd' : lang === 'en' ? 'Report a bug' : 'Bug melden'}
 				</a>
 				<a href="{GITHUB}/discussions" target="_blank" rel="noopener noreferrer"
 				   class="flex items-center gap-1.5 text-xs active:opacity-60"
@@ -103,7 +103,7 @@
 					     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
 					</svg>
-					{lang === 'en' ? 'Feedback & ideas' : 'Feedback & Ideen'}
+					{lang === 'pl' ? 'Opinie i pomysły' : lang === 'en' ? 'Feedback & ideas' : 'Feedback & Ideen'}
 				</a>
 			</div>
 
@@ -120,7 +120,7 @@
 						<line x1="10" y1="1" x2="10" y2="4"/>
 						<line x1="14" y1="1" x2="14" y2="4"/>
 					</svg>
-					{lang === 'en' ? 'Buy me a coffee' : 'Kaffee ausgeben'}
+					{lang === 'pl' ? 'Postaw mi kawę' : lang === 'en' ? 'Buy me a coffee' : 'Kaffee ausgeben'}
 				</a>
 			</div>
 
@@ -135,7 +135,7 @@
 			class="w-full py-3.5 rounded-full text-sm font-semibold active:opacity-80 transition-opacity"
 			style="background-color: var(--bubble-interactive-bg); border: 1px solid var(--bubble-interactive-border); color: var(--color-on-surface-variant)"
 		>
-			{lang === 'en' ? 'Close' : 'Schließen'}
+			{lang === 'pl' ? 'Zamknij' : lang === 'en' ? 'Close' : 'Schließen'}
 		</button>
 	</div>
 </div>
