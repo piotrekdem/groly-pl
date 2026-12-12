@@ -121,7 +121,30 @@ export const quotes: Quote[] = [
 	{ de: 'Die Höhle, vor der du Angst hast einzutreten, birgt den Schatz, den du suchst.', en: 'The cave you fear to enter holds the treasure you seek.', author: 'Joseph Campbell' },
 ];
 
-export function getRandomQuote(lang: 'de' | 'en'): { text: string; author: string } {
+const polishQuotes = [
+	{ text: 'Oddychaj. Jesteś tu i teraz.', author: 'Thich Nhat Hanh' },
+	{ text: 'Uśmiechnij się, oddychaj i idź spokojnie.', author: 'Thich Nhat Hanh' },
+	{ text: 'Życie jest dostępne tylko w chwili obecnej.', author: 'Thich Nhat Hanh' },
+	{ text: 'Nie jesteś swoim umysłem.', author: 'Eckhart Tolle' },
+	{ text: 'Pokój zaczyna się wewnątrz. Nie szukaj go na zewnątrz.', author: 'Budda' },
+	{ text: 'Nie zatrzymuj się w przeszłości ani nie wybiegaj myślami w przyszłość. Skup się na teraźniejszości.', author: 'Budda' },
+	{ text: 'Masz wpływ na swój umysł, nie na zewnętrzne wydarzenia. Pamiętaj o tym, a odnajdziesz siłę.', author: 'Marek Aureliusz' },
+	{ text: 'Natura się nie spieszy, a jednak wszystko zostaje dokonane.', author: 'Laozi' },
+	{ text: 'To, czego szukasz, również szuka ciebie.', author: 'Rumi' },
+	{ text: 'Dokądkolwiek pójdziesz, tam jesteś.', author: 'Jon Kabat-Zinn' },
+	{ text: 'Nie możesz zatrzymać fal, ale możesz nauczyć się surfować.', author: 'Jon Kabat-Zinn' },
+	{ text: 'Jesteś niebem. Wszystko inne jest tylko pogodą.', author: 'Pema Chödrön' }
+];
+
+export function getRandomQuote(lang: 'de' | 'en' | 'pl'): { text: string; author: string } {
+	if (lang === 'pl') {
+		let lastIdx = -1;
+		if (typeof localStorage !== 'undefined') lastIdx = parseInt(localStorage.getItem(STORAGE_KEY) ?? '-1');
+		let idx: number;
+		do { idx = Math.floor(Math.random() * polishQuotes.length); } while (idx === lastIdx && polishQuotes.length > 1);
+		if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, String(idx));
+		return polishQuotes[idx];
+	}
 	let lastIdx = -1;
 	if (typeof localStorage !== 'undefined') {
 		lastIdx = parseInt(localStorage.getItem(STORAGE_KEY) ?? '-1');
