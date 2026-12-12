@@ -26,6 +26,8 @@ export type Shortcut = {
 	action: ShortcutAction;
 };
 
+export type RecipeSource = { name: string; url: string };
+
 export type UserSettings = {
 	lang?: Locale;
 	timeZone?: string;
@@ -41,6 +43,8 @@ export type UserSettings = {
 	itemSortDirection?: ItemSortDirection | null;
 	listCategorySettings?: Record<string, ListCategorySettings>;
 	shortcuts?: Shortcut[];
+	/** User-defined recipe source links grouped by interface locale. */
+	customRecipeSources?: Record<string, RecipeSource[]>;
 	locationNavEnabled?: boolean;
 	listLocationDisabled?: string[];
 	itemLayout?: 'grid' | 'list';

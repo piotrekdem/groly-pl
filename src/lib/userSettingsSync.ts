@@ -42,6 +42,20 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 		if (!Array.isArray(plainValue.shortcuts)) return null;
 		patch.shortcuts = normalizeShortcuts(plainValue.shortcuts);
 	}
+	if (plainValue.customRecipeSources !== undefined) {
+		if (!isRecord(plainValue.customRecipeSources)) return null;
+		for (const [locale, sources] of Object.entries(plainValue.customRecipeSources)) {
+			if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale) || !Array.isArray(sources) || sources.length > 30) return null;
+			for (const source of sources) {
+				if (!isRecord(source) || typeof source.name !== 'string' || !source.name.trim() ||
+					source.name.length > 80 || typeof source.url !== 'string' || source.url.length > 2048) return null;
+				try {
+					const parsed = new URL(source.url);
+					if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) return null;
+				} catch { return null; }
+			}
+		}
+	}
 	return patch;
 }
 
