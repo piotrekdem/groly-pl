@@ -45,10 +45,10 @@
 	<!-- Header -->
 	<div class="px-6 mb-4">
 		<h2 class="text-lg font-bold" style="color: var(--color-on-surface)">
-			{lang === 'en' ? 'Install App' : 'App installieren'}
+			{lang === 'pl' ? 'Zainstaluj aplikację' : lang === 'en' ? 'Install App' : 'App installieren'}
 		</h2>
 		<p class="text-xs mt-0.5" style="color: var(--color-on-surface-variant)">
-			{lang === 'en' ? 'Add Groly to your home screen for the best experience' : 'Groly zum Startbildschirm hinzufügen für die beste Erfahrung'}
+			{lang === 'pl' ? 'Dodaj Groly do ekranu głównego, aby korzystać z pełni możliwości aplikacji' : lang === 'en' ? 'Add Groly to your home screen for the best experience' : 'Groly zum Startbildschirm hinzufügen für die beste Erfahrung'}
 		</p>
 		<p class="text-xs mt-1.5" style="color: var(--color-on-surface-variant)">
 			{t.pwa_install_subtitle}
@@ -104,6 +104,24 @@
 						</div>
 					{/each}
 				</div>
+			{:else if lang === 'pl'}
+				{@const steps = [
+					{ n: 1, text: 'Otwórz Groly w przeglądarce Safari (nie w Chrome ani innej przeglądarce).' },
+					{ n: 2, text: 'Dotknij przycisku Udostępnij u dołu ekranu (kwadrat ze strzałką skierowaną w górę).' },
+					{ n: 3, text: 'Przewiń menu udostępniania w dół i wybierz „Dodaj do ekranu początkowego”.' },
+					{ n: 4, text: 'Dotknij „Dodaj” w prawym górnym rogu. Groly pojawi się na ekranie głównym jak zwykła aplikacja.' }
+				]}
+				<div class="rounded-2xl overflow-hidden divide-y divide-white/[0.08]" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
+					{#each steps as s}
+						<div class="flex items-start gap-3 px-3 py-2.5">
+							<div class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold mt-0.5"
+							     style="background-color: color-mix(in srgb, var(--color-primary) 15%, transparent); color: var(--color-primary)">
+								{s.n}
+							</div>
+							<div class="flex-1 min-w-0 text-xs leading-relaxed pt-1" style="color: var(--color-on-surface-variant)">{s.text}</div>
+						</div>
+					{/each}
+				</div>
 			{:else}
 				{@const steps = [
 					{ n: 1, text: 'Öffne Groly in Safari (nicht Chrome oder einem anderen Browser).' },
@@ -129,10 +147,10 @@
 				     style="background-color: color-mix(in srgb, var(--color-primary) 12%, transparent)">
 					<div class="text-2xl mb-1">✓</div>
 					<div class="text-sm font-semibold" style="color: var(--color-on-surface)">
-						{lang === 'en' ? 'Installed!' : 'Installiert!'}
+						{lang === 'pl' ? 'Zainstalowano!' : lang === 'en' ? 'Installed!' : 'Installiert!'}
 					</div>
 					<div class="text-xs mt-1" style="color: var(--color-on-surface-variant)">
-						{lang === 'en' ? 'Groly has been added to your home screen.' : 'Groly wurde zum Startbildschirm hinzugefügt.'}
+						{lang === 'pl' ? 'Groly została dodana do ekranu głównego.' : lang === 'en' ? 'Groly has been added to your home screen.' : 'Groly wurde zum Startbildschirm hinzugefügt.'}
 					</div>
 				</div>
 			{:else if deferredPrompt}
@@ -146,10 +164,10 @@
 						<polyline points="8 10 12 14 16 10"/>
 						<line x1="12" y1="14" x2="12" y2="6"/>
 					</svg>
-					{lang === 'en' ? 'Install Groly' : 'Groly installieren'}
+					{lang === 'pl' ? 'Zainstaluj Groly' : lang === 'en' ? 'Install Groly' : 'Groly installieren'}
 				</button>
 				<div class="px-3 py-2 text-xs text-center" style="color: var(--color-on-surface-variant)">
-					{lang === 'en' ? 'Tap the button above to install directly.' : 'Tippe auf den Button, um die App direkt zu installieren.'}
+					{lang === 'pl' ? 'Dotknij przycisku powyżej, aby zainstalować aplikację.' : lang === 'en' ? 'Tap the button above to install directly.' : 'Tippe auf den Button, um die App direkt zu installieren.'}
 				</div>
 			{:else}
 				{#if lang === 'en'}
@@ -158,6 +176,24 @@
 						{ n: 2, text: 'Tap the three-dot menu (⋮) in the top right corner.' },
 						{ n: 3, text: 'Tap "Add to Home screen" or "Install app".' },
 						{ n: 4, text: 'Confirm with "Add". Groly will appear on your home screen and runs in its own window.' }
+					]}
+					<div class="rounded-2xl overflow-hidden divide-y divide-white/[0.08]" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
+						{#each steps as s}
+							<div class="flex items-start gap-3 px-3 py-2.5">
+								<div class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold mt-0.5"
+								     style="background-color: color-mix(in srgb, var(--color-primary) 15%, transparent); color: var(--color-primary)">
+									{s.n}
+								</div>
+								<div class="flex-1 min-w-0 text-xs leading-relaxed pt-1" style="color: var(--color-on-surface-variant)">{s.text}</div>
+							</div>
+						{/each}
+					</div>
+				{:else if lang === 'pl'}
+					{@const steps = [
+						{ n: 1, text: 'Otwórz Groly w przeglądarce Chrome.' },
+						{ n: 2, text: 'Dotknij menu z trzema kropkami (⋮) w prawym górnym rogu.' },
+						{ n: 3, text: 'Wybierz „Dodaj do ekranu głównego” lub „Zainstaluj aplikację”.' },
+						{ n: 4, text: 'Potwierdź wybór. Groly pojawi się na ekranie głównym i będzie działać we własnym oknie.' }
 					]}
 					<div class="rounded-2xl overflow-hidden divide-y divide-white/[0.08]" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
 						{#each steps as s}
@@ -200,7 +236,7 @@
 			class="w-full py-3.5 rounded-full text-sm font-semibold"
 			style="background-color: var(--bubble-interactive-bg); border: 1px solid var(--bubble-interactive-border); color: var(--color-on-surface-variant)"
 		>
-			{lang === 'en' ? 'Done' : 'Fertig'}
+			{lang === 'pl' ? 'Gotowe' : lang === 'en' ? 'Done' : 'Fertig'}
 		</button>
 	</div>
 </div>
