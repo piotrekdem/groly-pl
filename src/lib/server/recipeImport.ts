@@ -1,4 +1,5 @@
 import { parsePublicRecipeUrl } from './recipeImportSecurity';
+import { findRecipeInMicrodata } from './recipeImportMicrodata';
 
 export type ImportedIngredient = {
 	amount: string | null;
@@ -192,6 +193,8 @@ function extractPositiveInteger(value: unknown): number | null {
 		return Number.isFinite(value) && value > 0 ? Math.max(1, Math.round(value)) : null;
 	}
 	if (typeof value === 'string') {
+		// Recipe yield may describe the finished dish's weight rather than servings.
+		if (/\b(?:mg|g|kg|ml|cl|dl|l|gram(?:s|ów|y)?|kilogram(?:s|ów|y)?|litr(?:ów|y)?)\b/i.test(value)) return null;
 		const match = value.match(/\d+(?:[.,]\d+)?/);
 		if (!match) return null;
 		const parsed = Number(match[0].replace(',', '.'));
@@ -304,6 +307,7 @@ export function parseRecipeHtml(html: string, baseUrl?: string): ImportedRecipe 
 		schema = findRecipeInJsonLd(block);
 		if (schema) break;
 	}
+	if (!schema) schema = findRecipeInMicrodata(html);
 	if (!schema) return null;
 	const jsonLdIndex = buildJsonLdIndex(blocks, baseUrl);
 
