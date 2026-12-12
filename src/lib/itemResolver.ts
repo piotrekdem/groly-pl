@@ -51,6 +51,21 @@ type RuleMatch = {
 };
 
 const CONCEPT_RULES: ConceptRule[] = [
+
+	// Polish product names and common inflections.
+	{ id: 'pl-produce', categoryKey: 'obst', headwords: ['jabłko','jabłka','banan','banany','gruszka','pomarańcza','cytryna','truskawki','winogrona','marchew','marchewka','pomidor','pomidory','papryka','ziemniaki','ogórek','ogórki','cebula','czosnek','brokuł','brokuły','pieczarki','sałata','szpinak','kalafior','cukinia','awokado','rzodkiewka','buraki','kapusta','rukola','grzyby'] },
+	{ id: 'pl-bakery', categoryKey: 'backwaren', headwords: ['chleb','bułka','bułki','pieczywo','bagietka','rogalik','pączek','ciastka','herbatniki','mąka','drożdże','wafel'] },
+	{ id: 'pl-dairy', categoryKey: 'milch', headwords: ['mleko','ser','sery','jogurt','jogurty','masło','twaróg','śmietana','śmietanka','kefir','maślanka','jajko','jajka'] },
+	{ id: 'pl-meat', categoryKey: 'fleisch', phrases: ['pierś z kurczaka','mięso mielone','filet z łososia'], headwords: ['kurczak','wołowina','wieprzowina','kiełbasa','parówki','szynka','boczek','schab','indyk','kaczka','ryba','łosoś','tuńczyk','pstrąg','śledź','krewetki','dorsz','tofu'] },
+	{ id: 'pl-pasta', categoryKey: 'nudeln', headwords: ['makaron','makarony','ryż','kasza','kuskus','bulgur','komosa'] },
+	{ id: 'pl-drinks', categoryKey: 'getraenke', headwords: ['woda','sok','napój','napoje','kawa','herbata','piwo','wino','lemoniada','kompot'] },
+	{ id: 'pl-frozen', categoryKey: 'tiefkuehl', phrases: ['pizza mrożona','warzywa mrożone','pierogi mrożone','frytki mrożone'], headwords: ['mrożonki','lody','nuggetsy'] },
+	{ id: 'pl-snacks', categoryKey: 'snacks', headwords: ['czekolada','chipsy','słodycze','cukierki','żelki','orzechy','migdały','nerkowce','baton','batony','popcorn','paluszki','krakersy','praliny'] },
+	{ id: 'pl-household', categoryKey: 'haushalt', phrases: ['płyn do naczyń','tabletki do zmywarki','papier toaletowy','proszek do prania','płyn do płukania'], headwords: ['gąbka','ściereczka','chusteczki','świece','baterie','żarówka'] },
+	{ id: 'pl-canned', categoryKey: 'konserven', phrases: ['koncentrat pomidorowy','pomidory w puszce','tuńczyk w puszce','zupa instant'], headwords: ['konserwa','konserwy','sos','sosy','dżem','konfitura','powidła','oliwki','kapary','fasola','ciecierzyca','soczewica'] },
+	{ id: 'pl-spices', categoryKey: 'gewuerze', headwords: ['przyprawa','przyprawy','sól','pieprz','cynamon','kurkuma','imbir','bazylia','oregano','tymianek','rozmaryn','cukier','miód','ocet','oliwa','olej','bulion'] },
+	{ id: 'pl-care', categoryKey: 'koerperpflege', phrases: ['żel pod prysznic','pasta do zębów','płyn micelarny'], headwords: ['szampon','odżywka','mydło','dezodorant','krem','balsam','waciki','podpaski','tampony','pieluchy','perfumy','kosmetyki'] },
+
 	// Vollständige Produkt- und Verpackungsformen. Diese Stufe gewinnt immer.
 	{
 		id: 'tomato-paste', categoryKey: 'konserven', visualGroup: 'tube',
@@ -367,6 +382,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 export function normalizeItemName(value: string): string {
 	return value
 		.toLowerCase()
+		.replace(/ł/g, 'l')
 		.replace(/ä/g, 'ae')
 		.replace(/ö/g, 'oe')
 		.replace(/ü/g, 'ue')
