@@ -3,7 +3,7 @@ import { runMigrations, db, sqlite } from '#lib/db';
 import { appMeta, pushSubscriptions, users } from '#lib/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import { LATEST_CHANGES } from '#lib/changelog';
-import { sendPushToUser } from './pushNotifications';
+import { getUserLang, sendPushToUser } from './pushNotifications';
 import { subsSize } from './userEvents';
 import { attemptsSize } from './loginRateLimit';
 import { cleanupBarcodeCache, cleanupOldData } from './cleanup';
@@ -185,9 +185,9 @@ async function notifyOnNewVersion() {
 	const row = db.select().from(appMeta).where(eq(appMeta.key, 'last_push_version')).get();
 	if (row?.value === currentVersion) return;
 
-	const makePayload = (lang: 'de' | 'en') => {
-		const changes = lang === 'en' ? LATEST_CHANGES.en : LATEST_CHANGES.de;
-		const title = lang === 'en' ? `Groly ${currentVersion} is here!` : `Groly ${currentVersion} ist da!`;
+	const makePayload = (lang: ReturnType<typeof getUserLang>) => {
+		const changes = lang === 'pl' ? (LATEST_CHANGES.pl ?? LATEST_CHANGES.en) : lang === 'en' ? LATEST_CHANGES.en : LATEST_CHANGES.de;
+		const title = lang === 'pl' ? `Groly ${currentVersion} jest już dostępne!` : lang === 'en' ? `Groly ${currentVersion} is here!` : `Groly ${currentVersion} ist da!`;
 		const body = changes.join(' · ');
 		return { title, body: body.length > 120 ? body.slice(0, 117) + '…' : body };
 	};
@@ -201,10 +201,7 @@ async function notifyOnNewVersion() {
 
 	await Promise.allSettled(
 		usersWithSubs.map(({ userId, settings }) => {
-			let lang: 'de' | 'en' = 'de';
-			try {
-				if (settings && JSON.parse(settings)?.lang === 'en') lang = 'en';
-			} catch { /* use default */ }
+			const lang = getUserLang(settings);
 			return sendPushToUser(userId, makePayload(lang));
 		})
 	);
