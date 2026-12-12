@@ -69,6 +69,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 	{ id: 'pl-onion', categoryKey: 'obst', visualGroup: 'onion', headwords: ['cebula','cebule'] },
 	{ id: 'pl-broccoli', categoryKey: 'obst', visualGroup: 'broccoli', headwords: ['brokuł','brokuły'] },
 	{ id: 'pl-mushroom', categoryKey: 'obst', visualGroup: 'mushroom', headwords: ['pieczarka','pieczarki','grzyby'] },
+	{ id: 'pl-frozen-fish', categoryKey: 'tiefkuehl', visualGroup: 'fish', phrases: ['ryba mrożona','paluszki rybne'] },
 	{ id: 'pl-fish', categoryKey: 'fleisch', visualGroup: 'fish', headwords: ['ryba','ryby','łosoś','tuńczyk','pstrąg','śledź','krewetki','dorsz'] },
 	{ id: 'pl-tea', categoryKey: 'getraenke', visualGroup: 'tea', headwords: ['herbata'] },
 	{ id: 'pl-coffee', categoryKey: 'getraenke', visualGroup: 'coffee', headwords: ['kawa'] },
@@ -211,7 +212,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 	},
 	{
 		id: 'oil-vinegar-bottle', categoryKey: 'gewuerze', visualGroup: 'oil-bottle',
-		phrases: ['olive oil', 'sunflower oil', 'rapeseed oil', 'coconut oil', 'sesame oil', 'linseed oil', 'balsamic vinegar', 'apple cider vinegar', 'white wine vinegar', 'red wine vinegar', 'soy sauce', 'fish sauce', 'oyster sauce', 'worcestershire sauce', 'maple syrup', 'agave syrup', 'agave nectar', 'olivenoel', 'sonnenblumenoel', 'rapsoel', 'kokosoel', 'sesamoel', 'leinoel', 'apfelessig', 'weissweinessig', 'rotweinessig', 'sojasauce', 'fischsauce', 'austernsosse', 'worcestersauce', 'ahornsirup', 'agavensirup', 'agavendicksaft'],
+		phrases: ['olive oil', 'sunflower oil', 'rapeseed oil', 'coconut oil', 'sesame oil', 'linseed oil', 'balsamic vinegar', 'apple cider vinegar', 'white wine vinegar', 'red wine vinegar', 'soy sauce', 'fish sauce', 'oyster sauce', 'worcestershire sauce', 'maple syrup', 'agave syrup', 'agave nectar', 'olivenoel', 'sonnenblumenoel', 'rapsoel', 'kokosoel', 'sesamoel', 'leinoel', 'apfelessig', 'weissweinessig', 'rotweinessig', 'sojasauce', 'sos sojowy', 'fischsauce', 'austernsosse', 'worcestersauce', 'ahornsirup', 'agavensirup', 'agavendicksaft'],
 		headwords: ['oel', 'oil', 'essig', 'vinegar', 'balsamico'],
 		compoundSuffixes: ['oel', 'essig']
 	},
