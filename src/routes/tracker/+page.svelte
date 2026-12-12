@@ -526,7 +526,7 @@
 			await exportReport({
 				template: 'full',
 				range: { from, to },
-				lang: currentLang() === 'en' ? 'en' : 'de',
+				lang: currentLang(),
 				name,
 				sections,
 				supplements: supps,
