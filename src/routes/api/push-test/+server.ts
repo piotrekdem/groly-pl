@@ -1,7 +1,7 @@
 
 import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
-import { sendPushToUser } from '#lib/server/pushNotifications';
+import { getUserLang, sendPushToUser } from '#lib/server/pushNotifications';
 
 // Server-side rate limit: 1 test per 60s per user
 const lastTestTime = new Map<string, number>();
@@ -21,15 +21,10 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	// Set rate limit only after successful send
-	let lang = 'de';
-	try {
-		const settings = user!.settings;
-		if (settings && JSON.parse(settings)?.lang === 'en') lang = 'en';
-	} catch { /* use default */ }
-
+	const lang = getUserLang(user!.settings);
 	const result = await sendPushToUser(userId, {
-		title: lang === 'en' ? '🔔 Test Notification' : '🔔 Test-Benachrichtigung',
-		body: lang === 'en' ? 'Push notifications are working!' : 'Push-Notifications funktionieren!',
+		title: lang === 'pl' ? '🔔 Powiadomienie testowe' : lang === 'en' ? '🔔 Test Notification' : '🔔 Test-Benachrichtigung',
+		body: lang === 'pl' ? 'Powiadomienia push działają!' : lang === 'en' ? 'Push notifications are working!' : 'Push-Notifications funktionieren!',
 		url: '/einstellungen'
 	});
 
