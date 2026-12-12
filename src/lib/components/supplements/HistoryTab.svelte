@@ -282,7 +282,7 @@
 		if (rangeDays.length === 0) return [] as string[];
 		if (period === 'week') {
 			// Mo Di Mi … in user locale
-			return rangeDays.map(k => new Date(k + 'T12:00:00').toLocaleDateString(currentLang() === 'en' ? 'en-US' : 'de-DE', { weekday: 'short' }).replace('.', '').slice(0, 2));
+			return rangeDays.map(k => new Date(k + 'T12:00:00').toLocaleDateString(currentLang(), { weekday: 'short' }).replace('.', '').slice(0, 2));
 		}
 		// month: only show every 5th day + the 1st (today gets dot highlight instead of a label, avoids collisions like "2021")
 		return rangeDays.map((k, i) => {
@@ -405,7 +405,7 @@
 								<span class="font-medium" style="color: var(--color-on-surface)">{t.caffeine_title}</span>
 								{#if selDate}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
-										{displayDate(new Date(selDate + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang() === 'en' ? 'en-US' : 'de-DE')} · {cs.daily[selIdx!]} mg
+										{displayDate(new Date(selDate + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang())} · {cs.daily[selIdx!]} mg
 									</span>
 								{:else}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
@@ -463,7 +463,7 @@
 								<span class="font-medium" style="color: var(--color-on-surface)">{t.meditation_title}</span>
 								{#if selDateM}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
-										{displayDate(new Date(selDateM + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang() === 'en' ? 'en-US' : 'de-DE')} · {ms.daily[selIdxM!]} min
+										{displayDate(new Date(selDateM + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang())} · {ms.daily[selIdxM!]} min
 										{#if selMedLogs.length > 0}
 											<span style="color: var(--color-on-surface-variant)"> · {selMedLogs.map(l => displayTime(l.loggedAt)).join(', ')}</span>
 										{/if}
@@ -506,7 +506,7 @@
 								<span class="font-medium" style="color: var(--color-on-surface)">{t.water_title}</span>
 								{#if selDateW}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
-										{displayDate(new Date(selDateW + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang() === 'en' ? 'en-US' : 'de-DE')} · {ws.daily[selIdxW!]} ml
+										{displayDate(new Date(selDateW + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang())} · {ws.daily[selIdxW!]} ml
 									</span>
 								{:else}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
@@ -552,7 +552,7 @@
 								<span class="font-medium" style="color: var(--color-on-surface)">{t.nutrition_label}</span>
 								{#if selDateN}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
-										{displayDate(new Date(selDateN + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang() === 'en' ? 'en-US' : 'de-DE')} · {ns.daily[selIdxN!]} kcal
+										{displayDate(new Date(selDateN + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang())} · {ns.daily[selIdxN!]} kcal
 									</span>
 								{:else}
 									<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">
@@ -562,7 +562,7 @@
 							</div>
 							<div class="relative" style="padding-top: 10px">
 								<span class="absolute right-0 text-[9px] tabular-nums leading-none" style="top: 0; color: var(--color-on-surface-variant); opacity: 0.55">
-									{goalN > 0 ? goalN.toLocaleString(currentLang() === 'en' ? 'en-US' : 'de-DE') : ns.max.toLocaleString(currentLang() === 'en' ? 'en-US' : 'de-DE')} kcal
+									{goalN > 0 ? goalN.toLocaleString(currentLang()) : ns.max.toLocaleString(currentLang())} kcal
 								</span>
 								{#if goalN > 0}
 									<!-- Goal line as dashed line at goal position -->
@@ -967,7 +967,7 @@
 									<span class="truncate pr-2" style="color: var(--color-on-surface)">{a.name}</span>
 									{#if selDate}
 										<span class="text-xs tabular-nums shrink-0" style="color: var(--color-on-surface-variant)">
-											{displayDate(new Date(selDate + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang() === 'en' ? 'en-US' : 'de-DE')}
+											{displayDate(new Date(selDate + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }, currentLang())}
 											·
 											{#if selFill === 'full'}✓{:else if selFill === 'partial'}◐{:else if selFill === 'none'}✗{:else}—{/if}
 											{#if selTimes.length > 0}
@@ -1066,7 +1066,7 @@
 										{#if sup.total > 0}
 											<span class="font-medium tabular-nums text-xs" style="color: var(--color-on-surface-variant)">{sup.total} {displayUnit(sup.unit, currentLang())}</span>
 										{:else}
-											<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">{scheduledTimes.length}× {currentLang() === 'en' ? 'planned' : 'geplant'}</span>
+											<span class="text-xs tabular-nums" style="color: var(--color-on-surface-variant)">{scheduledTimes.length}× {currentLang() === 'pl' ? 'zaplanowano' : currentLang() === 'en' ? 'planned' : 'geplant'}</span>
 										{/if}
 										{#if expandable}
 											<button
