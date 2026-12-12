@@ -33,6 +33,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'porridge', 'frühstückscerealien',
 			'dinkelmehl', 'roggenmehl', 'weizenmehl', 'buchweizenmehl', 'reismehl',
 			'toastbrot', 'sandwichbrot', 'focaccia', 'fladenbrot', 'knödelbrot',
+			// Polish
+			'chleb', 'bułka', 'bułki', 'pieczywo', 'bułka tarta', 'mąka', 'ciasto', 'drożdże', 'rogalik', 'bagietka', 'pączek', 'wafel', 'ciastka', 'herbatniki', 'płatki owsiane', 'płatki śniadaniowe',
 			// English
 			'bread', 'roll', 'rolls', 'cake', 'flour', 'baking', 'waffle', 'waffles',
 			'cookie', 'cookies', 'cracker', 'crackers', 'yeast', 'baking powder', 'oats', 'oatmeal',
@@ -58,6 +60,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'gorgonzola', 'roquefort', 'halloumi', 'burrata', 'stracciatella', 'ricottasalata',
 			'naturjoghurt', 'fruchtjoghurt', 'griechischer joghurt', 'sahnejoghurt',
 			'eierlikör', 'eierpfannkuchen',
+			// Polish
+			'mleko', 'ser', 'sery', 'jogurt', 'jogurty', 'masło', 'twaróg', 'śmietana', 'śmietanka', 'kefir', 'maślanka', 'jajko', 'jajka',
 			// English
 			'milk', 'cheese', 'yogurt', 'yoghurt', 'cream', 'egg', 'eggs', 'dairy',
 			'cream cheese', 'sour cream', 'condensed milk', 'buttermilk', 'whipped cream',
@@ -87,6 +91,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'lende', 'rumpsteak', 'entrecôte', 'roastbeef', 'tafelspitz', 'gulasch', 'geschnetzeltes',
 			'tofu', 'tempeh', 'seitan', 'quorn', 'sojahack', 'sojaschnetzel', 'vegane wurst',
 			'veganer aufschnitt', 'pflanzliche alternative', 'fleischersatz',
+			// Polish
+			'mięso', 'kurczak', 'pierś z kurczaka', 'wołowina', 'wieprzowina', 'kiełbasa', 'parówki', 'szynka', 'boczek', 'schab', 'indyk', 'kaczka', 'ryba', 'łosoś', 'tuńczyk', 'pstrąg', 'śledź', 'krewetki', 'dorsz', 'tofu',
 			// English
 			'meat', 'chicken', 'beef', 'pork', 'sausage', 'sausages', 'fish', 'salmon', 'tuna',
 			'ground beef', 'minced meat', 'mince', 'turkey', 'lamb', 'veal', 'bacon', 'ham',
@@ -119,6 +125,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'kamillentee', 'pfefferminztee', 'früchtetee', 'kräutertee', 'grüntee', 'schwarztee',
 			'ingwertee', 'fencheltee', 'hagebuttentee', 'rooibostee', 'beuteltee', 'instanttee',
 			'hibiskustee', 'holundertee', 'brennnesseltee', 'löwenzahntee', 'zitronentee',
+			// Polish
+			'woda', 'sok', 'napój', 'napoje', 'cola', 'piwo', 'wino', 'kawa', 'herbata', 'lemoniada', 'woda mineralna', 'woda gazowana', 'smoothie', 'kakao', 'syrop', 'kompot', 'szampan',
 			// English
 			'water', 'juice', 'beer', 'wine', 'coffee', 'tea', 'lemonade', 'drink', 'drinks',
 			'mineral water', 'sparkling water', 'orange juice', 'apple juice', 'smoothie',
@@ -142,6 +150,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'tk-pizza', 'tk-gemüse', 'tk-fisch', 'tiefkühlerbsen', 'tiefkühlspinat',
 			'eintopf tiefkühl', 'frischkost tiefkühl', 'mozzarella sticks', 'chicken nuggets',
 			'fischburger', 'frühlingsrollen', 'samosas', 'dim sum', 'gyoza', 'edamame',
+			// Polish
+			'mrożonki', 'mrożony', 'mrożona', 'mrożone', 'lody', 'pizza mrożona', 'frytki', 'warzywa mrożone', 'ryba mrożona', 'paluszki rybne', 'nuggetsy', 'pierogi mrożone',
 			// English
 			'frozen', 'ice cream', 'pizza', 'french fries', 'fries', 'chips frozen',
 			'fish fingers', 'fish sticks', 'chicken nuggets', 'spring rolls', 'edamame',
@@ -166,6 +176,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'ritter sport', 'milka', 'lindt', 'ferrero', 'raffaello', 'bounty', 'lion',
 			'pistazien', 'macadamia', 'pekannuss', 'paranuss', 'kokosnuss', 'sesamriegel',
 			'energieriegel', 'proteinriegel', 'datteln', 'trockenfrüchte', 'fruchtgummi',
+			// Polish
+			'czekolada', 'chipsy', 'słodycze', 'cukierki', 'żelki', 'przekąska', 'przekąski', 'orzechy', 'migdały', 'nerkowce', 'baton', 'batony', 'popcorn', 'paluszki', 'krakersy', 'wafle ryżowe', 'praliny',
 			// English
 			'chocolate', 'candy', 'sweet', 'sweets', 'gummy bears', 'gummies', 'snack', 'snacks',
 			'nuts', 'peanuts', 'almonds', 'cashews', 'walnuts', 'pistachios', 'macadamia',
@@ -191,6 +203,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'geschirrspülmittel', 'waschmaschinentabs', 'alufolie', 'frischhaltefolie',
 			'gefrierbeutel', 'badreiniger', 'kalklöser', 'entkalker', 'rohrreiniger',
 			'desinfektionsmittel', 'papiertücher', 'feuchttücher', 'windeln', 'babytücher',
+			// Polish
+			'płyn do naczyń', 'tabletki do zmywarki', 'nabłyszczacz', 'proszek do prania', 'płyn do prania', 'płyn do płukania', 'papier toaletowy', 'ręcznik papierowy', 'worki na śmieci', 'gąbka', 'ściereczka', 'środek czyszczący', 'folia aluminiowa', 'papier do pieczenia', 'chusteczki', 'świece', 'baterie',
 			// English
 			'dish soap', 'washing up liquid', 'detergent', 'laundry detergent', 'liquid detergent', 'washing powder', 'rinse aid', 'toilet paper',
 			'toilet roll', 'loo roll', 'trash bags', 'bin bags', 'garbage bags', 'sponge',
@@ -214,6 +228,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'suppennudeln', 'bandnudeln', 'makkaroni', 'spirelli', 'conchiglie', 'orecchiette',
 			'polenta', 'couscous', 'bulgur', 'quinoa', 'amaranth', 'hirse', 'buchweizen',
 			'reisnudeln', 'glasnudeln', 'udon', 'soba', 'ramen',
+			// Polish
+			'makaron', 'makarony', 'ryż', 'kasza', 'kasza gryczana', 'kasza jaglana', 'kuskus', 'bulgur', 'komosa ryżowa', 'makaron ryżowy', 'makaron pełnoziarnisty',
 			// English
 			'noodles', 'rice', 'basmati rice', 'jasmine rice', 'risotto rice', 'brown rice',
 			'whole wheat pasta', 'macaroni', 'vermicelli', 'orzo', 'couscous', 'bulgur',
@@ -238,6 +254,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'linsen', 'erbsen dose', 'sardinen dose', 'thunfisch dose',
 			'instantsuppe', 'fertigsuppe', 'suppenpulver', 'tütensuppe', 'dosensuppe',
 			'fertiggericht', 'fertigsauce', 'glasnudeln sauce',
+			// Polish
+			'konserwa', 'konserwy', 'sos', 'sosy', 'sos pomidorowy', 'koncentrat pomidorowy', 'passata', 'pomidory w puszce', 'dżem', 'konfitura', 'powidła', 'oliwki', 'kapary', 'fasola', 'ciecierzyca', 'soczewica', 'kukurydza w puszce', 'tuńczyk w puszce',
 			// English
 			'can', 'canned', 'tin', 'tinned', 'ketchup', 'mustard', 'mayonnaise', 'mayo',
 			'remoulade', 'dressing', 'salad dressing', 'bbq sauce', 'barbecue sauce',
@@ -271,6 +289,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'sojasauce', 'worcester', 'worcestersauce', 'tabasco', 'sambal', 'sriracha',
 			'fischsauce', 'austernsoße', 'hoisin', 'teriyaki', 'tahini',
 			'brühe', 'suppenwürfel', 'gemüsebrühe', 'hühnerbrühe', 'rinderbrühe', 'fond',
+			// Polish
+			'przyprawa', 'przyprawy', 'sól', 'pieprz', 'papryka', 'cynamon', 'kurkuma', 'imbir', 'bazylia', 'oregano', 'tymianek', 'rozmaryn', 'cukier', 'miód', 'sos sojowy', 'ocet', 'oliwa', 'olej', 'bulion',
 			// English
 			'oil', 'olive oil', 'sunflower oil', 'rapeseed oil', 'coconut oil', 'sesame oil',
 			'vinegar', 'apple cider vinegar', 'balsamic vinegar', 'white wine vinegar',
@@ -306,6 +326,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'lippenbalsam', 'lippenpflege', 'peeling', 'gesichtsmaske', 'bb cream', 'cc cream',
 			'nagelschere', 'nagelfeile', 'pinzette', 'haarfarbe', 'haartönung', 'körperpeeling',
 			'wimperntusche', 'abschminkpad', 'abschminke', 'mizellenwasser', 'reinigungsmilch',
+			// Polish
+			'szampon', 'odżywka', 'mydło', 'żel pod prysznic', 'pasta do zębów', 'szczoteczka', 'dezodorant', 'krem', 'balsam', 'płyn micelarny', 'waciki', 'podpaski', 'tampony', 'pieluchy', 'kosmetyki', 'perfumy',
 			// English
 			'soap', 'shampoo', 'shower gel', 'body wash', 'deodorant', 'razor', 'razors',
 			'condoms', 'tampons', 'pads', 'sanitary pads', 'cotton swabs', 'cotton buds',
@@ -343,6 +365,8 @@ export const CATEGORIES: CategoryDef[] = [
 			'mais', 'spargel', 'aubergine', 'fenchel', 'artischocke', 'papaya', 'süßkartoffel',
 			'kopfsalat', 'rote bete', 'pastinake', 'staudensellerie', 'frühlingszwiebel',
 			'zitronengras', 'koriander', 'dill', 'rosmarin', 'salbei', 'pak choi', 'mairübe',
+			// Polish
+			'jabłko', 'jabłka', 'banan', 'banany', 'gruszka', 'pomarańcza', 'cytryna', 'truskawki', 'winogrona', 'marchew', 'marchewka', 'pomidor', 'pomidory', 'papryka', 'ziemniaki', 'ogórek', 'ogórki', 'cebula', 'czosnek', 'brokuł', 'brokuły', 'pieczarki', 'sałata', 'szpinak', 'kalafior', 'cukinia', 'awokado', 'rzodkiewka', 'buraki', 'kapusta', 'rukola', 'grzyby', 'owoce', 'warzywa',
 			// English
 			'apple', 'apples', 'pear', 'pears', 'banana', 'bananas', 'tomato', 'tomatoes', 'lettuce',
 			'carrot', 'carrots', 'fruit', 'vegetable', 'vegetables', 'onion', 'onions', 'garlic',
