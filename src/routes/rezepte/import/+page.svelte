@@ -6,7 +6,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { t } from '#lib/i18n.svelte';
+	import { currentLang, t } from '#lib/i18n.svelte';
+	import { userSettings } from '#lib/userSettings.svelte';
 
 	type ParsedRecipe = {
 		title: string;
@@ -27,6 +28,63 @@
 	const categoryValid = $derived(recipeCategoryChoiceValid(category));
 	let parsed = $state<ParsedRecipe | null>(null);
 	let saving = $state(false);
+	let sourceName = $state('');
+	let sourceUrl = $state('');
+	let sourceError = $state('');
+	let showAddSource = $state(false);
+	const sourceLocale = $derived(currentLang());
+	const builtInRecipeSources: Record<string, Array<{ label: string; href: string }>> = {
+		de: [
+			{ label: 'Chefkoch', href: 'https://www.chefkoch.de/rs/s0/Rezepte.html' },
+			{ label: 'Kitchen Stories', href: 'https://www.kitchenstories.com/de/rezepte' },
+			{ label: 'Lecker.de', href: 'https://www.lecker.de/rezepte' },
+			{ label: 'Essen & Trinken', href: 'https://www.essen-und-trinken.de/rezepte' }
+		],
+		en: [
+			{ label: 'BBC Good Food', href: 'https://www.bbcgoodfood.com/recipes' },
+			{ label: 'Allrecipes', href: 'https://www.allrecipes.com/recipes/' },
+			{ label: 'The Kitchn', href: 'https://www.thekitchn.com/recipes' }
+		],
+		pl: [
+			{ label: 'AniaGotuje', href: 'https://aniagotuje.pl' },
+			{ label: 'Kwestia Smaku', href: 'https://www.kwestiasmaku.com' },
+			{ label: 'Przepiski', href: 'https://przepiski.pl' }
+		],
+		fr: [
+			{ label: 'Marmiton', href: 'https://www.marmiton.org' },
+			{ label: '750g', href: 'https://www.750g.com' },
+			{ label: 'Cuisine AZ', href: 'https://www.cuisineaz.com' }
+		]
+	};
+	function sourceText(key: 'heading' | 'add' | 'name' | 'url' | 'save' | 'cancel' | 'invalid') {
+		const lang = sourceLocale.split('-')[0];
+		const copy = {
+			de: { heading: 'Weitere Rezeptseiten', add: 'Eigene Seite hinzufügen', name: 'Name der Seite', url: 'Webadresse', save: 'Hinzufügen', cancel: 'Abbrechen', invalid: 'Bitte gib einen Namen und eine gültige HTTP- oder HTTPS-Adresse ein.' },
+			en: { heading: 'More recipe sites', add: 'Add your own site', name: 'Site name', url: 'Website address', save: 'Add site', cancel: 'Cancel', invalid: 'Enter a name and a valid HTTP or HTTPS address.' },
+			pl: { heading: 'Więcej serwisów kulinarnych', add: 'Dodaj własny serwis', name: 'Nazwa serwisu', url: 'Adres strony', save: 'Dodaj', cancel: 'Anuluj', invalid: 'Podaj nazwę i prawidłowy adres HTTP lub HTTPS.' },
+			fr: { heading: 'Autres sites de recettes', add: 'Ajouter votre site', name: 'Nom du site', url: 'Adresse du site', save: 'Ajouter', cancel: 'Annuler', invalid: 'Saisissez un nom et une adresse HTTP ou HTTPS valide.' }
+		};
+		return (copy[lang as keyof typeof copy] ?? copy.en)[key];
+	}
+	function addRecipeSource() {
+		const name = sourceName.trim();
+		let parsedUrl: URL;
+		try { parsedUrl = new URL(sourceUrl.trim()); } catch { sourceError = sourceText('invalid'); return; }
+		if (!name || name.length > 80 || !['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+			sourceError = sourceText('invalid');
+			return;
+		}
+		const existing = userSettings.getCustomRecipeSources(sourceLocale);
+		if (existing.length >= 30) { sourceError = sourceText('invalid'); return; }
+		userSettings.setCustomRecipeSources(sourceLocale, [...existing, { name, url: parsedUrl.toString() }]);
+		sourceName = '';
+		sourceUrl = '';
+		sourceError = '';
+	}
+	function removeRecipeSource(index: number) {
+		const existing = userSettings.getCustomRecipeSources(sourceLocale);
+		userSettings.setCustomRecipeSources(sourceLocale, existing.filter((_, i) => i !== index));
+	}
 
 	function translateImportError(code: string): string {
 		const map: Record<string, () => string> = {
@@ -170,23 +228,43 @@
 				</div>
 			{/if}
 
-			<!-- Supported sites hint -->
+			<!-- Supported sites are selected from the current interface language. -->
 			{#if !parsed && !loading}
 				<div>
 					<p class="text-xs font-semibold uppercase tracking-wider mb-2.5" style="color: var(--color-on-surface-variant)">{t.recipe_import_supported}</p>
 					<div class="flex flex-wrap gap-2">
-						{#each [
-							{ label: 'Chefkoch', href: 'https://www.chefkoch.de/rs/s0/Rezepte.html' },
-							{ label: 'BBC Good Food', href: 'https://www.bbcgoodfood.com/recipes' },
-							{ label: 'Kitchen Stories', href: 'https://www.kitchenstories.com/de/rezepte' },
-							{ label: 'Lecker.de', href: 'https://www.lecker.de/rezepte' }
-						] as site}
+						{#each (builtInRecipeSources[sourceLocale.split('-')[0]] ?? builtInRecipeSources.en) as site}
 							<a href={site.href} target="_blank" rel="noopener noreferrer"
 							   class="px-3 py-1 rounded-full text-xs active:opacity-70 transition-opacity"
 							   style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant); text-decoration: none">
 								{site.label}
 							</a>
 						{/each}
+						{#each userSettings.getCustomRecipeSources(sourceLocale) as site, index}
+							<div class="flex items-center gap-1">
+								<a href={site.url} target="_blank" rel="noopener noreferrer"
+								   class="px-3 py-1 rounded-full text-xs active:opacity-70 transition-opacity"
+								   style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant); text-decoration: none">{site.name}</a>
+								<button onclick={() => removeRecipeSource(index)} class="text-xs px-1" aria-label="Remove {site.name}" style="color: var(--color-outline)">×</button>
+							</div>
+						{/each}
+					</div>
+					<div class="mt-3">
+						<button onclick={() => { sourceError = ''; sourceName = ''; sourceUrl = ''; showAddSource = !showAddSource; }}
+							class="text-xs font-semibold flex items-center gap-1" style="color: var(--color-primary)">
+							<span class="text-base leading-none">＋</span>{sourceText('add')}
+						</button>
+						{#if showAddSource}
+							<div class="mt-2 p-3 rounded-xl flex flex-col gap-2" style="background-color: var(--color-surface-container)">
+								<input bind:value={sourceName} maxlength="80" placeholder={sourceText('name')} class="w-full rounded-lg px-3 py-2 text-sm outline-none" style="background-color: var(--color-surface-card); color: var(--color-on-surface)" />
+								<input bind:value={sourceUrl} type="url" placeholder="https://example.com/recipes" class="w-full rounded-lg px-3 py-2 text-sm outline-none" style="background-color: var(--color-surface-card); color: var(--color-on-surface)" />
+								{#if sourceError}<p class="text-xs" style="color: var(--color-error)">{sourceError}</p>{/if}
+								<div class="flex justify-end gap-3">
+									<button onclick={() => showAddSource = false} class="text-xs" style="color: var(--color-on-surface-variant)">{sourceText('cancel')}</button>
+									<button onclick={addRecipeSource} class="text-xs font-semibold" style="color: var(--color-primary)">{sourceText('save')}</button>
+								</div>
+							</div>
+						{/if}
 					</div>
 				</div>
 			{/if}
