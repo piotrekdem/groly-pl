@@ -10,6 +10,7 @@ const OFF_FIELDS = [
 	'code',
 	'product_name',
 	'product_name_de',
+	'product_name_pl',
 	'brands',
 	'quantity',
 	'serving_size',
@@ -31,6 +32,7 @@ type OffProduct = {
 	code?: string;
 	product_name?: string;
 	product_name_de?: string;
+	product_name_pl?: string;
 	brands?: string;
 	quantity?: string;
 	serving_size?: string;
@@ -69,18 +71,19 @@ function num(v: unknown): number | null {
 	return null;
 }
 
-function extractName(product: OffProduct): string | null {
+function extractName(product: OffProduct, lang: 'de' | 'en' | 'pl' = 'de'): string | null {
 	const name =
-		(product.product_name_de?.trim()) ||
-		(product.product_name?.trim()) ||
+		(lang === 'pl' ? product.product_name_pl?.trim() : lang === 'de' ? product.product_name_de?.trim() : product.product_name?.trim()) ||
+		product.product_name_de?.trim() ||
+		product.product_name?.trim() ||
 		'';
 	if (!name) return null;
 	const brand = product.brands?.split(',')[0]?.trim() || '';
 	return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
 }
 
-function toProductData(barcode: string, product: OffProduct): ProductData | null {
-	const name = extractName(product);
+function toProductData(barcode: string, product: OffProduct, lang: 'de' | 'en' | 'pl' = 'de'): ProductData | null {
+	const name = extractName(product, lang);
 	if (!name) return null;
 	const n = product.nutriments ?? {};
 	return {
@@ -304,7 +307,7 @@ export function searchLocalCache(query: string, limit = 15): ProductData[] {
  * Jeder Treffer wird in den `barcode_cache` geschrieben, damit künftige Scans
  * oder Suchen mit dem gleichen Produkt cache-hit haben.
  */
-export async function searchOff(query: string, limit = 15, signal?: AbortSignal): Promise<ProductData[]> {
+export async function searchOff(query: string, limit = 15, signal?: AbortSignal, lang: 'de' | 'en' | 'pl' = 'de'): Promise<ProductData[]> {
 	const q = query.trim();
 	if (!q) return [];
 	// search-a-licious (Elasticsearch): ~0,2s statt mehrerer Sekunden beim alten cgi/search.pl,
