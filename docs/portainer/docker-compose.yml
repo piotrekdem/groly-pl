@@ -2,7 +2,7 @@
 # Set the required variables in the stack's Environment variables form.
 services:
   groly:
-    image: ghcr.io/peterthepeter/groly:latest
+    image: ghcr.io/piotrekdem/groly-pl:polish-test
     ports:
       - "${GROLY_PORT:-3000}:3000"
     volumes:
