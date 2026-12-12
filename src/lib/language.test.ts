@@ -21,6 +21,7 @@ describe('browser language fallback', () => {
 		expect(languageFromAcceptLanguage('es-ES,es;q=0.9,en;q=0.8')).toBe('en');
 		expect(languageFromAcceptLanguage('de-AT,de;q=0.9,en;q=0.8')).toBe('de');
 		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
+		expect(languageFromAcceptLanguage('fr-FR,pl-PL;q=0.9,en;q=0.8')).toBe('pl');
 		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
 	});
 });
