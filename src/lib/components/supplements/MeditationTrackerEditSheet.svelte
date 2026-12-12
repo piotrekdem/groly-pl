@@ -18,7 +18,7 @@
 	function soundLabel(filename: string): string {
 		const s = MEDITATION_SOUNDS.find(x => x.filename === filename);
 		if (!s) return filename;
-		return currentLang() === 'en' ? s.labelEn : s.labelDe;
+		return currentLang() === 'pl' ? s.labelPl : currentLang() === 'en' ? s.labelEn : s.labelDe;
 	}
 
 	function preview(filename: string) {
