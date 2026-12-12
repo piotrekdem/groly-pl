@@ -21,17 +21,17 @@
 
 	const lang = $derived(currentLang());
 	const t = $derived({
-		title: lang === 'en' ? 'Share list' : 'Liste teilen',
-		members: lang === 'en' ? 'Shared with' : 'Geteilt mit',
-		placeholder: lang === 'en' ? 'Username' : 'Benutzername',
-		add: lang === 'en' ? 'Add' : 'Hinzufügen',
-		remove: lang === 'en' ? 'Remove' : 'Entfernen',
-		done: lang === 'en' ? 'Done' : 'Fertig',
-		empty: lang === 'en' ? 'Not shared with anyone yet.' : 'Noch mit niemandem geteilt.',
-		notFound: lang === 'en' ? 'User not found.' : 'Benutzer nicht gefunden.',
-		selfShare: lang === 'en' ? 'Cannot share with yourself.' : 'Du kannst die Liste nicht mit dir selbst teilen.',
-		alreadyShared: lang === 'en' ? 'Already shared with this user.' : 'Bereits mit diesem Benutzer geteilt.',
-		shareFailed: lang === 'en' ? 'Could not share the list. Please try again.' : 'Liste konnte nicht geteilt werden. Bitte versuche es erneut.'
+		title: lang === 'pl' ? 'Udostępnij listę' : lang === 'en' ? 'Share list' : 'Liste teilen',
+		members: lang === 'pl' ? 'Udostępniono użytkownikom' : lang === 'en' ? 'Shared with' : 'Geteilt mit',
+		placeholder: lang === 'pl' ? 'Nazwa użytkownika' : lang === 'en' ? 'Username' : 'Benutzername',
+		add: lang === 'pl' ? 'Dodaj' : lang === 'en' ? 'Add' : 'Hinzufügen',
+		remove: lang === 'pl' ? 'Usuń' : lang === 'en' ? 'Remove' : 'Entfernen',
+		done: lang === 'pl' ? 'Gotowe' : lang === 'en' ? 'Done' : 'Fertig',
+		empty: lang === 'pl' ? 'Ta lista nie została jeszcze nikomu udostępniona.' : lang === 'en' ? 'Not shared with anyone yet.' : 'Noch mit niemandem geteilt.',
+		notFound: lang === 'pl' ? 'Nie znaleziono użytkownika.' : lang === 'en' ? 'User not found.' : 'Benutzer nicht gefunden.',
+		selfShare: lang === 'pl' ? 'Nie możesz udostępnić listy samemu sobie.' : lang === 'en' ? 'Cannot share with yourself.' : 'Du kannst die Liste nicht mit dir selbst teilen.',
+		alreadyShared: lang === 'pl' ? 'Ta lista jest już udostępniona temu użytkownikowi.' : lang === 'en' ? 'Already shared with this user.' : 'Bereits mit diesem Benutzer geteilt.',
+		shareFailed: lang === 'pl' ? 'Nie udało się udostępnić listy. Spróbuj ponownie.' : lang === 'en' ? 'Could not share the list. Please try again.' : 'Liste konnte nicht geteilt werden. Bitte versuche es erneut.'
 	});
 
 	async function loadMembers() {
@@ -117,12 +117,12 @@
 						{#if member.status === 'pending'}
 							<span class="text-xs px-2 py-0.5 rounded-full flex-shrink-0"
 							      style="background-color: color-mix(in srgb, #f59e0b 15%, transparent); color: #f59e0b">
-								{lang === 'en' ? 'Pending' : 'Ausstehend'}
+								{lang === 'pl' ? 'Oczekuje' : lang === 'en' ? 'Pending' : 'Ausstehend'}
 							</span>
 						{:else if member.permission === 'read'}
 							<span class="text-xs px-2 py-0.5 rounded-full flex-shrink-0"
 							      style="background-color: color-mix(in srgb, var(--color-on-surface-variant) 12%, transparent); color: var(--color-on-surface-variant)">
-								{lang === 'en' ? 'View' : 'Lesen'}
+								{lang === 'pl' ? 'Odczyt' : lang === 'en' ? 'View' : 'Lesen'}
 							</span>
 						{/if}
 						<button onclick={() => removeMember(member.userId)}
@@ -152,7 +152,7 @@
 				onclick={() => newPermission = newPermission === 'write' ? 'read' : 'write'}
 				class="p-2 rounded-xl flex items-center justify-center transition-colors flex-shrink-0"
 				style="color: {newPermission === 'write' ? 'var(--color-primary)' : 'var(--color-on-surface-variant)'}"
-				title={newPermission === 'write' ? (lang === 'en' ? 'Write access' : 'Schreibzugriff') : (lang === 'en' ? 'Read only' : 'Nur lesen')}
+				title={newPermission === 'write' ? (lang === 'pl' ? 'Prawo edycji' : lang === 'en' ? 'Write access' : 'Schreibzugriff') : (lang === 'pl' ? 'Tylko odczyt' : lang === 'en' ? 'Read only' : 'Nur lesen')}
 			>
 				{#if newPermission === 'write'}
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
