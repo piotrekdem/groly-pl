@@ -236,7 +236,7 @@ export function parseIngredient(raw: string): ImportedIngredient {
 	if (leading) {
 		return {
 			amount: leading[1]?.trim() || null,
-			unit: cleanText(leading[2]?.replace(/\\.$/, '') ?? '') || null,
+			unit: cleanText(leading[2]?.replace(/\.$/, '') ?? '') || null,
 			name: cleanText(leading[3] ?? text) || text
 		};
 	}
@@ -249,7 +249,7 @@ export function parseIngredient(raw: string): ImportedIngredient {
 		const name = [trailing[1], trailing[4]].filter(Boolean).join(' ').trim();
 		return {
 			amount: trailing[2].replace(/^około\\s*/i, '').trim(),
-			unit: trailing[3].replace(/\\.$/, ''),
+			unit: trailing[3].replace(/\.$/, ''),
 			name: cleanText(name) || text
 		};
 	}
