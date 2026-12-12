@@ -1,3 +1,4 @@
+import type { Locale } from '#lib/paraglide/runtime';
 import { languageFromAcceptLanguage, languageFromBrowserLanguage } from './language';
 
 export type AppIcon = 'light' | 'dark';
@@ -16,7 +17,7 @@ export function appIconAssets(icon: AppIcon) {
 	};
 }
 
-export function installPath(icon: AppIcon, lang: 'de' | 'en') {
+export function installPath(icon: AppIcon, lang: Locale) {
 	return `/install/${icon}?lang=${lang}`;
 }
 
@@ -26,7 +27,7 @@ export function installLanguage(explicit: string | null, saved: unknown, acceptL
 	return languageFromAcceptLanguage(acceptLanguage);
 }
 
-// Only these two public documents are exempt from page authentication.
+// Only the two public icon-install documents are exempt from page authentication.
 export function isIconInstallPage(path: string) {
 	return path === '/install/light' || path === '/install/dark';
 }
