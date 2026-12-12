@@ -9,6 +9,25 @@ import {
 } from '#lib/userSettingsSync';
 
 describe('user settings patches', () => {
+	it('validates and persists custom recipe sources independently per language', () => {
+		const patch = sanitizeUserSettingsPatch({
+			customRecipeSources: {
+				pl: [{ name: 'AniaGotuje', url: 'https://aniagotuje.pl' }],
+				fr: [{ name: 'Marmiton', url: 'https://www.marmiton.org' }]
+			}
+		});
+		expect(patch?.customRecipeSources).toEqual({
+			pl: [{ name: 'AniaGotuje', url: 'https://aniagotuje.pl' }],
+			fr: [{ name: 'Marmiton', url: 'https://www.marmiton.org' }]
+		});
+		expect(sanitizeUserSettingsPatch({ customRecipeSources: { pl: [{ name: 'bad', url: 'javascript:alert(1)' }] } })).toBeNull();
+		expect(sanitizeUserSettingsPatch({ customRecipeSources: { pl: [{ name: '', url: 'https://example.com' }] } })).toBeNull();
+		const updated = applyUserSettingsPatch({ customRecipeSources: { en: [{ name: 'BBC', url: 'https://bbcgoodfood.com' }] } }, patch!);
+		expect(updated.customRecipeSources).toEqual(patch!.customRecipeSources);
+		expect(userSettingsPatchMatches(updated, patch!)).toBe(true);
+	});
+
+
 	it('persists the two date and time choices independently and rejects unknown formats', () => {
 		const date = sanitizeUserSettingsPatch({ dateFormat: 'ymd-dash' });
 		const time = sanitizeUserSettingsPatch({ timeFormat: '12h' });
