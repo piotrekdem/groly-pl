@@ -1028,5 +1028,6 @@
   "checklist_saved_empty": "Brak ulubionych pozycji.",
   "checklist_saved_remove": "Usuń zapisaną pozycję",
   "checklist_edit_error": "Nie udało się zapisać zmiany. Spróbuj ponownie.",
-  "checklist_no_results": "Nie znaleziono pasujących pozycji"
+  "checklist_no_results": "Nie znaleziono pasujących pozycji",
+  "language_pl": "Polski"
 }
