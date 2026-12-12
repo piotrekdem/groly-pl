@@ -15,7 +15,7 @@ describe('browser language fallback', () => {
 		expect(languageFromBrowserLanguage(language)).toBe(expected);
 	});
 
-	it('uses the first supported language from Accept-Language', () => {
+	it('uses the primary browser language from Accept-Language', () => {
 		expect(languageFromAcceptLanguage('es-ES,es;q=0.9,en;q=0.8')).toBe('en');
 		expect(languageFromAcceptLanguage('de-AT,de;q=0.9,en;q=0.8')).toBe('de');
 		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
