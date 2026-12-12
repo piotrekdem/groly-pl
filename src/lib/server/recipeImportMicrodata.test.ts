@@ -89,4 +89,20 @@ describe('Schema.org Microdata recipe import', () => {
 			</div>
 		`)).toBeNull();
 	});
+	it('does not interpret a finished-dish weight as a serving count', () => {
+		const weightedYield = `
+			<div itemscope itemtype="https://schema.org/Recipe">
+				<h1 itemprop="name">Karkówka</h1>
+				<meta itemprop="recipeYield" content="1580 g dania">
+			</div>
+		`;
+		const portionYield = `
+			<div itemscope itemtype="https://schema.org/Recipe">
+				<h1 itemprop="name">Zupa</h1>
+				<meta itemprop="recipeYield" content="5-6 porcji">
+			</div>
+		`;
+		expect(parseRecipeHtml(weightedYield)?.servings).toBe(4);
+		expect(parseRecipeHtml(portionYield)?.servings).toBe(5);
+	});
 });
