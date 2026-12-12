@@ -8,8 +8,13 @@ const DE_TO_EN: Record<string, string> = {
 	'Portion': 'Serving',
 };
 
+const PL_UNITS: Record<string, string> = {
+	'Kapsel': 'kapsułka', 'Tablette': 'tabletka', 'Stück': 'sztuka', 'Portion': 'porcja'
+};
+
 export function displayUnit(unit: string, lang: string): string {
 	if (lang === 'en') return DE_TO_EN[unit] ?? unit;
+	if (lang === 'pl') return PL_UNITS[unit] ?? unit;
 	return unit;
 }
 
@@ -22,6 +27,10 @@ const DE_SHORT: Record<string, string> = {
 	'ml': 'ml',
 };
 
+const PL_SHORT: Record<string, string> = {
+	'Kapsel': 'kaps.', 'Tablette': 'tabl.', 'Stück': 'szt.', 'Portion': 'por.', 'g': 'g', 'ml': 'ml'
+};
+
 const EN_SHORT: Record<string, string> = {
 	'Kapsel': 'Cap.',
 	'Tablette': 'Tab.',
@@ -32,6 +41,6 @@ const EN_SHORT: Record<string, string> = {
 };
 
 export function shortUnit(unit: string, lang: string): string {
-	const map = lang === 'en' ? EN_SHORT : DE_SHORT;
+	const map = lang === 'en' ? EN_SHORT : lang === 'pl' ? PL_SHORT : DE_SHORT;
 	return map[unit] ?? unit;
 }
