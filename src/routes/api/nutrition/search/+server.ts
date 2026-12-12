@@ -51,7 +51,7 @@ function searchGenerics(query: string, lang: 'de' | 'en' | 'pl'): GenericResult[
 	const altKwCol = lang === 'de' ? genericFoods.keywordsEn : genericFoods.keywordsDe;
 	const fold = (value: string) => value.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/ł/g, 'l');
 	const polishParts = (id: string) => (POLISH_GENERIC_FOODS[id] ?? '').split('|').filter(Boolean);
-	const polishMatches = (id: string) => polishParts(id).flatMap(part => part.split(',')).some(term => fold(term).includes(fold(q)));
+	const polishMatches = (id: string) => { const parts = polishParts(id); return [parts[0] ?? '', ...parts.slice(1).flatMap(part => part.split(','))].some(term => fold(term).includes(fold(q))); };
 
 	// Polish catalogue names live alongside the seed data, so no database migration is needed.
 	const rows = lang === 'pl'
