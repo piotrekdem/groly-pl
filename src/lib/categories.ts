@@ -420,7 +420,7 @@ const validCategoryKeys = new Set(categoryByKey.keys());
 
 const resolve = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY);
 
-/** Pure, deterministic DE/EN resolution. Exported for regression tests. */
+/** Pure, deterministic DE/EN/PL resolution. Exported for regression tests. */
 export function resolveItem(name: string, override?: string | null): ItemResolution {
 	return resolve(name, override);
 }
