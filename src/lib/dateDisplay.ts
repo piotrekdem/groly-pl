@@ -1,7 +1,8 @@
 import { formatCalendarDate, formatClockTime, formatTime } from '#lib/dates';
 import { userSettings } from '#lib/userSettings.svelte';
+import { currentLang } from '#lib/i18n.svelte';
 
-export function displayDate(date: Date, options: Intl.DateTimeFormatOptions, locale?: string): string {
+export function displayDate(date: Date, options: Intl.DateTimeFormatOptions, locale: string = currentLang()): string {
 	return formatCalendarDate(date, userSettings.dateFormat, options, locale);
 }
 
