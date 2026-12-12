@@ -126,7 +126,8 @@ function textContent(node: HtmlNode): string {
 		if (typeof child === 'string') { result += child; continue; }
 		if (child.tag === 'br') { result += '\n'; continue; }
 		result += textContent(child);
-		if (BLOCK_ELEMENTS.has(child.tag)) result += '\n';
+		// Preserve boundaries between adjacent inline spans (e.g. ingredient name + amount).
+		result += BLOCK_ELEMENTS.has(child.tag) ? '\n' : ' ';
 	}
 	return result.replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
 }

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/microdata-import
+      - feature/html5-parser-migration
     paths:
       - 'Dockerfile'
       - 'entrypoint.sh'

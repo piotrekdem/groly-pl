@@ -232,13 +232,29 @@ export function parseIngredient(raw: string): ImportedIngredient {
 	const text = normalizeText(raw) ?? '';
 	const vulgarFraction = String.raw`[¼½¾⅓⅔⅛⅜⅝⅞]`;
 	const number = String.raw`(?:\d+(?:[.,]\d+)?(?:\s+\d+\s*\/\s*\d+|\s*${vulgarFraction})?|\d+\s*\/\s*\d+|${vulgarFraction})`;
-	const match = text.match(new RegExp(`^(${number}(?:\\s*[–-]\\s*${number})?)\\s*([\\p{L}µμ]+\\.?)?\\s+(.+)$`, 'u'));
-	if (!match) return { amount: null, unit: null, name: cleanText(text) || text };
-	return {
-		amount: match[1]?.trim() || null,
-		unit: cleanText(match[2]?.replace(/\.$/, '') ?? '') || null,
-		name: cleanText(match[3] ?? text) || text
-	};
+	const leading = text.match(new RegExp(`^(${number}(?:\\s*[–-]\\s*${number})?)\\s*([\\p{L}µμ]+\\.?)?\\s+(.+)$`, 'u'));
+	if (leading) {
+		return {
+			amount: leading[1]?.trim() || null,
+			unit: cleanText(leading[2]?.replace(/\.$/, '') ?? '') || null,
+			name: cleanText(leading[3] ?? text) || text
+		};
+	}
+
+	// Some sites place the quantity after the ingredient name. Accept only known
+	// measurement units so notes such as "9-10 kotletów" remain part of the name.
+	const units = 'kg|mg|g|dag|dkg|ml|cl|dl|l|szt(?:\\.|uki?|uk)?|łyżeczk(?:a|i|ę|ek)|łyżk(?:a|i|ęk)|szklank(?:a|i)|opakowan(?:ie|ia|ień)';
+	const trailing = text.match(new RegExp(`^(.+?)\\s*((?:około\\s*)?${number})\\s*(${units})\\.?\\s*(.*)$`, 'iu'));
+	if (trailing) {
+		const name = [trailing[1], trailing[4]].filter(Boolean).join(' ').trim();
+		return {
+			amount: trailing[2].replace(/^około\\s*/i, '').trim(),
+			unit: trailing[3].replace(/\.$/, ''),
+			name: cleanText(name) || text
+		};
+	}
+
+	return { amount: null, unit: null, name: cleanText(text) || text };
 }
 
 function ingredientTexts(value: unknown): string[] {
