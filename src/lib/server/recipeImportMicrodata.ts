@@ -50,7 +50,7 @@ function findTagEnd(html: string, start: number): number {
 
 function parseAttributes(source: string): HtmlAttributes {
 	const attributes: HtmlAttributes = {};
-	const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\\x60]+)))?/g;
+	const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
 	for (const match of source.matchAll(pattern)) {
 		const name = match[1].toLowerCase();
 		if (!(name in attributes)) attributes[name] = decodeHtmlEntities(match[2] ?? match[3] ?? match[4] ?? '');
