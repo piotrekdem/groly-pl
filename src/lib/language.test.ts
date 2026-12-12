@@ -7,6 +7,8 @@ describe('browser language fallback', () => {
 		['de-DE', 'de'],
 		['pl', 'pl'],
 		['pl-PL', 'pl'],
+		['pl', 'pl'],
+		['pl-PL', 'pl'],
 		['en-US', 'en'],
 		['es-ES', 'en'],
 		['fr-FR', 'en'],
@@ -18,6 +20,7 @@ describe('browser language fallback', () => {
 	it('uses the first browser language from Accept-Language', () => {
 		expect(languageFromAcceptLanguage('es-ES,es;q=0.9,en;q=0.8')).toBe('en');
 		expect(languageFromAcceptLanguage('de-AT,de;q=0.9,en;q=0.8')).toBe('de');
+		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
 		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
 	});
 });
