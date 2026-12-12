@@ -4,7 +4,7 @@ import { parseRecipeHtml } from './recipeImport';
 
 describe('Schema.org Microdata recipe import', () => {
 	it('imports a recipe with nested HTML properties and standard value attributes', () => {
-		const html = \`
+		const html = `
 			<main itemscope itemtype="https://schema.org/Recipe">
 				<h1 itemprop="name">Karkówka w sosie</h1>
 				<meta itemprop="description" content="Soczysta karkówka w aromatycznym sosie.">
@@ -32,7 +32,7 @@ describe('Schema.org Microdata recipe import', () => {
 					<meta itemprop="calories" content="350 kcal">
 				</div>
 			</main>
-		\`;
+		`;
 
 		const microdata = findRecipeInMicrodata(html);
 		expect(microdata).toMatchObject({
@@ -65,7 +65,7 @@ describe('Schema.org Microdata recipe import', () => {
 	});
 
 	it('supports nested item scopes as property values and multiple itemprop names', () => {
-		const html = \`
+		const html = `
 			<div itemscope itemtype="https://schema.org/Recipe">
 				<h1 itemprop="name">Zupa</h1>
 				<div itemprop="author" itemscope itemtype="https://schema.org/Person">
@@ -73,7 +73,7 @@ describe('Schema.org Microdata recipe import', () => {
 				</div>
 				<meta itemprop="description headline" content="Domowa zupa">
 			</div>
-		\`;
+		`;
 		expect(findRecipeInMicrodata(html)).toMatchObject({
 			name: 'Zupa',
 			author: { '@type': 'Person', name: 'Jan' },
@@ -83,10 +83,10 @@ describe('Schema.org Microdata recipe import', () => {
 	});
 
 	it('does not mistake unrelated Microdata items for recipes', () => {
-		expect(findRecipeInMicrodata(\`
+		expect(findRecipeInMicrodata(`
 			<div itemscope itemtype="https://schema.org/Article">
 				<h1 itemprop="name">Artykuł</h1>
 			</div>
-		\`)).toBeNull();
+		`)).toBeNull();
 	});
 });
