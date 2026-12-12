@@ -24,6 +24,7 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 	}
 	if (!isRecord(plainValue)) return null;
 	const patch = plainValue as UserSettingsPatch;
+	if (plainValue.lang !== undefined && plainValue.lang !== 'de' && plainValue.lang !== 'en' && plainValue.lang !== 'pl') return null;
 	if (plainValue.dateFormat !== undefined && !isDateFormat(plainValue.dateFormat)) return null;
 	if (plainValue.timeFormat !== undefined && !isTimeFormat(plainValue.timeFormat)) return null;
 	if (plainValue.initialFormats !== undefined) {
