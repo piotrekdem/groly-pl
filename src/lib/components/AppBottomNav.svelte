@@ -15,7 +15,7 @@
 		onFavorites = null,
 		trackerBack = false
 	}: {
-		activeTab: 'lists' | 'tracker' | 'recipes' | 'none';
+		activeTab: 'lists' | 'tracker' | 'recipes' | 'shopping' | 'none';
 		onFabTap?: (() => void) | null;
 		fabLabel?: string;
 		showFab?: boolean;
@@ -118,6 +118,24 @@
 					{/if}
 				</button>
 			{/if}
+			<!-- Shopping price hub -->
+			<button
+				onclick={() => goto('/zakupy-ceny')}
+				class="flex items-center rounded-full transition-all duration-200 active:opacity-70 select-none {activeTab === 'shopping' ? 'gap-2 px-4 h-full' : 'h-11 w-11 justify-center'}"
+				style="background-color: transparent; {activeTab === 'shopping' ? `outline: ${activeOut}` : ''}"
+				aria-label={currentLang() === 'pl' ? 'Zakupy i ceny' : 'Achats et prix'}
+			>
+				<svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+					stroke={activeTab === 'shopping' ? 'var(--color-primary)' : 'var(--color-on-surface-variant)'}
+					stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 7H6"/>
+					<circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
+				</svg>
+				{#if activeTab === 'shopping'}
+					<span class="text-sm font-medium whitespace-nowrap" style="color: var(--color-primary)">{currentLang() === 'pl' ? 'Zakupy' : 'Achats'}</span>
+				{/if}
+			</button>
+
 		</div>
 
 		<!-- FAB -->
