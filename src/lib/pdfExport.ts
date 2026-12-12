@@ -34,7 +34,7 @@ export type ReportSections = {
 export type ReportOptions = {
 	template: ReportTemplate;
 	range: DateRange;
-	lang: 'de' | 'en';
+	lang: 'de' | 'en' | 'pl';
 	name?: string;
 	sections?: ReportSections;
 	// Raw data
@@ -75,16 +75,38 @@ const COLORS = {
 	text: '#1A1A1A'
 };
 
-function formatAxisLabel(dateKey: string, lang: 'de' | 'en'): string {
+function formatAxisLabel(dateKey: string, lang: 'de' | 'en' | 'pl'): string {
 	const d = new Date(dateKey + 'T12:00:00');
 	return displayDate(d, { day: 'numeric', month: 'short' }, lang);
 }
 
-function fmtDate(ts: number, lang: 'de' | 'en'): string {
+function fmtDate(ts: number, lang: 'de' | 'en' | 'pl'): string {
 	return displayDate(new Date(ts), { day: 'numeric', month: 'short', year: 'numeric' }, lang);
 }
 
-function tx(lang: 'de' | 'en', de: string, en: string): string {
+const POLISH_PDF_LABELS: Record<string, string> = {
+	'Supplements': 'Suplementy',
+	'Keine Einnahmen in diesem Zeitraum.': 'Brak wpisów w wybranym okresie.',
+	'Tagesübersicht': 'Podsumowanie dzienne',
+	'Aktuelle Einnahme': 'Aktualny harmonogram',
+	'Koffein': 'Kofeina',
+	'Meditation': 'Medytacja',
+	'Tage': 'dni',
+	'Tracker': 'Trackery',
+	'Stimmung': 'Nastrój',
+	'Energie': 'Energia',
+	'Durchschnitt': 'Średnia',
+	'Tagesdetails': 'Szczegóły dzienne',
+	'Dankbarkeitsjournal': 'Dziennik wdzięczności',
+	'Nährstoffe': 'Składniki odżywcze',
+	'Übersicht': 'Podsumowanie'
+};
+
+function tx(lang: 'de' | 'en' | 'pl', de: string, en: string): string {
+	if (lang === 'pl') {
+		if (de.startsWith('Erstellt am ')) return `Wygenerowano ${de.slice('Erstellt am '.length)}`;
+		return POLISH_PDF_LABELS[de] ?? de;
+	}
 	return lang === 'en' ? en : de;
 }
 
@@ -267,7 +289,7 @@ function buildCurrentTherapy(opts: ReportOptions): any[] {
 		if (!times || times.length === 0) continue;
 		rows.push([
 			{ text: supp.name, fontSize: 10 },
-			{ text: times.sort().map(time => displayTime(time)).join(' · '), fontSize: 9, color: COLORS.muted, alignment: 'right' }
+			{ text: times.sort().map(time => displayTime(time, lang)).join(' · '), fontSize: 9, color: COLORS.muted, alignment: 'right' }
 		]);
 	}
 	if (rows.length === 0) return [];
@@ -336,7 +358,7 @@ function buildTrackersSection(opts: ReportOptions): any[] {
 	];
 }
 
-function trackerRow(name: string, color: string, statsLine: string, values: number[], unit: string, days: string[], lang: 'de' | 'en'): any[] {
+function trackerRow(name: string, color: string, statsLine: string, values: number[], unit: string, days: string[], lang: 'de' | 'en' | 'pl'): any[] {
 	// For very short ranges (day view) skip the sparkline entirely — one bar carries no info
 	if (values.length < 3) {
 		return [
