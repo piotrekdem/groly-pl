@@ -1,7 +1,7 @@
 import { normalizeShortcuts, MAX_SHORTCUTS } from '#lib/shortcutActions';
 import { detectRegionalFormats, isDateFormat, isTimeFormat, type DateFormat, type TimeFormat } from '#lib/dates';
 import { browser } from '$app/env';
-import { type UserSettings, type ListCategorySettings, type Shortcut, type ItemSortDirection, type ShoppingItemSortMode, DEFAULT_SETTINGS, resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
+import { type UserSettings, type ListCategorySettings, type Shortcut, type RecipeSource, type ItemSortDirection, type ShoppingItemSortMode, DEFAULT_SETTINGS, resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
 import { DEFAULT_CATEGORY_ORDER } from '#lib/categories';
 export type { UserSettings, ListCategorySettings, Shortcut } from '#lib/userSettingsTypes';
 export { DEFAULT_SETTINGS } from '#lib/userSettingsTypes';
@@ -112,6 +112,7 @@ let _categoryOrder = $state<string[]>(initial.categoryOrder);
 let _itemSortDirection = $state<ItemSortDirection | null>(null);
 let _listCategorySettings = $state<Record<string, ListCategorySettings>>(cache.listCategorySettings ?? {});
 let _shortcuts = $state<Shortcut[]>(cache.shortcuts ?? []);
+let _customRecipeSources = $state<Record<string, RecipeSource[]>>(cache.customRecipeSources ?? {});
 let _locationNavEnabled = $state<boolean>(cache.locationNavEnabled ?? false);
 let _listLocationDisabled = $state<string[]>(cache.listLocationDisabled ?? []);
 let _itemLayout = $state<'grid' | 'list'>(cache.itemLayout ?? 'grid');
@@ -173,6 +174,7 @@ function currentSettings(): UserSettings {
 		itemSortDirection: _itemSortDirection,
 		listCategorySettings: _listCategorySettings,
 		shortcuts: _shortcuts,
+		customRecipeSources: _customRecipeSources,
 		locationNavEnabled: _locationNavEnabled,
 		listLocationDisabled: _listLocationDisabled,
 		itemLayout: _itemLayout,
@@ -417,6 +419,12 @@ export const userSettings = {
 
 	// Shortcuts
 	get shortcuts() { return _shortcuts; },
+	getCustomRecipeSources(locale: string) { return _customRecipeSources[locale] ?? []; },
+	setCustomRecipeSources(locale: string, sources: RecipeSource[]) {
+		if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale) || sources.length > 30) return;
+		_customRecipeSources = { ..._customRecipeSources, [locale]: sources };
+		scheduleSave({ customRecipeSources: _customRecipeSources });
+	},
 	addShortcut(s: Shortcut) {
 		if (_shortcuts.length >= MAX_SHORTCUTS) return;
 		_shortcuts = normalizeShortcuts([..._shortcuts, s]);
@@ -444,6 +452,7 @@ function applySettings(settings: UserSettings) {
 	_itemSortDirection = settings.itemSortDirection ?? null;
 	_listCategorySettings = settings.listCategorySettings ?? {};
 	_shortcuts = normalizeShortcuts(settings.shortcuts);
+	_customRecipeSources = settings.customRecipeSources ?? {};
 	_locationNavEnabled = settings.locationNavEnabled ?? false;
 	_listLocationDisabled = settings.listLocationDisabled ?? [];
 	_itemLayout = settings.itemLayout ?? 'grid';
