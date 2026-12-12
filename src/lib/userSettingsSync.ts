@@ -45,7 +45,7 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 }
 
 export function hasExplicitUserLanguage(settings: UserSettings): boolean {
-	return settings.lang === 'de' || settings.lang === 'en';
+	return settings.lang === 'de' || settings.lang === 'en' || settings.lang === 'pl';
 }
 
 export function getStoredFormats(settings: UserSettings): { dateFormat?: DateFormat; timeFormat?: TimeFormat } {
