@@ -12,12 +12,13 @@ async function sendNotification(sub: { userId: string; endpoint: string; auth: s
 	} finally { agent.destroy(); }
 }
 
-type Lang = 'de' | 'en';
+type Lang = 'de' | 'en' | 'pl';
 type PayloadFn = (lang: Lang) => { title: string; body: string; url?: string };
 
 export function getUserLang(settings: string | null): Lang {
 	try {
-		if (settings && JSON.parse(settings)?.lang === 'en') return 'en';
+		const lang = settings ? JSON.parse(settings)?.lang : null;
+		if (lang === 'en' || lang === 'pl') return lang;
 	} catch { /* use default */ }
 	return 'de';
 }
