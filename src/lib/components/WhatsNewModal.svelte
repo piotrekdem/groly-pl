@@ -34,7 +34,7 @@
 		<div class="flex-1 min-w-0">
 			<div class="flex items-center gap-2 flex-wrap">
 				<h2 class="text-lg font-bold" style="color: var(--color-on-surface)">
-					{currentLang() === 'en' ? "What's new" : 'Was ist neu'}
+					{currentLang() === 'pl' ? 'Co nowego' : currentLang() === 'en' ? "What's new" : 'Was ist neu'}
 				</h2>
 				<span class="text-xs font-semibold px-2 py-0.5 rounded-full"
 				      style="background-color: color-mix(in srgb, var(--color-primary) 15%, transparent); color: var(--color-primary)">
@@ -42,7 +42,7 @@
 				</span>
 			</div>
 			<p class="text-xs mt-1" style="color: var(--color-on-surface-variant)">
-				{currentLang() === 'en' ? 'Here is what changed in this update.' : 'Das hat sich in diesem Update geändert.'}
+				{currentLang() === 'pl' ? 'Oto zmiany w tej aktualizacji.' : currentLang() === 'en' ? 'Here is what changed in this update.' : 'Das hat sich in diesem Update geändert.'}
 			</p>
 		</div>
 	</div>
@@ -68,7 +68,7 @@
 			class="w-full py-3.5 rounded-full text-sm font-semibold active:opacity-80 transition-opacity"
 			style="background-color: var(--color-primary); color: var(--color-on-primary)"
 		>
-			{currentLang() === 'en' ? 'Got it' : 'Alles klar'}
+			{currentLang() === 'pl' ? 'Rozumiem' : currentLang() === 'en' ? 'Got it' : 'Alles klar'}
 		</button>
 	</div>
 </div>
