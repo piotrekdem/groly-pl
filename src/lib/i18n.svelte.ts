@@ -96,16 +96,25 @@ export const t = new Proxy({} as Record<NoArgMessages, string>, {
 });
 
 // Parametric helpers with inline plural logic (Paraglide doesn't support ICU plural syntax)
+function polishPlural(count: number): 'one' | 'few' | 'many' {
+	const n = Math.abs(count);
+	const lastDigit = n % 10;
+	const lastTwoDigits = n % 100;
+	if (n === 1) return 'one';
+	if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) return 'few';
+	return 'many';
+}
+
 export function lists_active(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} active ${count === 1 ? 'list' : 'lists'}`;
-	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'aktywna lista' : count >= 2 && count <= 4 ? 'aktywne listy' : 'aktywnych list'}`;
+	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'aktywna lista' : polishPlural(count) === 'few' ? 'aktywne listy' : 'aktywnych list'}`;
 	return `${count} aktive ${count === 1 ? 'Liste' : 'Listen'}`;
 }
 export function list_items_open(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} ${count === 1 ? 'item' : 'items'}`;
-	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'pozycja' : count >= 2 && count <= 4 ? 'pozycje' : 'pozycji'}`;
+	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'pozycja' : polishPlural(count) === 'few' ? 'pozycje' : 'pozycji'}`;
 	return `${count} ${count === 1 ? 'Artikel' : 'Artikel'}`;
 }
 export function recipeLimitReached(limit: number): string {
@@ -115,13 +124,13 @@ export function recipeLimitReached(limit: number): string {
 export function items_checked_count(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} completed ${count === 1 ? 'item' : 'items'}`;
-	if (currentLang() === 'pl') return `Ukończono ${count} ${count === 1 ? 'pozycję' : count >= 2 && count <= 4 ? 'pozycje' : 'pozycji'}`;
+	if (currentLang() === 'pl') return `Ukończono ${count} ${polishPlural(count) === 'one' ? 'pozycję' : polishPlural(count) === 'few' ? 'pozycje' : 'pozycji'}`;
 	return `${count} erledigte ${count === 1 ? 'Element' : 'Elemente'}`;
 }
 export function sync_pending(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} pending sync`;
-	if (currentLang() === 'pl') return `${count} oczekujących synchronizacji`;
+	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'oczekująca synchronizacja' : polishPlural(count) === 'few' ? 'oczekujące synchronizacje' : 'oczekujących synchronizacji'}`;
 	return `${count} Sync offen`;
 }
 export function reminders_deactivated_for(name: string): string {
@@ -165,14 +174,14 @@ export function nutrition_nutrients_per_100(unit: string): string {
 export function nutrition_meals_count(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return count === 1 ? '1 meal' : `${count} meals`;
-	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'posiłek' : count >= 2 && count <= 4 ? 'posiłki' : 'posiłków'}`;
+	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'posiłek' : polishPlural(count) === 'few' ? 'posiłki' : 'posiłków'}`;
 	return count === 1 ? '1 Mahlzeit' : `${count} Mahlzeiten`;
 }
 
 export function today_reminders_label(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return count === 0 ? 'All done' : count === 1 ? '1 open' : `${count} open`;
-	if (currentLang() === 'pl') return count === 0 ? 'Wszystko gotowe' : `${count} ${count === 1 ? 'otwarta pozycja' : count >= 2 && count <= 4 ? 'otwarte pozycje' : 'otwartych pozycji'}`;
+	if (currentLang() === 'pl') return count === 0 ? 'Wszystko gotowe' : `${count} ${polishPlural(count) === 'one' ? 'otwarta pozycja' : polishPlural(count) === 'few' ? 'otwarte pozycje' : 'otwartych pozycji'}`;
 	return count === 0 ? 'Alles erledigt' : count === 1 ? '1 offen' : `${count} offen`;
 }
 
