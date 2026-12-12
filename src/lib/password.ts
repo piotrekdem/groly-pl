@@ -1,7 +1,9 @@
 export function getPasswordHint(lang: string): string {
-	return lang === 'en'
-		? 'Min. 8 characters, 1 uppercase letter, 1 number'
-		: 'Mind. 8 Zeichen, 1 Großbuchstabe, 1 Zahl';
+	return lang === 'pl'
+		? 'Co najmniej 8 znaków, 1 wielka litera i 1 cyfra'
+		: lang === 'en'
+			? 'Min. 8 characters, 1 uppercase letter, 1 number'
+			: 'Mind. 8 Zeichen, 1 Großbuchstabe, 1 Zahl';
 }
 
 export type PasswordRule = 'too_short' | 'missing_uppercase' | 'missing_number';
