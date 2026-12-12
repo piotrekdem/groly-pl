@@ -558,9 +558,6 @@ export const BRAND_CATEGORIES: Record<string, string> = {
 
 
 	// ── Polish brands ─────────────────────────────────────────────────────────
-	'żabka': 'konserven', 'biedronka': 'konserven', 'lidl polska': 'konserven',
-	'kaufland polska': 'konserven', 'carrefour polska': 'konserven', 'auchan polska': 'konserven',
-	'dino': 'konserven', 'polomarket': 'konserven', 'netto polska': 'konserven',
 	'mleczna dolina': 'milch', 'piątnica': 'milch', 'piatnica': 'milch',
 	'mlekovita': 'milch', 'mlekpol': 'milch', 'łaciate': 'milch', 'laciate': 'milch',
 	'wedel': 'snacks', 'wawel': 'snacks', 'goplana': 'snacks', 'prince polo': 'snacks',
