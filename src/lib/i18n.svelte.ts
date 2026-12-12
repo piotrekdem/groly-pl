@@ -99,11 +99,13 @@ export const t = new Proxy({} as Record<NoArgMessages, string>, {
 export function lists_active(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} active ${count === 1 ? 'list' : 'lists'}`;
+	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'aktywna lista' : count >= 2 && count <= 4 ? 'aktywne listy' : 'aktywnych list'}`;
 	return `${count} aktive ${count === 1 ? 'Liste' : 'Listen'}`;
 }
 export function list_items_open(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} ${count === 1 ? 'item' : 'items'}`;
+	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'pozycja' : count >= 2 && count <= 4 ? 'pozycje' : 'pozycji'}`;
 	return `${count} ${count === 1 ? 'Artikel' : 'Artikel'}`;
 }
 export function recipeLimitReached(limit: number): string {
@@ -113,56 +115,64 @@ export function recipeLimitReached(limit: number): string {
 export function items_checked_count(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} completed ${count === 1 ? 'item' : 'items'}`;
+	if (currentLang() === 'pl') return `Ukończono ${count} ${count === 1 ? 'pozycję' : count >= 2 && count <= 4 ? 'pozycje' : 'pozycji'}`;
 	return `${count} erledigte ${count === 1 ? 'Element' : 'Elemente'}`;
 }
 export function sync_pending(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `${count} pending sync`;
+	if (currentLang() === 'pl') return `${count} oczekujących synchronizacji`;
 	return `${count} Sync offen`;
 }
 export function reminders_deactivated_for(name: string): string {
 	void _lang;
 	if (currentLang() === 'en') return `Reminders for "${name}" have been deactivated`;
+	if (currentLang() === 'pl') return `Przypomnienia dla „${name}” zostały wyłączone`;
 	return `Erinnerungen für „${name}" wurden deaktiviert`;
 }
 
 export function nutrients_show_more(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return `Show ${count} more`;
+	if (currentLang() === 'pl') return `Pokaż jeszcze ${count}`;
 	return `${count} weitere anzeigen`;
 }
 
 export function nutrition_kcal_remaining(kcal: string): string {
 	void _lang;
 	if (currentLang() === 'en') return `${kcal} kcal remaining`;
+	if (currentLang() === 'pl') return `Pozostało ${kcal} kcal`;
 	return `Noch ${kcal} kcal frei`;
 }
 
 export function nutrition_kcal_over(kcal: string): string {
 	void _lang;
 	if (currentLang() === 'en') return `${kcal} kcal over goal`;
+	if (currentLang() === 'pl') return `Przekroczono cel o ${kcal} kcal`;
 	return `${kcal} kcal über dem Ziel`;
 }
 
 export function nutrition_of_goal(goal: string): string {
 	void _lang;
-	return currentLang() === 'en' ? `of ${goal}` : `von ${goal}`;
+	return currentLang() === 'en' ? `of ${goal}` : currentLang() === 'pl' ? `z ${goal}` : `von ${goal}`;
 }
 
 export function nutrition_nutrients_per_100(unit: string): string {
 	void _lang;
-	return currentLang() === 'en' ? `Nutrients per 100 ${unit}` : `Nährwerte pro 100 ${unit}`;
+	return currentLang() === 'en' ? `Nutrients per 100 ${unit}` : currentLang() === 'pl' ? `Składniki odżywcze na 100 ${unit}` : `Nährwerte pro 100 ${unit}`;
 }
 
 export function nutrition_meals_count(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return count === 1 ? '1 meal' : `${count} meals`;
+	if (currentLang() === 'pl') return `${count} ${count === 1 ? 'posiłek' : count >= 2 && count <= 4 ? 'posiłki' : 'posiłków'}`;
 	return count === 1 ? '1 Mahlzeit' : `${count} Mahlzeiten`;
 }
 
 export function today_reminders_label(count: number): string {
 	void _lang;
 	if (currentLang() === 'en') return count === 0 ? 'All done' : count === 1 ? '1 open' : `${count} open`;
+	if (currentLang() === 'pl') return count === 0 ? 'Wszystko gotowe' : `${count} ${count === 1 ? 'otwarta pozycja' : count >= 2 && count <= 4 ? 'otwarte pozycje' : 'otwartych pozycji'}`;
 	return count === 0 ? 'Alles erledigt' : count === 1 ? '1 offen' : `${count} offen`;
 }
 
