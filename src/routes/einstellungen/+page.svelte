@@ -191,11 +191,9 @@
 			if (res.status === 429) {
 				startCooldownTimer(data.remaining ?? 60);
 			} else if (res.status === 404 && data.error === 'no_subscription') {
-				testNotifError = currentLang() === 'en'
-					? 'No active subscription. Please disable and re-enable push notifications.'
-					: 'Keine aktive Subscription. Bitte Benachrichtigungen aus- und wieder einschalten.';
+				testNotifError = currentLang() === 'pl' ? 'Brak aktywnej subskrypcji. Wyłącz i ponownie włącz powiadomienia push.' : currentLang() === 'en' ? 'No active subscription. Please disable and re-enable push notifications.' : 'Keine aktive Subscription. Bitte Benachrichtigungen aus- und wieder einschalten.';
 			} else if (!res.ok) {
-				testNotifError = currentLang() === 'en' ? 'Failed to send.' : 'Senden fehlgeschlagen.';
+				testNotifError = currentLang() === 'pl' ? 'Nie udało się wysłać.' : currentLang() === 'en' ? 'Failed to send.' : 'Senden fehlgeschlagen.';
 			} else {
 				startCooldownTimer(60);
 			}
@@ -617,11 +615,11 @@
 											<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
 										</svg>
 										{#if testNotifLoading}
-											{currentLang() === 'en' ? 'Sending…' : 'Wird gesendet…'}
+											{currentLang() === 'pl' ? 'Wysyłanie…' : currentLang() === 'en' ? 'Sending…' : 'Wird gesendet…'}
 										{:else if testNotifCooldown > 0}
-											{currentLang() === 'en' ? `Wait ${testNotifCooldown}s` : `Warten (${testNotifCooldown}s)`}
+											{currentLang() === 'pl' ? `Poczekaj ${testNotifCooldown}s` : currentLang() === 'en' ? `Wait ${testNotifCooldown}s` : `Warten (${testNotifCooldown}s)`}
 										{:else}
-											{currentLang() === 'en' ? 'Send test notification' : 'Test-Benachrichtigung senden'}
+											{currentLang() === 'pl' ? 'Wyślij powiadomienie testowe' : currentLang() === 'en' ? 'Send test notification' : 'Test-Benachrichtigung senden'}
 										{/if}
 									</button>
 								{/if}
@@ -639,7 +637,7 @@
 					>
 						<div class="flex items-center gap-3">
 							<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-							<span class="font-medium text-sm" style="color: var(--color-on-surface)">{currentLang() === 'en' ? 'Shared with me' : 'Geteilte Listen'}</span>
+							<span class="font-medium text-sm" style="color: var(--color-on-surface)">{currentLang() === 'pl' ? 'Udostępnione mi' : currentLang() === 'en' ? 'Shared with me' : 'Geteilte Listen'}</span>
 						</div>
 						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-outline)"
 						     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -651,7 +649,7 @@
 						<div class="px-5 pb-5">
 							{#if sharedLists.length === 0}
 								<p class="text-sm" style="color: var(--color-on-surface-variant)">
-									{currentLang() === 'en' ? 'No lists shared with you.' : 'Keine Listen mit dir geteilt.'}
+									{currentLang() === 'pl' ? 'Nikt nie udostępnił Ci jeszcze żadnej listy.' : currentLang() === 'en' ? 'No lists shared with you.' : 'Keine Listen mit dir geteilt.'}
 								</p>
 							{:else}
 								<div class="settings-shared-lists">
@@ -668,7 +666,7 @@
 												class="text-xs font-semibold px-3 py-1.5 rounded-full flex-shrink-0"
 												style="background-color: color-mix(in srgb, var(--color-error) 15%, transparent); color: var(--color-error)"
 											>
-												{currentLang() === 'en' ? 'Leave' : 'Verlassen'}
+												{currentLang() === 'pl' ? 'Opuść' : currentLang() === 'en' ? 'Leave' : 'Verlassen'}
 											</button>
 										</div>
 									{/each}
@@ -740,18 +738,18 @@
 											onclick={() => exportRangeMode = false}
 											class="flex-1 py-1.5 rounded-lg text-sm font-medium transition-colors"
 											style="background-color: {!exportRangeMode ? 'var(--color-surface-high)' : 'transparent'}; color: {!exportRangeMode ? 'var(--color-on-surface)' : 'var(--color-on-surface-variant)'}"
-										>{currentLang() === 'en' ? 'Complete' : 'Komplett'}</button>
+										>{currentLang() === 'pl' ? 'Całość' : currentLang() === 'en' ? 'Complete' : 'Komplett'}</button>
 										<button
 											onclick={() => exportRangeMode = true}
 											class="flex-1 py-1.5 rounded-lg text-sm font-medium transition-colors"
 											style="background-color: {exportRangeMode ? 'var(--color-surface-high)' : 'transparent'}; color: {exportRangeMode ? 'var(--color-on-surface)' : 'var(--color-on-surface-variant)'}"
-										>{currentLang() === 'en' ? 'Date range' : 'Zeitraum'}</button>
+										>{currentLang() === 'pl' ? 'Zakres dat' : currentLang() === 'en' ? 'Date range' : 'Zeitraum'}</button>
 									</div>
 									{#if exportRangeMode}
 										<div class="rounded-xl overflow-hidden" style="background-color: var(--color-surface-container)">
 											<div class="flex">
 												<div class="flex-1 px-3 py-2 flex flex-col gap-0.5">
-													<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'en' ? 'From' : 'Von'}</span>
+													<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Od' : currentLang() === 'en' ? 'From' : 'Von'}</span>
 													<PreferredDateTimeInput
 														type="date"
 														bind:value={exportFrom}
@@ -761,7 +759,7 @@
 													/>
 												</div>
 												<div class="flex-1 px-3 py-2 flex flex-col gap-0.5" style="border-left: 1px solid var(--color-surface-high)">
-													<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'en' ? 'To' : 'Bis'}</span>
+													<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Do' : currentLang() === 'en' ? 'To' : 'Bis'}</span>
 													<PreferredDateTimeInput
 														type="date"
 														bind:value={exportTo}
@@ -799,7 +797,7 @@
 										onclick={() => importHelpOpen = !importHelpOpen}
 										class="w-full flex items-center justify-between px-3 py-2.5 active:opacity-70"
 									>
-										<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'en' ? 'Format & hints' : 'Format & Hinweise'}</span>
+										<span class="text-xs font-medium" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Format i wskazówki' : currentLang() === 'en' ? 'Format & hints' : 'Format & Hinweise'}</span>
 										<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-on-surface-variant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
 										     style="transform: rotate({importHelpOpen ? 90 : 0}deg); transition: transform 0.2s; flex-shrink: 0">
 											<polyline points="9 18 15 12 9 6"/>
@@ -808,9 +806,7 @@
 									{#if importHelpOpen}
 										<div class="px-3 pb-3 space-y-2">
 											<p class="text-xs leading-relaxed" style="color: var(--color-on-surface-variant)">
-												{currentLang() === 'en'
-													? 'The CSV must have these columns. Times are interpreted in your device timezone. Supplements that don\'t exist in your list will be skipped — create them first.'
-													: 'Die CSV muss folgende Spalten haben. Uhrzeiten werden in der Gerätezeitzone interpretiert. Supplements die nicht in deiner Liste existieren werden übersprungen — lege sie vorher an.'}
+												{currentLang() === 'pl' ? 'Plik CSV musi zawierać te kolumny. Godziny są interpretowane w strefie czasowej urządzenia. Suplementy, których nie ma na Twojej liście, zostaną pominięte — najpierw je utwórz.' : currentLang() === 'en' ? 'The CSV must have these columns. Times are interpreted in your device timezone. Supplements that don\'t exist in your list will be skipped — create them first.' : 'Die CSV muss folgende Spalten haben. Uhrzeiten werden in der Gerätezeitzone interpretiert. Supplements die nicht in deiner Liste existieren werden übersprungen — lege sie vorher an.'}
 											</p>
 											<div class="rounded-lg px-3 py-2 overflow-x-auto" style="background-color: var(--color-surface-high)">
 												<pre class="text-xs" style="color: var(--color-primary); font-family: monospace; white-space: pre">datetime,supplement,brand,amount,unit,log_note
@@ -818,9 +814,7 @@
 	2026-04-28T08:00:00,Magnesium,Brand,400,mg,</pre>
 											</div>
 											<p class="text-xs" style="color: var(--color-on-surface-variant)">
-												{currentLang() === 'en'
-													? 'brand and log_note are optional.'
-													: 'brand und log_note sind optional.'}
+												{currentLang() === 'pl' ? 'Kolumny brand i log_note są opcjonalne.' : currentLang() === 'en' ? 'brand and log_note are optional.' : 'brand und log_note sind optional.'}
 											</p>
 										</div>
 									{/if}
