@@ -54,9 +54,9 @@
 	<h2 class="text-lg font-bold mb-1" style="color: var(--color-on-surface)">{list.name}</h2>
 	<p class="text-sm mb-5" style="color: var(--color-on-surface-variant)">
 		{#if list.ownerUsername}
-			{lang === 'en' ? `Shared by ${list.ownerUsername}` : `Von ${list.ownerUsername} geteilt`}
+			{lang === 'pl' ? `Udostępniona przez ${list.ownerUsername}` : lang === 'en' ? `Shared by ${list.ownerUsername}` : `Von ${list.ownerUsername} geteilt`}
 		{:else}
-			{lang === 'en' ? 'Shared with you' : 'Mit dir geteilt'}
+			{lang === 'pl' ? 'Udostępniona Tobie' : lang === 'en' ? 'Shared with you' : 'Mit dir geteilt'}
 		{/if}
 	</p>
 
@@ -81,10 +81,10 @@
 			{/if}
 		</svg>
 		<span class="flex-1 text-sm text-left" style="color: var(--color-on-surface)">
-			{lang === 'en' ? 'Notifications' : 'Benachrichtigungen'}
+			{lang === 'pl' ? 'Powiadomienia' : lang === 'en' ? 'Notifications' : 'Benachrichtigungen'}
 		</span>
 		<span class="text-xs font-medium" style="color: {notificationsEnabled ? 'var(--color-primary)' : 'var(--color-outline)'}">
-			{notificationsEnabled ? (lang === 'en' ? 'On' : 'An') : (lang === 'en' ? 'Off' : 'Aus')}
+			{notificationsEnabled ? (lang === 'pl' ? 'Włączone' : lang === 'en' ? 'On' : 'An') : (lang === 'pl' ? 'Wyłączone' : lang === 'en' ? 'Off' : 'Aus')}
 		</span>
 	</button>
 
@@ -94,14 +94,14 @@
 			class="flex-1 py-3.5 rounded-full text-sm font-semibold"
 			style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant)"
 		>
-			{lang === 'en' ? 'Cancel' : 'Abbrechen'}
+			{lang === 'pl' ? 'Anuluj' : lang === 'en' ? 'Cancel' : 'Abbrechen'}
 		</button>
 		<button
-			onclick={() => { if (confirm(lang === 'en' ? 'Leave this list?' : 'Liste verlassen?')) { onLeave(); onClose(); } }}
+			onclick={() => { if (confirm(lang === 'pl' ? 'Opuścić tę listę?' : lang === 'en' ? 'Leave this list?' : 'Liste verlassen?')) { onLeave(); onClose(); } }}
 			class="flex-1 py-3.5 rounded-full text-sm font-semibold"
 			style="background-color: color-mix(in srgb, var(--color-error) 15%, transparent); color: var(--color-error)"
 		>
-			{lang === 'en' ? 'Leave list' : 'Liste verlassen'}
+			{lang === 'pl' ? 'Opuść listę' : lang === 'en' ? 'Leave list' : 'Liste verlassen'}
 		</button>
 	</div>
 </div>
