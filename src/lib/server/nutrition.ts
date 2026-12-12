@@ -336,11 +336,12 @@ export async function searchOff(query: string, limit = 15, signal?: AbortSignal,
 				...h,
 				brands: Array.isArray(h.brands) ? (h.brands as string[]).join(', ') : h.brands
 			};
-			const d = toProductData(String(h.code), normalized);
+			const d = toProductData(String(h.code), normalized, lang);
+			const cacheData = lang === 'de' ? d : toProductData(String(h.code), normalized, 'de');
 			// kcal-Pflicht: Produkte ohne Energiewert sind für den Tracker nutzlos.
 			if (d && d.kcalPer100 != null) {
 				results.push(d);
-				try { persistCache(d, normalized); } catch { /* cache best-effort */ }
+				try { if (cacheData) persistCache(cacheData, normalized); } catch { /* cache best-effort */ }
 			}
 		}
 		return results;
