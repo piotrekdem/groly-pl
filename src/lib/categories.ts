@@ -290,7 +290,7 @@ export const CATEGORIES: CategoryDef[] = [
 			'fischsauce', 'austernsoße', 'hoisin', 'teriyaki', 'tahini',
 			'brühe', 'suppenwürfel', 'gemüsebrühe', 'hühnerbrühe', 'rinderbrühe', 'fond',
 			// Polish
-			'przyprawa', 'przyprawy', 'sól', 'pieprz', 'papryka', 'cynamon', 'kurkuma', 'imbir', 'bazylia', 'oregano', 'tymianek', 'rozmaryn', 'cukier', 'miód', 'sos sojowy', 'ocet', 'oliwa', 'olej', 'bulion',
+			'przyprawa', 'przyprawy', 'sól', 'pieprz', 'cynamon', 'kurkuma', 'imbir', 'bazylia', 'oregano', 'tymianek', 'rozmaryn', 'cukier', 'miód', 'sos sojowy', 'ocet', 'oliwa', 'olej', 'bulion',
 			// English
 			'oil', 'olive oil', 'sunflower oil', 'rapeseed oil', 'coconut oil', 'sesame oil',
 			'vinegar', 'apple cider vinegar', 'balsamic vinegar', 'white wine vinegar',
