@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import FabWithShortcuts from './FabWithShortcuts.svelte';
 
