@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { overwriteServerAsyncLocalStorage, type Locale } from '#lib/paraglide/runtime';
 
-// Locale state is request-local; a German request cannot affect English SSR.
+// Locale state is request-local; one language request cannot affect another request's SSR.
 const context = new AsyncLocalStorage<{ locale?: Locale; origin?: string; messageCalls?: Set<string> }>();
 overwriteServerAsyncLocalStorage(context);
 
