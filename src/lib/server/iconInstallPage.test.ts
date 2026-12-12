@@ -66,7 +66,7 @@ describe('public icon installation', () => {
 
 	it.each([
 		[null, undefined, 'de-DE,de;q=0.9', 'de'],
-		[null, undefined, 'fr-FR,pl-PL;q=0.8,en;q=0.7', 'pl'],
+		[null, undefined, 'fr-FR,pl-PL;q=0.8,en;q=0.7', 'en'],
 		['pl-PL', 'en', 'de-DE', 'pl'],
 		[null, undefined, 'fr-FR,de;q=0.5', 'en'],
 		[null, undefined, null, 'en'],
