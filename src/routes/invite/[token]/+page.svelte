@@ -31,7 +31,7 @@
 	);
 
 	function formatExpiry(ts: number): string {
-		return new Date(ts * 1000).toLocaleString(data.lang === 'de' ? 'de-DE' : 'en-US', {
+		return new Date(ts * 1000).toLocaleString(data.lang, {
 			day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
 		});
 	}
