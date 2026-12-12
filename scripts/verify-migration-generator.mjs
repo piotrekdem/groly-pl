@@ -23,6 +23,8 @@ try {
 	};
 	const output = generate();
 	assert(!/deprecated|warning/i.test(output), output);
+	const generated = (await readdir(migrations)).filter(name => name.endsWith('.sql') && !before.includes(name));
+	for (const name of generated) console.log('DIAGNOSTIC GENERATED MIGRATION ' + name + '\\n' + await readFile(path.join(migrations, name), 'utf8'));
 	assert.deepEqual((await readdir(migrations)).filter(name => name.endsWith('.sql')), before, 'Unchanged schema generated a migration');
 	await writeFile(schema, (await readFile(schema, 'utf8')) + '\nexport const generatorProbe = sqliteTable("groly_generator_probe", { id: text("id").primaryKey(), amount: integer("amount").notNull() });\n');
 	const changedOutput = generate();
