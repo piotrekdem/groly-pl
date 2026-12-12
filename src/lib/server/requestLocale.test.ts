@@ -4,14 +4,14 @@ import { getLocale } from '#lib/paraglide/runtime';
 import { login_error } from '#lib/paraglide/messages';
 
 describe('request-isolated translations', () => {
-	it('keeps concurrent and nested German/English requests separate across awaits', async () => {
+	it('keeps concurrent and nested German, English and Polish requests separate across awaits', async () => {
 		await Promise.all(Array.from({ length: 20 }, (_, i) => {
-			const locale = i % 2 ? 'en' : 'de';
+			const locale = (['de', 'en', 'pl'] as const)[i % 3];
 			return withRequestLocale(locale, 'https://groly.example', async () => {
 				await new Promise(resolve => setTimeout(resolve, i % 4));
 				expect(getLocale()).toBe(locale);
-				expect(login_error()).toBe(locale === 'en' ? 'Invalid username or password' : 'Falscher Benutzername oder Passwort');
-				withRequestLocale(locale === 'en' ? 'de' : 'en', 'https://groly.example', () => expect(getLocale()).not.toBe(locale));
+				expect(login_error()).toBe(locale === 'en' ? 'Invalid username or password' : locale === 'pl' ? 'Nieprawidłowa nazwa użytkownika lub hasło' : 'Falscher Benutzername oder Passwort');
+				withRequestLocale(locale === 'de' ? 'en' : locale === 'en' ? 'pl' : 'de', 'https://groly.example', () => expect(getLocale()).not.toBe(locale));
 				expect(getLocale()).toBe(locale);
 			});
 		}));
