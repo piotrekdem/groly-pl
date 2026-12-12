@@ -52,6 +52,29 @@ type RuleMatch = {
 
 const CONCEPT_RULES: ConceptRule[] = [
 
+
+	// Polish names also resolve to the existing product-specific pictograms.
+	{ id: 'pl-apple', categoryKey: 'obst', visualGroup: 'apple', headwords: ['jabłko','jabłka'] },
+	{ id: 'pl-banana', categoryKey: 'obst', visualGroup: 'banana', headwords: ['banan','banany'] },
+	{ id: 'pl-pear', categoryKey: 'obst', visualGroup: 'pear', headwords: ['gruszka','gruszki'] },
+	{ id: 'pl-orange', categoryKey: 'obst', visualGroup: 'orange', headwords: ['pomarańcza','pomarańcze'] },
+	{ id: 'pl-lemon', categoryKey: 'obst', visualGroup: 'lemon', headwords: ['cytryna','cytryny'] },
+	{ id: 'pl-strawberry', categoryKey: 'obst', visualGroup: 'strawberry', headwords: ['truskawka','truskawki'] },
+	{ id: 'pl-grapes', categoryKey: 'obst', visualGroup: 'grapes', headwords: ['winogrono','winogrona'] },
+	{ id: 'pl-carrot', categoryKey: 'obst', visualGroup: 'carrot', headwords: ['marchew','marchewka'] },
+	{ id: 'pl-tomato', categoryKey: 'obst', visualGroup: 'tomato', headwords: ['pomidor','pomidory'] },
+	{ id: 'pl-pepper', categoryKey: 'obst', visualGroup: 'bell-pepper', headwords: ['papryka'] },
+	{ id: 'pl-potato', categoryKey: 'obst', visualGroup: 'potato', headwords: ['ziemniak','ziemniaki'] },
+	{ id: 'pl-cucumber', categoryKey: 'obst', visualGroup: 'cucumber', headwords: ['ogórek','ogórki'] },
+	{ id: 'pl-onion', categoryKey: 'obst', visualGroup: 'onion', headwords: ['cebula','cebule'] },
+	{ id: 'pl-broccoli', categoryKey: 'obst', visualGroup: 'broccoli', headwords: ['brokuł','brokuły'] },
+	{ id: 'pl-mushroom', categoryKey: 'obst', visualGroup: 'mushroom', headwords: ['pieczarka','pieczarki','grzyby'] },
+	{ id: 'pl-fish', categoryKey: 'fleisch', visualGroup: 'fish', headwords: ['ryba','ryby','łosoś','tuńczyk','pstrąg','śledź','krewetki','dorsz'] },
+	{ id: 'pl-tea', categoryKey: 'getraenke', visualGroup: 'tea', headwords: ['herbata'] },
+	{ id: 'pl-coffee', categoryKey: 'getraenke', visualGroup: 'coffee', headwords: ['kawa'] },
+	{ id: 'pl-egg', categoryKey: 'milch', visualGroup: 'egg', headwords: ['jajko','jajka'] },
+	{ id: 'pl-nuts', categoryKey: 'snacks', visualGroup: 'nuts', headwords: ['orzech','orzechy','migdał','migdały','nerkowiec','nerkowce'] },
+
 	// Polish product names and common inflections.
 	{ id: 'pl-produce', categoryKey: 'obst', headwords: ['jabłko','jabłka','banan','banany','gruszka','pomarańcza','cytryna','truskawki','winogrona','marchew','marchewka','pomidor','pomidory','papryka','ziemniaki','ogórek','ogórki','cebula','czosnek','brokuł','brokuły','pieczarki','sałata','szpinak','kalafior','cukinia','awokado','rzodkiewka','buraki','kapusta','rukola','grzyby'] },
 	{ id: 'pl-bakery', categoryKey: 'backwaren', headwords: ['chleb','bułka','bułki','pieczywo','bagietka','rogalik','pączek','ciastka','herbatniki','mąka','drożdże','wafel'] },
