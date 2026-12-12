@@ -1,6 +1,6 @@
 // Neuesten Eintrag immer oben einfügen.
 // Diese Änderungen werden im Update-Popup angezeigt.
-export type ChangelogEntry = { version: string; intro?: { de: string; en: string }; de: string[]; en: string[] };
+export type ChangelogEntry = { version: string; intro?: { de: string; en: string; pl?: string }; de: string[]; en: string[]; pl?: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
 	{
 		version: '1.1.1',
@@ -11,6 +11,10 @@ export const CHANGELOG: ChangelogEntry[] = [
 		en: [
 			'Checklists without a default section preselect the last section you used when adding an entry.',
 			'Move an item to another shopping list from Edit item. Lists already loaded on your device are available offline.'
+		],
+		pl: [
+			'Jeśli checklista nie ma ustawionej sekcji domyślnej, podczas dodawania nowego wpisu automatycznie wybierana jest ostatnio używana sekcja.',
+			'W edycji produktu możesz przenieść go na inną listę zakupów. W trybie offline dostępne są listy wcześniej załadowane na urządzeniu.'
 		]
 	},
 	{
@@ -30,6 +34,14 @@ export const CHANGELOG: ChangelogEntry[] = [
 			'Choose from different date and time formats.',
 			'Improved supplement quick logging and account privacy.',
 			'The automatic removal of checked shopping items after 60 days can now be turned off.'
+		],
+		pl: [
+			'Nowość: wspólne checklisty z sekcjami, notatkami i przypomnieniami.',
+			'Otwarte produkty na liście zakupów można teraz sortować według nazwy — od A do Z lub od Z do A.',
+			'Porządkuj przepisy we własnych kategoriach.',
+			'Wybieraj spośród różnych formatów daty i godziny.',
+			'Ulepszono szybkie rejestrowanie suplementów i ochronę prywatności konta.',
+			'Możesz wyłączyć automatyczne usuwanie odhaczonych produktów z list zakupów po 60 dniach.'
 		]
 	},
 {
