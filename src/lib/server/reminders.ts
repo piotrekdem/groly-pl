@@ -13,7 +13,7 @@ import {
 	moodLogs
 } from '#lib/db/schema';
 import { and, eq, gte, lte, sql } from 'drizzle-orm';
-import { sendPushToUser } from './pushNotifications';
+import { getUserLang, sendPushToUser } from './pushNotifications';
 import { toLocalDateKey } from '#lib/dates';
 import { matchSupplementReminderLogs } from '#lib/supplementReminderMatching';
 import { getZonedDateTimeParts, timeZoneFromSettings, zonedDateTimeToTimestamp } from '#lib/timeZones';
@@ -88,14 +88,13 @@ async function checkSupplementReminders() {
 		);
 		if (names.size === 0) return;
 
-		let lang = 'de';
-		try { if (schedules[0]?.userSettings && JSON.parse(schedules[0].userSettings)?.lang === 'en') lang = 'en'; } catch { /* use default */ }
+		const lang = getUserLang(schedules[0]?.userSettings ?? null);
 		const list = Array.from(names);
 		const nameList = list.length === 1
 			? list[0]
 			: `${list.slice(0, -1).join(', ')} & ${list[list.length - 1]}`;
-		const title = lang === 'en' ? 'Supplement Reminder' : 'Supplement-Erinnerung';
-		const body = lang === 'en' ? `Time to take: ${nameList}` : `Zeit für die Einnahme von: ${nameList}`;
+		const title = lang === 'pl' ? 'Przypomnienie o suplemencie' : lang === 'en' ? 'Supplement Reminder' : 'Supplement-Erinnerung';
+		const body = lang === 'pl' ? `Czas przyjąć: ${nameList}` : lang === 'en' ? `Time to take: ${nameList}` : `Zeit für die Einnahme von: ${nameList}`;
 		return sendPushToUser(userId, { title, body, url: '/tracker?action=log-supplement', tag: 'supplement-reminder' });
 	}));
 }
@@ -174,9 +173,9 @@ async function checkWaterReminders() {
 				.get();
 			if (recentLog) return;
 
-			const lang = settings?.lang === 'en' ? 'en' : 'de';
-			const title = lang === 'en' ? 'Hydration Tracker' : 'Wassertracker';
-			const body = lang === 'en' ? 'Time for a glass of water (250 ml)' : 'Zeit für ein Glas Wasser (250 ml)';
+			const lang = getUserLang(settings ? JSON.stringify(settings) : null);
+			const title = lang === 'pl' ? 'Przypomnienie o nawodnieniu' : lang === 'en' ? 'Hydration Tracker' : 'Wassertracker';
+			const body = lang === 'pl' ? 'Czas wypić szklankę wody (250 ml)' : lang === 'en' ? 'Time for a glass of water (250 ml)' : 'Zeit für ein Glas Wasser (250 ml)';
 			return sendPushToUser(userId, { title, body, url: '/tracker?action=log-water', tag: 'water-reminder' });
 		})
 	);
@@ -220,9 +219,9 @@ async function checkMeditationReminders() {
 					if (existing) return;
 				}
 
-				const lang = settings?.lang === 'en' ? 'en' : 'de';
-				const title = lang === 'en' ? 'Meditation' : 'Meditation';
-				const body = lang === 'en' ? 'Time for your daily meditation' : 'Zeit für deine tägliche Meditation';
+				const lang = getUserLang(settings ? JSON.stringify(settings) : null);
+				const title = 'Meditacja';
+				const body = lang === 'pl' ? 'Czas na codzienną medytację' : lang === 'en' ? 'Time for your daily meditation' : 'Zeit für deine tägliche Meditation';
 				return sendPushToUser(s.userId, { title, body, url: '/tracker?action=log-meditation', tag: 'meditation-reminder' });
 			} catch { /* skip invalid */ }
 		})
@@ -268,9 +267,9 @@ async function checkMoodReminders() {
 					if (existing) return;
 				}
 
-				const lang = settings?.lang === 'en' ? 'en' : 'de';
-				const title = lang === 'en' ? 'How was your day?' : 'Wie war dein Tag?';
-				const body = lang === 'en' ? 'Rate your day in Groly' : 'Bewerte deinen Tag in Groly';
+				const lang = getUserLang(settings ? JSON.stringify(settings) : null);
+				const title = lang === 'pl' ? 'Jak minął Ci dzień?' : lang === 'en' ? 'How was your day?' : 'Wie war dein Tag?';
+				const body = lang === 'pl' ? 'Oceń swój dzień w Groly' : lang === 'en' ? 'Rate your day in Groly' : 'Bewerte deinen Tag in Groly';
 				return sendPushToUser(s.userId, { title, body, url: '/tracker?action=log-mood', tag: 'mood-reminder' });
 			} catch { /* skip invalid */ }
 		})
