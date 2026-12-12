@@ -1,5 +1,5 @@
 // Client-side parser that turns free-text ingredient lines into structured rows.
-// Bilingual (de + en) — recognises the common unit tokens of both languages.
+// Trilingual (de + en + pl) — recognises common unit tokens in all three languages.
 // It only guesses: every result stays fully editable in the recipe editor, so a
 // wrong split costs the user two seconds, never data.
 
@@ -18,6 +18,12 @@ const UNITS = new Set<string>([
 	'zehe', 'zehen', 'knolle', 'kopf', 'blatt', 'blätter', 'tropfen', 'schuss',
 	'handvoll', 'würfel', 'kugel', 'kugeln', 'zweig', 'zweige', 'stange', 'stangen',
 	'portion', 'portionen', 'flasche', 'flaschen', 'beutel', 'tube', 'tuben', 'spritzer',
+	// Polish
+	'szt', 'sztuka', 'sztuki', 'sztuk', 'opak', 'opakowanie', 'opakowania', 'opakowań',
+	'łyżeczka', 'łyżeczki', 'łyżeczek', 'łyżka', 'łyżki', 'łyżek', 'szczypta', 'szczypty',
+	'ząbek', 'ząbki', 'plaster', 'plastry', 'kromka', 'kromki', 'pęczek', 'pęczki',
+	'puszka', 'puszki', 'butelka', 'butelki', 'szklanka', 'szklanki', 'filiżanka', 'filiżanki',
+	'garść', 'garście',
 	// English
 	'oz', 'ounce', 'ounces', 'lb', 'lbs', 'pound', 'pounds',
 	'cup', 'cups', 'tbsp', 'tbs', 'tablespoon', 'tablespoons',
