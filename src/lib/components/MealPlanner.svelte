@@ -64,7 +64,7 @@
 		const sunday = weekDays[6];
 		const weekLabel = lang === 'pl' ? 'Tydz.' : lang === 'en' ? 'Week' : 'KW';
 		if (userSettings.dateFormat) return `${weekLabel}\u00a0${kw} · ${formatDayDate(monday)} – ${formatDayDate(sunday)}`;
-		const fmtDay = (d: Date) => d.getDate() + '.';
+		const fmtDay = (d: Date) => lang === 'en' ? String(d.getDate()) : `${d.getDate()}.`;
 		const fmtMonth = (d: Date) => new Intl.DateTimeFormat(lang, { month: 'short' }).format(d).replace(/\.$/, '');
 		const sameMonth = monday.getMonth() === sunday.getMonth();
 		const range = sameMonth
