@@ -282,5 +282,8 @@ describe('subgroup icons', () => {
 		expect(resolveItem('ryż')).toMatchObject({ categoryKey: 'nudeln' });
 		expect(resolveItem('płyn do naczyń')).toMatchObject({ categoryKey: 'haushalt' });
 		expect(resolveItem('szampon')).toMatchObject({ categoryKey: 'koerperpflege' });
+		expect(resolveItem('jabłka')).toMatchObject({ categoryKey: 'obst', visualGroup: 'apple' });
+		expect(resolveItem('łosoś')).toMatchObject({ categoryKey: 'fleisch', visualGroup: 'fish' });
+		expect(resolveItem('herbata')).toMatchObject({ categoryKey: 'getraenke', visualGroup: 'tea' });
 	});
 });
