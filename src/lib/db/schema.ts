@@ -691,3 +691,50 @@ export type NutritionMealFavorite = typeof nutritionMealFavorites.$inferSelect;
 export type NutritionMealFavoriteComponent = typeof nutritionMealFavoriteComponents.$inferSelect;
 export type RecipeNutritionComponent = typeof recipeNutritionComponents.$inferSelect;
 export type NutritionGoal = typeof nutritionGoals.$inferSelect;
+
+
+// Shopping price hub: user-owned product catalogue, receipt records and price observations.
+export const shoppingProducts = sqliteTable('shopping_products', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	name: text('name').notNull(),
+	brand: text('brand'),
+	barcode: text('barcode'),
+	unit: text('unit'),
+	createdAt: integer('created_at').notNull(),
+	updatedAt: integer('updated_at').notNull()
+}, (t) => [
+	index('shopping_products_user_name_idx').on(t.userId, t.name),
+	index('shopping_products_barcode_idx').on(t.userId, t.barcode)
+]);
+
+export const shoppingReceipts = sqliteTable('shopping_receipts', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	storeName: text('store_name'),
+	purchasedAt: integer('purchased_at').notNull(),
+	total: real('total'),
+	currency: text('currency').notNull().default('EUR'),
+	source: text('source').notNull().default('manual'),
+	status: text('status').notNull().default('confirmed'),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	index('shopping_receipts_user_date_idx').on(t.userId, t.purchasedAt)
+]);
+
+export const shoppingPriceObservations = sqliteTable('shopping_price_observations', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	productId: text('product_id').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	receiptId: text('receipt_id').references(() => shoppingReceipts.id, { onDelete: 'set null' }),
+	storeName: text('store_name'),
+	price: real('price').notNull(),
+	quantity: real('quantity').notNull().default(1),
+	unit: text('unit'),
+	currency: text('currency').notNull().default('EUR'),
+	purchasedAt: integer('purchased_at').notNull(),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	index('shopping_prices_user_product_date_idx').on(t.userId, t.productId, t.purchasedAt),
+	index('shopping_prices_receipt_idx').on(t.receiptId)
+]);
