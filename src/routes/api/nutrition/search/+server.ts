@@ -4,6 +4,7 @@ import { authGuard } from '#lib/auth/middleware';
 import { searchOff, searchLocalCache, type ProductData } from '#lib/server/nutrition';
 import { db } from '#lib/db';
 import { genericFoods } from '#lib/db/schema';
+import { POLISH_GENERIC_FOODS } from '#lib/server/genericFoodsPolish';
 import { sql, or, like } from 'drizzle-orm';
 
 type GenericResult = {
@@ -39,7 +40,7 @@ type ProductResult = {
 	saltPer100: number | null;
 };
 
-function searchGenerics(query: string, lang: 'de' | 'en'): GenericResult[] {
+function searchGenerics(query: string, lang: 'de' | 'en' | 'pl'): GenericResult[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return [];
 	const pattern = `%${q}%`;
@@ -47,27 +48,43 @@ function searchGenerics(query: string, lang: 'de' | 'en'): GenericResult[] {
 	const altNameCol = lang === 'de' ? genericFoods.nameEn : genericFoods.nameDe;
 	const kwCol = lang === 'de' ? genericFoods.keywordsDe : genericFoods.keywordsEn;
 	const altKwCol = lang === 'de' ? genericFoods.keywordsEn : genericFoods.keywordsDe;
+	const fold = (value: string) => value.toLocaleLowerCase('pl').normalize('NFD').replace(/\\p{Diacritic}/gu, '').replace(/ł/g, 'l');
+	const polishParts = (id: string) => (POLISH_GENERIC_FOODS[id] ?? '').split('|').filter(Boolean);
+	const polishMatches = (id: string) => polishParts(id).flatMap(part => part.split(',')).some(term => fold(term).includes(fold(q)));
 
-	// Großzügig matchen (limit 60), danach in JS nach Relevanz sortieren und auf 15 kürzen.
-	const rows = db.select().from(genericFoods).where(
-		or(
-			like(sql`lower(${nameCol})`, pattern),
-			like(sql`lower(${altNameCol})`, pattern),
-			like(sql`lower(coalesce(${kwCol}, ''))`, pattern),
-			like(sql`lower(coalesce(${altKwCol}, ''))`, pattern)
-		)
-	).limit(60).all();
+	// Polish catalogue names live alongside the seed data, so no database migration is needed.
+	const rows = lang === 'pl'
+		? db.select().from(genericFoods).all().filter(row => polishMatches(row.id)).slice(0, 60)
+		: db.select().from(genericFoods).where(
+			or(
+				like(sql`lower(${nameCol})`, pattern),
+				like(sql`lower(${altNameCol})`, pattern),
+				like(sql`lower(coalesce(${kwCol}, ''))`, pattern),
+				like(sql`lower(coalesce(${altKwCol}, ''))`, pattern)
+			)
+		).limit(60).all();
 
 	// Relevanz-Score: exakter Name (0) > Name-Prefix (1) > Keyword-Wortanfang (2)
 	// > Name-Substring (3) > Keyword-Substring (4). Kleiner = besser.
 	function score(r: typeof rows[number]): number {
+		if (lang === 'pl') {
+			const parts = polishParts(r.id);
+			const name = fold(parts[0] ?? r.nameEn);
+			const keywords = parts.slice(1).flatMap(part => part.split(',')).map(fold);
+			const query = fold(q);
+			if (name === query) return 0;
+			if (name.startsWith(query)) return 1;
+			if (keywords.some(word => word.startsWith(query))) return 2;
+			if (name.includes(query)) return 3;
+			return 4;
+		}
 		const name = (lang === 'de' ? r.nameDe : r.nameEn).toLowerCase();
 		const altName = (lang === 'de' ? r.nameEn : r.nameDe).toLowerCase();
 		const kw = ((lang === 'de' ? r.keywordsDe : r.keywordsEn) ?? '').toLowerCase();
 		const altKw = ((lang === 'de' ? r.keywordsEn : r.keywordsDe) ?? '').toLowerCase();
 		if (name === q || altName === q) return 0;
 		if (name.startsWith(q) || altName.startsWith(q)) return 1;
-		const kwWords = `${kw},${altKw}`.split(/[,\s]+/).filter(Boolean);
+		const kwWords = `${kw},${altKw}`.split(/[,\\s]+/).filter(Boolean);
 		if (kwWords.some((w) => w.startsWith(q))) return 2;
 		if (name.includes(q) || altName.includes(q)) return 3;
 		return 4;
@@ -81,7 +98,7 @@ function searchGenerics(query: string, lang: 'de' | 'en'): GenericResult[] {
 			type: 'generic' as const,
 			id: r.id,
 			category: r.category,
-			name: lang === 'de' ? r.nameDe : r.nameEn,
+			name: lang === 'pl' ? (polishParts(r.id)[0] ?? r.nameEn) : lang === 'de' ? r.nameDe : r.nameEn,
 			kcalPer100: r.kcalPer100,
 			proteinPer100: r.proteinPer100,
 			fatPer100: r.fatPer100,
@@ -99,7 +116,8 @@ export const GET: RequestHandler = async (event) => {
 	if (error) return error;
 
 	const q = event.url.searchParams.get('q')?.trim() ?? '';
-	const lang = (event.url.searchParams.get('lang') === 'en' ? 'en' : 'de') as 'de' | 'en';
+	const requestedLang = event.url.searchParams.get('lang');
+	const lang = requestedLang === 'pl' ? 'pl' : requestedLang === 'en' ? 'en' : 'de';
 	// source: 'local' = nur Generics + Cache (schnell), 'off' = nur Online-Produkte (langsam),
 	// fehlt = beides kombiniert (Rückwärtskompatibilität, z.B. Generic-Lookup per id).
 	const source = event.url.searchParams.get('source');
