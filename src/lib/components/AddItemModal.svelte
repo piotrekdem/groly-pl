@@ -35,7 +35,7 @@
 	const listOptions = $derived(listSelection && destination && !listSelection.options.some(option => option.value === destination?.value)
 		? [...listSelection.options, destination] : listSelection?.options ?? []);
 
-	const lang = $derived(userSettings.lang === 'en' ? 'en' : 'de');
+	const lang = $derived(userSettings.lang ?? 'de');
 	const effectiveCategory = $derived(getCategoryForItem(name || item?.name || '', categoryOverride));
 	const categoryLabel = $derived(
 		categoryOverride ? CATEGORY_LABELS[categoryOverride]?.[lang] ?? categoryOverride : (lang === 'en' ? 'Automatic' : 'Automatisch')
