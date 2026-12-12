@@ -170,6 +170,8 @@ describe('recipe import normalization', () => {
 		expect(parseIngredient('1–2 EL Öl')).toEqual({ amount: '1–2', unit: 'EL', name: 'Öl' });
 		expect(parseIngredient('1,5 kg Kartoffeln')).toEqual({ amount: '1,5', unit: 'kg', name: 'Kartoffeln' });
 		expect(parseIngredient('marchewki 500 g - 4 średnie')).toEqual({ amount: '500', unit: 'g', name: 'marchewki - 4 średnie' });
+		expect(parseIngredient('marchewki500 g - 4 średnie')).toEqual({ amount: '500', unit: 'g', name: 'marchewki - 4 średnie' });
+		expect(parseIngredient('filety jasnej ryby1 kg - ryba mrożona')).toEqual({ amount: '1', unit: 'kg', name: 'filety jasnej ryby - ryba mrożona' });
 		expect(parseIngredient('mąka pszenna - do obtoczenia ryby 80 g - pół szklanki')).toEqual({ amount: '80', unit: 'g', name: 'mąka pszenna - do obtoczenia ryby - pół szklanki' });
 		expect(parseIngredient('1 kg karkówki - około 9-10 kotletów')).toEqual({ amount: '1', unit: 'kg', name: 'karkówki - około 9-10 kotletów' });
 	});
