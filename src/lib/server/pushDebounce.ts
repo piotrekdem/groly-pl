@@ -61,12 +61,16 @@ async function firePush(listId: string) {
 
 	await sendPushToListMembers(listId, excludeUserId, (lang) => {
 		const body = items.length === 1
-			? lang === 'en'
-				? `${items[0].name} added to ${listName}`
-				: `${items[0].name} zur Liste ${listName} hinzugefügt`
-			: lang === 'en'
-				? `${items.length} new items added to ${listName}`
-				: `${items.length} neue Artikel zur Liste ${listName} hinzugefügt`;
+			? lang === 'pl'
+				? `${items[0].name} dodano do listy ${listName}`
+				: lang === 'en'
+					? `${items[0].name} added to ${listName}`
+					: `${items[0].name} zur Liste ${listName} hinzugefügt`
+			: lang === 'pl'
+				? `${items.length} nowych produktów dodano do listy ${listName}`
+				: lang === 'en'
+					? `${items.length} new items added to ${listName}`
+					: `${items.length} neue Artikel zur Liste ${listName} hinzugefügt`;
 		return { title, body, url };
 	});
 }
