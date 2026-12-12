@@ -383,6 +383,7 @@ export function normalizeItemName(value: string): string {
 	return value
 		.toLowerCase()
 		.replace(/ł/g, 'l')
+		.replace(/ł/g, 'l')
 		.replace(/ä/g, 'ae')
 		.replace(/ö/g, 'oe')
 		.replace(/ü/g, 'ue')
