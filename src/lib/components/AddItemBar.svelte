@@ -291,7 +291,7 @@
 	}
 
 	// Quick capture: comma-separated multi-item input
-	const UNIT_RE = /^(\d+(?:[.,]\d+)?\s*(?:x|g|kg|mg|ml|l|el|tl|stk\.?|stück|pck\.?|pkg\.?|dose|flasche|becher|tüte|bund|zehe|scheibe)?)(?:\s+)(.+)$/i;
+	const UNIT_RE = /^(\d+(?:[.,]\d+)?\s*(?:x|g|kg|mg|ml|l|el|tl|stk\.?|stück|szt\.?|sztuka|sztuki|sztuk|opak\.?|opakowanie|opakowania|łyżeczka|łyżeczki|łyżka|łyżki|szczypta|ząbek|ząbki|pck\.?|pkg\.?|dose|flasche|becher|tüte|bund|zehe|scheibe)?)(?:\s+)(.+)$/i;
 
 	function parseQuickItem(token: string): { name: string; quantityInfo: string } {
 		const trimmed = token.trim();
