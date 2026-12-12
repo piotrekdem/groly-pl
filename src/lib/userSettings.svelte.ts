@@ -44,7 +44,7 @@ function loadCache(userId?: string | null): UserSettings {
 			const legacyLang = localStorage.getItem('groly_lang');
 			const legacyCat = localStorage.getItem('groly_category_settings');
 			const merged: UserSettings = {};
-			if (legacyLang) merged.lang = legacyLang as Locale;
+			if (legacyLang === 'de' || legacyLang === 'en' || legacyLang === 'pl') merged.lang = legacyLang;
 			if (legacyCat) {
 				try { Object.assign(merged, JSON.parse(legacyCat)); } catch {}
 			}
@@ -89,7 +89,7 @@ function merge(stored: UserSettings): Required<typeof DEFAULT_SETTINGS> {
 		}
 	}
 	return {
-		lang: stored.lang ?? DEFAULT_SETTINGS.lang,
+		lang: stored.lang === 'de' || stored.lang === 'en' || stored.lang === 'pl' ? stored.lang : DEFAULT_SETTINGS.lang,
 		categorySortEnabled: stored.categorySortEnabled ?? DEFAULT_SETTINGS.categorySortEnabled,
 		categoryOrder: order
 	};
