@@ -65,7 +65,7 @@
 		const weekLabel = lang === 'pl' ? 'Tydz.' : lang === 'en' ? 'Week' : 'KW';
 		if (userSettings.dateFormat) return `${weekLabel}\u00a0${kw} · ${formatDayDate(monday)} – ${formatDayDate(sunday)}`;
 		const fmtDay = (d: Date) => d.getDate() + '.';
-		const fmtMonth = (d: Date) => new Intl.DateTimeFormat(lang, { month: 'short' }).format(d).replace(/\\.$/, '');
+		const fmtMonth = (d: Date) => new Intl.DateTimeFormat(lang, { month: 'short' }).format(d).replace(/\.$/, '');
 		const sameMonth = monday.getMonth() === sunday.getMonth();
 		const range = sameMonth
 			? `${fmtDay(monday)}–${fmtDay(sunday)} ${fmtMonth(sunday)}`
@@ -75,7 +75,7 @@
 
 	const dayLabels = $derived.by(() => {
 		const lang = currentLang();
-		return weekDays.map(day => new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(day).replace(/\\.$/, '').slice(0, 2));
+		return weekDays.map(day => new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(day).replace(/\.$/, '').slice(0, 2));
 	});
 
 	function formatDayDate(d: Date): string {
