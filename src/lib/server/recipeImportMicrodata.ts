@@ -189,7 +189,7 @@ export function findRecipeInMicrodata(html: string): Record<string, unknown> | n
 			if (typeof child === 'string') continue;
 			if (child.attributes.itemscope !== undefined && isRecipeItemType(child.attributes.itemtype)) {
 				const recipe = itemScopeValue(child);
-				return typeof recipe.name === 'string' && recipe.name.trim() ? recipe : null;
+				if (typeof recipe.name === 'string' && recipe.name.trim()) return recipe;
 			}
 			const found = visit(child);
 			if (found) return found;
