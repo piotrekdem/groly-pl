@@ -375,20 +375,20 @@ export const MANUAL_CATEGORIES: CategoryDef[] = [
 	{ key: DEFAULT_KEY, keywords: [], category: DEFAULT }
 ];
 
-export const CATEGORY_LABELS: Record<string, { de: string; en: string }> = {
-	obst:      { de: 'Obst & Gemüse',      en: 'Fruit & Veg' },
-	nudeln:    { de: 'Nudeln & Reis',      en: 'Pasta & Rice' },
-	backwaren: { de: 'Backwaren',           en: 'Bakery' },
-	milch:     { de: 'Milch & Käse',       en: 'Dairy' },
-	fleisch:   { de: 'Fleisch & Fisch',    en: 'Meat & Fish' },
-	konserven: { de: 'Konserven & Saucen', en: 'Canned & Sauces' },
-	gewuerze:  { de: 'Gewürze & Zutaten',  en: 'Spices & Pantry' },
-	getraenke: { de: 'Getränke',            en: 'Drinks' },
-	tiefkuehl: { de: 'Tiefkühlkost',       en: 'Frozen' },
-	snacks:    { de: 'Snacks & Süßes',     en: 'Snacks' },
-	haushalt:      { de: 'Haushalt',            en: 'Household' },
-	koerperpflege: { de: 'Körperpflege',        en: 'Personal Care' },
-	default:       { de: 'Alles andere',        en: 'Everything else' },
+export const CATEGORY_LABELS: Record<string, { de: string; en: string; pl: string }> = {
+	obst:      { de: 'Obst & Gemüse',      en: 'Fruit & Veg',       pl: 'Owoce i warzywa' },
+	nudeln:    { de: 'Nudeln & Reis',      en: 'Pasta & Rice',      pl: 'Makarony i ryż' },
+	backwaren: { de: 'Backwaren',           en: 'Bakery',            pl: 'Pieczywo i wypieki' },
+	milch:     { de: 'Milch & Käse',       en: 'Dairy',             pl: 'Nabiał i sery' },
+	fleisch:   { de: 'Fleisch & Fisch',    en: 'Meat & Fish',       pl: 'Mięso i ryby' },
+	konserven: { de: 'Konserven & Saucen', en: 'Canned & Sauces',   pl: 'Konserwy i sosy' },
+	gewuerze:  { de: 'Gewürze & Zutaten',  en: 'Spices & Pantry',   pl: 'Przyprawy i dodatki' },
+	getraenke: { de: 'Getränke',            en: 'Drinks',            pl: 'Napoje' },
+	tiefkuehl: { de: 'Tiefkühlkost',       en: 'Frozen',            pl: 'Mrożonki' },
+	snacks:    { de: 'Snacks & Süßes',     en: 'Snacks',            pl: 'Przekąski i słodycze' },
+	haushalt:      { de: 'Haushalt',            en: 'Household',         pl: 'Artykuły domowe' },
+	koerperpflege: { de: 'Körperpflege',        en: 'Personal Care',     pl: 'Pielęgnacja i higiena' },
+	default:       { de: 'Alles andere',        en: 'Everything else',  pl: 'Pozostałe' },
 };
 
 const categoryByKey = new Map(MANUAL_CATEGORIES.map(c => [c.key, c.category]));
