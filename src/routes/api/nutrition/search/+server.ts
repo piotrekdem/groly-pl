@@ -5,6 +5,7 @@ import { searchOff, searchLocalCache, type ProductData } from '#lib/server/nutri
 import { db } from '#lib/db';
 import { genericFoods } from '#lib/db/schema';
 import { POLISH_GENERIC_FOODS } from '#lib/server/genericFoodsPolish';
+import { getUserLang } from '#lib/server/pushNotifications';
 import { sql, or, like } from 'drizzle-orm';
 
 type GenericResult = {
@@ -112,12 +113,14 @@ function searchGenerics(query: string, lang: 'de' | 'en' | 'pl'): GenericResult[
 }
 
 export const GET: RequestHandler = async (event) => {
-	const { error } = authGuard(event);
+	const { error, user } = authGuard(event);
 	if (error) return error;
 
 	const q = event.url.searchParams.get('q')?.trim() ?? '';
 	const requestedLang = event.url.searchParams.get('lang');
-	const lang = requestedLang === 'pl' ? 'pl' : requestedLang === 'en' ? 'en' : 'de';
+	const lang = requestedLang === 'pl' || requestedLang === 'en' || requestedLang === 'de'
+		? requestedLang
+		: getUserLang(user!.settings);
 	// source: 'local' = nur Generics + Cache (schnell), 'off' = nur Online-Produkte (langsam),
 	// fehlt = beides kombiniert (Rückwärtskompatibilität, z.B. Generic-Lookup per id).
 	const source = event.url.searchParams.get('source');
