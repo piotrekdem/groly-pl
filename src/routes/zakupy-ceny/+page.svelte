@@ -17,6 +17,11 @@
 	let section = $state<'overview' | 'products' | 'receipt'>('overview');
 	let selectedProductId = $state<string | null>(null);
 	let selectedReceiptId = $state<string | null>(null);
+	let editingReceiptId = $state<string | null>(null);
+	let receiptEditStoreName = $state('');
+	let receiptEditDate = $state('');
+	let receiptEditTime = $state('');
+	let receiptEditLines = $state('');
 	let receiptSearch = $state('');
 	let receiptRange = $state('all');
 	let productRange = $state('30');
@@ -114,6 +119,43 @@
 		} catch (e) { error = e instanceof Error ? e.message : 'Import failed'; }
 		finally { saving = false; }
 	}
+
+	async function beginReceiptEdit(receipt: Receipt) {
+		editingReceiptId = receipt.id;
+		receiptEditStoreName = receipt.storeName ?? '';
+		const purchased = new Date(receipt.purchasedAt);
+		receiptEditDate = localDate(purchased);
+		receiptEditTime = localTime(purchased);
+		receiptEditLines = receipt.items.map(item => `${item.productName}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\\n');
+		error = ''; notice = '';
+	}
+
+	async function saveReceiptEdit(event: SubmitEvent) {
+		event.preventDefault();
+		if (!editingReceiptId) return;
+		const items = receiptEditLines.split('\\n').map(line => line.trim()).filter(Boolean).map(line => {
+			const [name, rawPrice, rawQuantity, unit] = line.split(';').map(value => value.trim());
+			return { name, price: Number(rawPrice?.replace(',', '.')), quantity: rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1, unit: unit || null };
+		});
+		if (!items.length || items.some(item => !item.name || !Number.isFinite(item.price) || item.price < 0 || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+			error = isPolish ? 'Sprawdź pozycje. Format: Produkt; cena; ilość; jednostka.' : 'Vérifiez les lignes : Produit; prix; quantité; unité.';
+			return;
+		}
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch(`/api/shopping-hub/receipts/${editingReceiptId}`, {
+				method: 'PUT', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), items })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? 'Update failed');
+			editingReceiptId = null;
+			notice = isPolish ? 'Paragon został poprawiony.' : 'Ticket mis à jour.';
+			await loadData();
+		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
+		finally { saving = false; }
+	}
+
 </script>
 
 <svelte:head>
@@ -168,14 +210,27 @@
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedReceiptId = null}>← {isPolish ? 'Wróć do paragonów' : 'Retour aux tickets'}</button>
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</h2>
-				<div class="mt-3 flex justify-between"><span class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {isPolish ? 'pozycji' : 'articles'}</span><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total)}</strong></div>
+				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {isPolish ? 'pozycji' : 'articles'}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total)}</strong></div>
+					<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => beginReceiptEdit(selectedReceipt)}>{isPolish ? 'Edytuj paragon' : 'Modifier le ticket'}</button>
+				</div>
 			</section>
-			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<h3 class="mb-2 font-semibold">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</h3>
-				{#each selectedReceipt.items as item}
-					<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{item.quantity} {item.unit ?? ''} × {money(item.price / item.quantity)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price)}</p></div>
-				{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak zapisanych pozycji.' : 'Aucun article enregistré.'}</p>{/each}
-			</section>
+			{#if editingReceiptId === selectedReceipt.id}
+				<form class="mt-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveReceiptEdit}>
+					<h3 class="font-semibold">{isPolish ? 'Popraw dane paragonu' : 'Modifier le ticket'}</h3>
+					<input class="hub-input" placeholder={isPolish ? 'Sklep' : 'Magasin'} bind:value={receiptEditStoreName}/>
+					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Godzina' : 'Heure'}</label><input class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
+					<label class="block text-xs font-medium">{isPolish ? 'Pozycje: nazwa; cena; ilość; jednostka' : 'Articles : nom; prix; quantité; unité'}</label>
+					<textarea class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
+					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingReceiptId = null}>{isPolish ? 'Anuluj' : 'Annuler'}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz zmiany' : 'Enregistrer')}</button></div>
+				</form>
+			{:else}
+				<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
+					<h3 class="mb-2 font-semibold">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</h3>
+					{#each selectedReceipt.items as item}
+						<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{item.quantity} {item.unit ?? ''} × {money(item.price / item.quantity)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price)}</p></div>
+					{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak zapisanych pozycji.' : 'Aucun article enregistré.'}</p>{/each}
+				</section>
+			{/if}
 		{:else}
 			<nav class="mb-5 grid grid-cols-3 gap-1 rounded-2xl p-1" style="background: var(--color-surface-container)">
 				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'overview' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'overview'}>{isPolish ? 'Przegląd' : 'Aperçu'}</button>
