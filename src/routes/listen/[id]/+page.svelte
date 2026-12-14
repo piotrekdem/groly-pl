@@ -87,6 +87,7 @@
 	let checklistResetError = $state(false);
 	let resettingChecklistId = $state<string | null>(null);
 	let items = $state<Item[]>([]);
+	let latestShoppingPrices = $state<Record<string, number>>({});
 	let userPermission = $state<'owner' | 'write' | 'read'>('write');
 	let onlyOpen = $state(false);
 	const hasChecklistFooter = $derived(isChecklist && (userPermission !== 'read' || items.length > 0));
@@ -264,6 +265,7 @@
 			if (!stillCurrent()) return;
 			items = merged;
 			loading = false;
+			if (listData.kind === 'shopping') void loadLatestShoppingPrices();
 			if (userId) {
 				const { pushAvailable: _pushAvailable, ...metadata } = listData;
 				const countItems = listData.kind === 'checklist' ? merged : serverItems;
@@ -295,6 +297,48 @@
 			await tick();
 			scrollContainer?.scrollTo({ top: scrollContainer.scrollHeight });
 		}
+	}
+
+
+	function quantityForEstimate(item: Item): number | null {
+		if (!item.quantityInfo?.trim()) return 1;
+		const match = item.quantityInfo.trim().match(/^(\\d+(?:[.,]\\d+)?)\\s*(?:szt(?:uk)?\\.?|opak(?:owanie|owania|owań)?|pcs?|x)?$/i);
+		return match ? Number(match[1].replace(',', '.')) : null;
+	}
+
+	function priceForItem(item: Item): number | null {
+		return latestShoppingPrices[item.name.trim().toLocaleLowerCase()] ?? null;
+	}
+
+	function estimatedLineTotal(item: Item): number | null {
+		const price = priceForItem(item);
+		const quantity = quantityForEstimate(item);
+		return price === null || quantity === null ? null : price * quantity;
+	}
+
+	const estimatedCart = $derived.by(() => {
+		const priced = openItems.map(item => ({ price: priceForItem(item), total: estimatedLineTotal(item), quantity: quantityForEstimate(item) }));
+		return {
+			total: priced.reduce((sum, entry) => sum + (entry.total ?? 0), 0),
+			withoutPrice: priced.filter(entry => entry.price === null).length,
+			unknownQuantity: priced.filter(entry => entry.price !== null && entry.quantity === null).length,
+			pricedCount: priced.filter(entry => entry.total !== null).length
+		};
+	});
+
+	async function loadLatestShoppingPrices() {
+		try {
+			const response = await fetch('/api/shopping-hub', { cache: 'no-store' });
+			if (!response.ok) return;
+			const hub = await response.json();
+			const next: Record<string, number> = {};
+			for (const product of hub.products ?? []) {
+				if (product.latestPrice && product.latestPrice.quantity > 0) {
+					next[String(product.name).trim().toLocaleLowerCase()] = Number(product.latestPrice.price) / Number(product.latestPrice.quantity);
+				}
+			}
+			latestShoppingPrices = next;
+		} catch { /* Price estimates are optional; the shopping list remains usable. */ }
 	}
 
 	async function toggleItem(item: Item) {
@@ -940,6 +984,11 @@
 				onselect={selectEntry} onorder={reorderChecklist} ondelete={id => removeChecklistEntries([id], true)} />
 			{#if checklistResetError && !manageMenuOpen}<p role="alert" class="text-sm text-center" style="color: var(--color-error)">{t.checklist_edit_error}</p>{/if}
 		{:else}
+			{#if !searchQuery.trim() && openItems.length > 0 && estimatedCart.pricedCount > 0}
+				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
+					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Szacunkowa suma koszyka' : 'Total estimé du panier'}</p><p class="text-xl font-bold tabular-nums">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedCart.total)}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{estimatedCart.pricedCount} {currentLang() === 'pl' ? 'wycenionych' : 'estimés'}</p>{#if estimatedCart.withoutPrice > 0}<p>{estimatedCart.withoutPrice} {currentLang() === 'pl' ? 'bez ceny' : 'sans prix'}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{estimatedCart.unknownQuantity} {currentLang() === 'pl' ? 'z nieznaną ilością' : 'quantité inconnue'}</p>{/if}</div></div>
+				</section>
+			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
 			{#if checkedItems.length > 0}
 				<CheckedDrawer checkedItems={displayCheckedItems} totalChecked={items.filter(i => i.isChecked).length} onUncheck={toggleItem} layout={userSettings.itemLayout} />
@@ -968,6 +1017,7 @@
 									currentUsername={data.user?.username ?? null}
 									isFavorite={favoriteNames.has(item.name.toLowerCase())}
 								/>
+								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)} {currentLang() === 'pl' ? 'za szt.' : 'unité'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · {quantityForEstimate(item)} × {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}{/if}</p>{/if}
 							</div>
 						{/each}
 					</div>
@@ -988,6 +1038,7 @@
 							currentUsername={data.user?.username ?? null}
 							isFavorite={favoriteNames.has(item.name.toLowerCase())}
 						/>
+						{#if priceForItem(item) !== null}<p class="mt-1 text-center text-[11px] font-semibold tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1}<span class="font-normal"> · {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}</span>{/if}</p>{/if}
 					{/each}
 					{#if !reverseShoppingGrid}
 						{#each { length: gridPrefix } as _}
