@@ -126,14 +126,14 @@
 		const purchased = new Date(receipt.purchasedAt);
 		receiptEditDate = localDate(purchased);
 		receiptEditTime = localTime(purchased);
-		receiptEditLines = receipt.items.map(item => `${item.productName}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\\n');
+		receiptEditLines = receipt.items.map(item => `${item.productName}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\n');
 		error = ''; notice = '';
 	}
 
 	async function saveReceiptEdit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!editingReceiptId) return;
-		const items = receiptEditLines.split('\\n').map(line => line.trim()).filter(Boolean).map(line => {
+		const items = receiptEditLines.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
 			const [name, rawPrice, rawQuantity, unit] = line.split(';').map(value => value.trim());
 			return { name, price: Number(rawPrice?.replace(',', '.')), quantity: rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1, unit: unit || null };
 		});
