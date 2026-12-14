@@ -16,7 +16,7 @@ function validateReceipt(body: any): { storeName: string | null; purchasedAt: nu
 		if (!line || typeof line.name !== 'string' || !line.name.trim() || line.name.length > 160 ||
 			!Number.isFinite(line.price) || line.price < 0 || line.price > 100000 ||
 			(line.quantity !== undefined && (!Number.isFinite(line.quantity) || line.quantity <= 0 || line.quantity > 10000)) ||
-			(line.barcode && !/^\\d{8,14}$/.test(line.barcode))) return null;
+			(line.barcode && !/^\d{8,14}$/.test(line.barcode))) return null;
 	}
 	return { storeName, purchasedAt, lines };
 }
