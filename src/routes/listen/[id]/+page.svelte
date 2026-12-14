@@ -302,7 +302,7 @@
 
 	function quantityForEstimate(item: Item): number | null {
 		if (!item.quantityInfo?.trim()) return 1;
-		const match = item.quantityInfo.trim().match(/^(\\d+(?:[.,]\\d+)?)\\s*(?:szt(?:uk)?\\.?|opak(?:owanie|owania|owań)?|pcs?|x)?$/i);
+		const match = item.quantityInfo.trim().match(/^(\d+(?:[.,]\d+)?)\s*(?:szt(?:uk)?\.?|opak(?:owanie|owania|owań)?|pcs?|x)?$/i);
 		return match ? Number(match[1].replace(',', '.')) : null;
 	}
 
