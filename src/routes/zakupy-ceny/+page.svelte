@@ -3,7 +3,7 @@
 	import { currentLang } from '#lib/i18n.svelte';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 
-	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; currency: string };
+	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type Product = { id: string; name: string; brand: string | null; barcode: string | null; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
 	type ReceiptItem = Price & { productName: string };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; source: string; itemCount: number; items: ReceiptItem[] };
@@ -26,11 +26,16 @@
 	let productBarcode = $state('');
 	let productUnit = $state('');
 	let storeName = $state('');
-	let receiptDate = $state(new Date().toISOString().slice(0, 10));
+	const now = new Date();
+	const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+	const localTime = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+	let receiptDate = $state(localDate(now));
+	let receiptTime = $state(localTime(now));
 	let receiptLines = $state('');
 	const isPolish = $derived(currentLang() === 'pl');
 	const money = (value: number) => new Intl.NumberFormat(isPolish ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(value);
 	const dateText = (value: number) => new Intl.DateTimeFormat(isPolish ? 'pl-PL' : 'fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
+	const dateTimeText = (value: number) => `${dateText(value)} · ${new Intl.DateTimeFormat(isPolish ? 'pl-PL' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))}`;
 	const dateInput = (value: number) => new Date(value).toISOString().slice(0, 10);
 	const selectedProduct = $derived(data.products.find(product => product.id === selectedProductId) ?? null);
 	const selectedReceipt = $derived(data.receipts.find(receipt => receipt.id === selectedReceiptId) ?? null);
@@ -43,7 +48,7 @@
 		const days = productRange === 'all' ? 0 : Number(productRange);
 		return !days || product.createdAt >= Date.now() - days * 86400000;
 	}).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8));
-	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000).slice().sort((a, b) => a.purchasedAt - b.purchasedAt));
+	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
 	const chartPoints = $derived.by(() => {
 		if (!chartHistory.length) return '';
 		const values = chartHistory.map(price => price.price / Math.max(price.quantity, 1));
@@ -99,7 +104,7 @@
 		}
 		saving = true; error = ''; notice = '';
 		try {
-			const response = await fetch('/api/shopping-hub/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeName, purchasedAt: new Date(receiptDate + 'T12:00:00').getTime(), items }) });
+			const response = await fetch('/api/shopping-hub/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeName, purchasedAt: new Date(`${receiptDate}T${receiptTime}`).getTime(), items }) });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Import failed');
 			receiptLines = ''; storeName = '';
@@ -133,7 +138,7 @@
 				<div class="mt-4 flex items-end justify-between"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Ostatnia cena jednostkowa' : 'Dernier prix unitaire'}</p><p class="text-3xl font-bold tabular-nums">{selectedProduct.latestPrice ? money(selectedProduct.latestPrice.price / selectedProduct.latestPrice.quantity) : '—'}</p></div>
 					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!))}</span>{/if}
 				</div>
-				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{selectedProduct.latestPrice?.storeName ?? '—'} · {selectedProduct.latestPrice ? dateText(selectedProduct.latestPrice.purchasedAt) : '—'}</p>
+				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{selectedProduct.latestPrice?.storeName ?? '—'} · {selectedProduct.latestPrice ? dateTimeText(selectedProduct.latestPrice.purchasedAt) : '—'}</p>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{isPolish ? 'Historia cen' : 'Historique des prix'}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{isPolish ? 'Cała historia' : 'Tout'}</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="180">6 {isPolish ? 'miesięcy' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
@@ -145,7 +150,7 @@
 							{#if chartHistory.length > 1}<polyline points={chartPoints} fill="none" stroke="var(--color-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>{/if}
 							{#each chartHistory as price, i}
 								{@const coords = chartPoints.split(' ')[i]?.split(',') ?? ['50','50']}
-								<circle cx={coords[0]} cy={coords[1]} r="4" fill="var(--color-primary)" stroke="var(--color-surface-container)" stroke-width="2"><title>{money(price.price / price.quantity)} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</title></circle>
+								<circle cx={coords[0]} cy={coords[1]} r="4" fill="var(--color-primary)" stroke="var(--color-surface-container)" stroke-width="2"><title>{money(price.price / price.quantity)} · {price.storeName ?? '—'} · {dateTimeText(price.purchasedAt)}</title></circle>
 							{/each}
 						</svg>
 						<div class="mt-2 flex justify-between text-[10px]" style="color: var(--color-on-surface-variant)"><span>{dateText(chartHistory[0].purchasedAt)}</span><span>{dateText(chartHistory[chartHistory.length - 1].purchasedAt)}</span></div>
@@ -156,13 +161,13 @@
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<h3 class="mb-2 font-semibold">{isPolish ? 'Poprzednie zakupy' : 'Achats précédents'}</h3>
 				{#each selectedProduct.priceHistory as price}
-					<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div><p class="text-sm font-medium">{price.storeName ?? (isPolish ? 'Sklep nieznany' : 'Magasin inconnu')}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(price.purchasedAt)} · {price.quantity} {price.unit ?? selectedProduct.unit ?? ''}</p></div><p class="text-sm font-bold tabular-nums">{money(price.price / price.quantity)}</p></div>
+					<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div><p class="text-sm font-medium">{price.storeName ?? (isPolish ? 'Sklep nieznany' : 'Magasin inconnu')}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(price.purchasedAt)} · {price.quantity} {price.unit ?? selectedProduct.unit ?? ''}</p></div><p class="text-sm font-bold tabular-nums">{money(price.price / price.quantity)}</p></div>
 				{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak historii cen.' : 'Aucun historique.'}</p>{/each}
 			</section>
 		{:else if selectedReceipt}
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedReceiptId = null}>← {isPolish ? 'Wróć do paragonów' : 'Retour aux tickets'}</button>
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</h2>
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</h2>
 				<div class="mt-3 flex justify-between"><span class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {isPolish ? 'pozycji' : 'articles'}</span><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total)}</strong></div>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
@@ -190,7 +195,7 @@
 					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Szukaj sklepu…' : 'Rechercher un magasin…'} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{isPolish ? 'Wszystkie daty' : 'Toutes les dates'}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
 					{#if loading}<p class="py-5 text-center text-sm">Ładowanie…</p>{:else}
 						{#each filteredReceipts as receipt}
-							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(receipt.purchasedAt)} · {receipt.itemCount} {isPolish ? 'produktów' : 'articles'}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
+							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.itemCount} {isPolish ? 'produktów' : 'articles'}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
 						{:else}<p class="py-5 text-center text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak pasujących paragonów.' : 'Aucun ticket correspondant.'}</p>{/each}
 					{/if}
 				</section>
@@ -218,7 +223,7 @@
 					<h2 class="font-semibold">{isPolish ? 'Dodaj paragon' : 'Ajouter un ticket'}</h2>
 					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.' : 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.'}</p>
 					<input class="hub-input" placeholder={isPolish ? 'Sklep (np. E.Leclerc)' : 'Magasin (ex. E.Leclerc)'} bind:value={storeName}/>
-					<label class="block text-xs font-medium" for="receipt-date">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/>
+					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{isPolish ? 'Godzina zakupu' : 'Heure des achats'}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
 					<label class="block text-xs font-medium" for="receipt-lines">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder="Mleko półtłuste 1 l; 1,15; 2; szt.&#10;Masło 250 g; 2,15; 1; szt." required></textarea>
 					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{isPolish ? 'Format: nazwa; cena całej pozycji; ilość; jednostka.' : 'Format : nom; prix de la ligne; quantité; unité.'}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz paragon i ceny' : 'Enregistrer le ticket')}</button>
