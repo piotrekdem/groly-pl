@@ -9,8 +9,8 @@ export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const products = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).orderBy(shoppingProducts.name).all();
-	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt)).all();
-	const receipts = db.select().from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).orderBy(desc(shoppingReceipts.purchasedAt)).all();
+	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all();
+	const receipts = db.select().from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).orderBy(desc(shoppingReceipts.purchasedAt), desc(shoppingReceipts.createdAt), desc(shoppingReceipts.id)).all();
 	const productById = new Map(products.map(product => [product.id, product]));
 	const pricesByProduct = new Map<string, typeof prices>();
 	const pricesByReceipt = new Map<string, typeof prices>();
