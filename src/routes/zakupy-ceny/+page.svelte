@@ -208,6 +208,8 @@
 			</section>
 		{:else if selectedReceipt}
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedReceiptId = null}>← {isPolish ? 'Wróć do paragonów' : 'Retour aux tickets'}</button>
+			{#if error}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
+			{#if notice}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')}</h2>
 				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {isPolish ? 'pozycji' : 'articles'}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total)}</strong></div>
