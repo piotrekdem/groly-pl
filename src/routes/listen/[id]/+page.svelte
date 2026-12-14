@@ -1030,6 +1030,7 @@
 						{/each}
 					{/if}
 					{#each displayItems as item (item.id)}
+						<div class="min-w-0">
 						<ItemTile
 							{item}
 							onTap={() => toggleItem(item)}
@@ -1039,6 +1040,7 @@
 							isFavorite={favoriteNames.has(item.name.toLowerCase())}
 						/>
 						{#if priceForItem(item) !== null}<p class="mt-1 text-center text-[11px] font-semibold tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1}<span class="font-normal"> · {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}</span>{/if}</p>{/if}
+						</div>
 					{/each}
 					{#if !reverseShoppingGrid}
 						{#each { length: gridPrefix } as _}
