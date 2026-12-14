@@ -65,26 +65,3 @@ export const POST: RequestHandler = async (event) => {
 	});
 	return Response.json({ ok: true, receiptId, itemCount: lines.length, total }, { status: 201 });
 };
-
-export const PUT: RequestHandler = async (event) => {
-	const { error, user } = authGuard(event);
-	if (error) return error;
-	const receiptId = event.params.id;
-	if (!receiptId) return Response.json({ error: 'Receipt ID required' }, { status: 400 });
-	const parsed = validateReceipt(await event.request.json());
-	if (!parsed) return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
-	const { storeName, purchasedAt, lines } = parsed;
-	const existing = db.select().from(shoppingReceipts)
-		.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).get();
-	if (!existing) return Response.json({ error: 'Receipt not found' }, { status: 404 });
-	const total = lines.reduce((sum, line) => sum + line.price, 0);
-	const updatedAt = Date.now();
-	db.transaction(tx => {
-		tx.update(shoppingReceipts).set({ storeName, purchasedAt, total })
-			.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).run();
-		tx.delete(shoppingPriceObservations)
-			.where(and(eq(shoppingPriceObservations.receiptId, receiptId), eq(shoppingPriceObservations.userId, user!.id))).run();
-		upsertReceiptLines(tx, user!.id, receiptId, storeName, purchasedAt, lines, updatedAt);
-	});
-	return Response.json({ ok: true, receiptId, itemCount: lines.length, total });
-};
