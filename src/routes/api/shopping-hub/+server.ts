@@ -3,23 +3,44 @@ import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts } from '#lib/db/schema';
-import { and, desc, eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const products = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).orderBy(shoppingProducts.name).all();
 	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt)).all();
-	const receipts = db.select().from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).orderBy(desc(shoppingReceipts.purchasedAt)).limit(8).all();
-	const latestByProduct = new Map<string, typeof prices[number]>();
-	for (const price of prices) if (!latestByProduct.has(price.productId)) latestByProduct.set(price.productId, price);
+	const receipts = db.select().from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).orderBy(desc(shoppingReceipts.purchasedAt)).all();
+	const productById = new Map(products.map(product => [product.id, product]));
+	const pricesByProduct = new Map<string, typeof prices>();
+	const pricesByReceipt = new Map<string, typeof prices>();
+	for (const price of prices) {
+		const productPrices = pricesByProduct.get(price.productId) ?? [];
+		productPrices.push(price);
+		pricesByProduct.set(price.productId, productPrices);
+		if (price.receiptId) {
+			const receiptPrices = pricesByReceipt.get(price.receiptId) ?? [];
+			receiptPrices.push(price);
+			pricesByReceipt.set(price.receiptId, receiptPrices);
+		}
+	}
 	return Response.json({
-		products: products.map(product => ({ ...product, latestPrice: latestByProduct.get(product.id) ?? null })),
-		receipts,
+		products: products.map(product => {
+			const history = pricesByProduct.get(product.id) ?? [];
+			return { ...product, latestPrice: history[0] ?? null, priceHistory: history };
+		}),
+		receipts: receipts.map(receipt => ({
+			...receipt,
+			itemCount: (pricesByReceipt.get(receipt.id) ?? []).length,
+			items: (pricesByReceipt.get(receipt.id) ?? []).map(price => ({
+				...price,
+				productName: productById.get(price.productId)?.name ?? 'Unknown product'
+			}))
+		})),
 		stats: {
 			productCount: products.length,
 			priceCount: prices.length,
-			receiptCount: db.select({ id: shoppingReceipts.id }).from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).all().length
+			receiptCount: receipts.length
 		}
 	});
 };
@@ -32,7 +53,7 @@ export const POST: RequestHandler = async (event) => {
 	const brand = typeof body.brand === 'string' ? body.brand.trim() || null : null;
 	const barcode = typeof body.barcode === 'string' ? body.barcode.trim() || null : null;
 	const unit = typeof body.unit === 'string' ? body.unit.trim() || null : null;
-	if (!name || name.length > 160 || (barcode && !/^\d{8,14}$/.test(barcode))) {
+	if (!name || name.length > 160 || (barcode && !/^\\d{8,14}$/.test(barcode))) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
 	const ts = Date.now();
