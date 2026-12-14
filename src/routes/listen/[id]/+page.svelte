@@ -1017,7 +1017,7 @@
 									currentUsername={data.user?.username ?? null}
 									isFavorite={favoriteNames.has(item.name.toLowerCase())}
 								/>
-								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)} {currentLang() === 'pl' ? 'za szt.' : 'unité'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · {quantityForEstimate(item)} × {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}{/if}</p>{/if}
+								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)} {currentLang() === 'pl' ? 'ostatnia cena' : 'dernier prix'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · {quantityForEstimate(item)} × {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}{/if}</p>{/if}
 							</div>
 						{/each}
 					</div>
