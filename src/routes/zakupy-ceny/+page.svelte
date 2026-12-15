@@ -71,8 +71,16 @@
 	}));
 	const recentProducts = $derived(data.products.filter(product => {
 		const days = productRange === 'all' ? 0 : Number(productRange);
-		return !days || product.createdAt >= Date.now() - days * 86400000;
-	}).sort((a, b) => b.createdAt - a.createdAt).slice(0, 8));
+		if (!days) return true;
+		const cutoff = Date.now() - days * 86400000;
+		// Filter by actual purchase observations, not when the catalog entry was created.
+		return product.priceHistory.length
+			? product.priceHistory.some(price => price.purchasedAt >= cutoff)
+			: product.createdAt >= cutoff;
+	}).sort((a, b) =>
+		(b.latestPrice?.purchasedAt ?? b.createdAt) - (a.latestPrice?.purchasedAt ?? a.createdAt) ||
+		a.name.localeCompare(b.name)
+	));
 	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
 	const chartPoints = $derived.by(() => {
 		if (!chartHistory.length) return '';
@@ -460,9 +468,11 @@
 				{/if}
 				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{isPolish ? 'Katalog produktów' : 'Catalogue de produits'} ({data.products.length})</h2><select aria-label={isPolish ? 'Zakres dat dodania produktów' : 'Période des produits'} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{isPolish ? 'Wszystkie' : 'Tout'}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="180">6 {isPolish ? 'miesięcy' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
-					{#each recentProducts as product}
-						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(product.latestPrice.price / product.latestPrice.quantity) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!))}</p>{/if}</div></button>
-					{:else}<p class="py-4 text-sm">{isPolish ? 'Brak produktów.' : 'Aucun produit.'}</p>{/each}
+					<div class="hub-product-list" aria-label={isPolish ? 'Lista produktów w katalogu' : 'Liste des produits du catalogue'}>
+						{#each recentProducts as product (product.id)}
+							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(product.latestPrice.price / product.latestPrice.quantity) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!))}</p>{/if}</div></button>
+						{:else}<p class="py-4 text-sm">{isPolish ? 'Brak produktów w wybranym okresie.' : 'Aucun produit sur cette période.'}</p>{/each}
+					</div>
 				</section>
 			{:else}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
@@ -480,7 +490,7 @@
 </div>
 <AppBottomNav activeTab="shopping" showFab={section !== 'receipt'} fabLabel={section === 'overview' ? (isPolish ? 'Dodaj paragon' : 'Ajouter un ticket') : (isPolish ? 'Dodaj produkt' : 'Ajouter un produit')} onFabTap={() => { if (section === 'overview') { section = 'receipt'; selectedReceiptId = null; } else if (section === 'products') { addProductOpen = true; } }}/>
 <style>
-	.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
+	.hub-product-list{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable}.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.hub-input:focus,.hub-select:focus{outline:2px solid var(--color-primary);outline-offset:1px}
 </style>
 
