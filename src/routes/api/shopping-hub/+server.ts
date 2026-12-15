@@ -86,13 +86,31 @@ export const PUT: RequestHandler = async (event) => {
 	const name = typeof body?.name === 'string' ? body.name.trim() : '';
 	const brand = typeof body?.brand === 'string' ? body.brand.trim() || null : null;
 	const unit = typeof body?.unit === 'string' ? body.unit.trim() || null : null;
-	if (!id || !name || name.length > 160 || (brand && brand.length > 120) || (unit && unit.length > 80)) {
+	const rawPrice = body?.price;
+	const hasPrice = rawPrice !== undefined && rawPrice !== null && String(rawPrice).trim() !== '';
+	const price = hasPrice ? Number(String(rawPrice).replace(',', '.')) : null;
+	const storeName = typeof body?.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
+	const purchasedAt = body?.purchasedAt == null || body.purchasedAt === '' ? Date.now() : Number(body.purchasedAt);
+	if (!id || !name || name.length > 160 || (brand && brand.length > 120) || (unit && unit.length > 80) ||
+		(hasPrice && (!Number.isFinite(price) || price! <= 0 || price! > 1000000)) ||
+		!Number.isFinite(purchasedAt) || purchasedAt <= 0) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
-	const updated = db.update(shoppingProducts).set({ name, brand, unit, updatedAt: Date.now() })
-		.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
-	if (!updated.changes) return Response.json({ error: 'Product not found' }, { status: 404 });
-	return Response.json({ ok: true, id, name, brand, unit });
+	const ts = Date.now();
+	const updated = db.transaction(tx => {
+		const product = tx.select().from(shoppingProducts)
+			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
+		if (!product) return false;
+		tx.update(shoppingProducts).set({ name, brand, unit, updatedAt: ts })
+			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
+		if (hasPrice) tx.insert(shoppingPriceObservations).values({
+			id: generateId(16), userId: user!.id, productId: id, receiptId: null,
+			storeName, price: price!, quantity: 1, unit, currency: 'EUR', purchasedAt, createdAt: ts
+		}).run();
+		return true;
+	});
+	if (!updated) return Response.json({ error: 'Product not found' }, { status: 404 });
+	return Response.json({ ok: true, id, name, brand, unit, priceAdded: hasPrice });
 };
 
 export const DELETE: RequestHandler = async (event) => {
