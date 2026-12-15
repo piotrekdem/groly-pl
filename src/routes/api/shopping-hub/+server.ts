@@ -77,6 +77,24 @@ export const POST: RequestHandler = async (event) => {
 };
 
 
+
+export const PUT: RequestHandler = async (event) => {
+	const { error, user } = authGuard(event);
+	if (error) return error;
+	const body = await event.request.json().catch(() => null);
+	const id = typeof body?.id === 'string' ? body.id.trim() : '';
+	const name = typeof body?.name === 'string' ? body.name.trim() : '';
+	const brand = typeof body?.brand === 'string' ? body.brand.trim() || null : null;
+	const unit = typeof body?.unit === 'string' ? body.unit.trim() || null : null;
+	if (!id || !name || name.length > 160 || (brand && brand.length > 120) || (unit && unit.length > 80)) {
+		return Response.json({ error: 'Invalid product details' }, { status: 400 });
+	}
+	const updated = db.update(shoppingProducts).set({ name, brand, unit, updatedAt: Date.now() })
+		.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
+	if (!updated.changes) return Response.json({ error: 'Product not found' }, { status: 404 });
+	return Response.json({ ok: true, id, name, brand, unit });
+};
+
 export const DELETE: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
