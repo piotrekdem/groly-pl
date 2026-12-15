@@ -28,7 +28,15 @@ export type Shortcut = {
 
 export type RecipeSource = { name: string; url: string };
 
+export type ShoppingSharingConsent = {
+	catalog?: { participants?: boolean; global?: boolean };
+	prices?: { participants?: boolean; global?: boolean };
+	receipts?: { participants?: boolean; global?: boolean };
+	history?: { participants?: boolean; global?: boolean };
+};
+
 export type UserSettings = {
+	shoppingSharing?: ShoppingSharingConsent;
 	lang?: Locale;
 	timeZone?: string;
 	dateFormat?: DateFormat;
