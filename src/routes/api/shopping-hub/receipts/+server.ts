@@ -37,6 +37,7 @@ function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeNam
 			}).run();
 			product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get()!;
 		}
+		if (!product) throw new Error('Failed to resolve shopping product');
 		tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId, productId: product.id, receiptId,
 			storeName, price: line.price, quantity: line.quantity ?? 1,
