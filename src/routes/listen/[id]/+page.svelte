@@ -488,6 +488,19 @@
 		}
 	}
 
+	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null };
+	async function searchShoppingCatalog(query: string, signal: AbortSignal): Promise<ShoppingCatalogSuggestion[]> {
+		try {
+			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}`, { cache: 'no-store', signal });
+			if (!response.ok) return [];
+			const result = await response.json() as { products?: ShoppingCatalogSuggestion[] };
+			return result.products ?? [];
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') return [];
+			return [];
+		}
+	}
+
 	async function searchItemSuggestions(query: string, signal: AbortSignal): Promise<string[]> {
 		try {
 			const response = await fetch(`/api/suggestions?q=${encodeURIComponent(query)}`, {
@@ -1101,6 +1114,7 @@
 		{favorites}
 		{activeItemNames}
 		onSearchSuggestions={isChecklist ? null : searchItemSuggestions}
+		onSearchCatalog={isChecklist ? null : searchShoppingCatalog}
 		onRemoveFavorite={(name) => isChecklist ? saveChecklistFavorite(name, true) : toggleFavorite(name, false)}
 		onAddFavorite={isChecklist ? (name) => saveChecklistFavorite(name, false) : addFavorite}
 		onEditFavorite={isChecklist ? null : editFavorite}
