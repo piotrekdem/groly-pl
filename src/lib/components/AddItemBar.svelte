@@ -81,7 +81,7 @@
 	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 	let destroyed = false;
 	let remoteSuggestions = $state<string[]>([]);
-	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>([]);
+	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>([]);
 	let catalogCurrency = $state('EUR');
 	let bottomOffset = $state(0);
 	let checklistViewport = $state<{ top: number; height: number; keyboardOpen: boolean } | null>(null);
