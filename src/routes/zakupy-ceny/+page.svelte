@@ -11,6 +11,10 @@
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
 
 	let data = $state<HubData>({ products: [], receipts: [], stats: { productCount: 0, priceCount: 0, receiptCount: 0 } });
+	type SharedProduct = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername: string | null; barcodes: string[] };
+	type SharedPrice = Price & { productName: string | null; sourceUsername: string | null };
+	type SharedReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; itemCount?: number; sourceUsername: string | null; items: Array<{ productName: string; price: number; quantity: number; unit: string | null }> };
+	let sharedData = $state<{ products: SharedProduct[]; prices: SharedPrice[]; receipts: SharedReceipt[]; history: SharedPrice[] }>({ products: [], prices: [], receipts: [], history: [] });
 	let loading = $state(true);
 	let saving = $state(false);
 	let error = $state('');
@@ -126,9 +130,16 @@
 	async function loadData() {
 		loading = true;
 		try {
-			const response = await fetch('/api/shopping-hub');
+			const [response, syncResponse] = await Promise.all([
+				fetch('/api/shopping-hub'),
+				fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+			]);
 			if (!response.ok) throw new Error();
 			data = await response.json();
+			if (syncResponse.ok) {
+				const sharedResponse = await fetch('/api/shopping-hub/shared');
+				if (sharedResponse.ok) sharedData = await sharedResponse.json();
+			}
 		} catch { error = isPolish ? 'Nie udało się pobrać danych.' : 'Impossible de charger les données.'; }
 		finally { loading = false; }
 	}
@@ -560,6 +571,40 @@
 						<div class="rounded-2xl p-3" style="background: var(--color-surface-container)"><p class="text-[11px]" style="color: var(--color-on-surface-variant)">{stat.label}</p><p class="mt-1 text-2xl font-bold tabular-nums">{stat.value}</p></div>
 					{/each}
 				</div>
+				{#if sharedData.products.length || sharedData.prices.length || sharedData.receipts.length || sharedData.history.length}
+					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
+						<h2 class="font-semibold">{isPolish ? 'Udostępnione przez innych użytkowników' : 'Partagé par les autres utilisateurs'}</h2>
+						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Widoczne są wyłącznie dane, których właściciele zgodzili się udostępnić. Ceny, paragony i historia pozostają oddzielnymi uprawnieniami.' : 'Seules les données autorisées par leurs propriétaires sont visibles. Prix, tickets et historique ont des autorisations distinctes.'}</p>
+						{#if sharedData.products.length}
+							<div class="mt-3"><h3 class="text-sm font-semibold">{isPolish ? 'Udostępniony katalog' : 'Catalogue partagé'} ({sharedData.products.length})</h3>
+								{#each sharedData.products as product}
+									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><p class="text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit, product.sourceUsername].filter(Boolean).join(' · ')}</p></div>
+								{/each}
+							</div>
+						{/if}
+						{#if sharedData.prices.length}
+							<div class="mt-3"><h3 class="text-sm font-semibold">{isPolish ? 'Udostępnione ostatnie ceny' : 'Derniers prix partagés'} ({sharedData.prices.length})</h3>
+								{#each sharedData.prices as price}
+									<div class="flex justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{price.productName ?? (isPolish ? 'Produkt' : 'Produit')}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{price.sourceUsername ?? ''} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</p></div><strong class="shrink-0 text-sm">{money(price.price / Math.max(price.quantity, 1))}</strong></div>
+								{/each}
+							</div>
+						{/if}
+						{#if sharedData.receipts.length}
+							<div class="mt-3"><h3 class="text-sm font-semibold">{isPolish ? 'Udostępnione paragony' : 'Tickets partagés'} ({sharedData.receipts.length})</h3>
+								{#each sharedData.receipts as receipt}
+									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><div class="flex justify-between gap-2"><p class="text-sm font-medium">{receipt.storeName ?? (isPolish ? 'Zakupy' : 'Achats')} · {receipt.sourceUsername ?? ''}</p><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong></div><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.items.length} {isPolish ? 'pozycji' : 'articles'}</p>{#each receipt.items as item}<p class="ml-2 mt-1 text-xs">{item.productName} · {money(item.price / Math.max(item.quantity, 1))} × {item.quantity}</p>{/each}</div>
+								{/each}
+							</div>
+						{/if}
+						{#if sharedData.history.length}
+							<div class="mt-3"><h3 class="text-sm font-semibold">{isPolish ? 'Udostępniona historia zakupów' : 'Historique partagé'} ({sharedData.history.length})</h3>
+								{#each sharedData.history.slice(0, 20) as entry}
+									<div class="flex justify-between gap-2 border-t py-1.5" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate text-xs">{entry.productName ?? '—'} · {entry.sourceUsername ?? ''} · {dateText(entry.purchasedAt)}</span><strong class="shrink-0 text-xs">{money(entry.price / Math.max(entry.quantity, 1))}</strong></div>
+								{/each}
+							</div>
+						{/if}
+					</section>
+				{/if}
 				<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h2 class="font-semibold">{isPolish ? 'Ostatnie paragony' : 'Derniers tickets'}</h2>
 					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Szukaj sklepu…' : 'Rechercher un magasin…'} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{isPolish ? 'Wszystkie daty' : 'Toutes les dates'}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
