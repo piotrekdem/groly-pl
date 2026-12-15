@@ -3,7 +3,8 @@ import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts } from '#lib/db/schema';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
 type ReceiptLine = { name: string; brand?: string | null; barcode?: string | null; unit?: string | null; price: number; quantity?: number };
 
@@ -25,11 +26,8 @@ function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeNam
 	for (const line of lines) {
 		const name = line.name.trim();
 		const barcode = typeof line.barcode === 'string' && line.barcode.trim() ? line.barcode.trim() : null;
-		let product = barcode
-			? tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, userId), eq(shoppingProducts.barcode, barcode))).get()
-			: undefined;
-		if (!product) product = tx.select().from(shoppingProducts)
-			.where(and(eq(shoppingProducts.userId, userId), sql`lower(${shoppingProducts.name}) = lower(${name})`)).get();
+		const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
+		let product = findMatchingShoppingProduct(catalog, { name, brand: line.brand, barcode, unit: line.unit });
 		if (!product) {
 			const productId = generateId(16);
 			tx.insert(shoppingProducts).values({
