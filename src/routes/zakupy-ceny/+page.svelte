@@ -237,12 +237,10 @@
 
 	async function addReceipt(event: SubmitEvent) {
 		event.preventDefault();
-		const items = receiptLines.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-			const [name, rawPrice, rawQuantity, unit] = line.split(';').map(value => value.trim());
-			return { name, price: Number(rawPrice?.replace(',', '.')), quantity: rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1, unit: unit || null };
-		});
-		if (!items.length || items.some(item => !item.name || !Number.isFinite(item.price) || item.price < 0 || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
-			error = isPolish ? 'Sprawdź pozycje. Format: Produkt; cena; ilość; jednostka.' : 'Vérifiez les lignes : Produit; prix; quantité; unité.';
+		const rows = parsedReceiptLines;
+		const items = rows.flatMap(row => row.item ? [row.item] : []);
+		if (!items.length || rows.some(row => !row.item)) {
+			error = isPolish ? 'Popraw pozycje oznaczone błędem. Wpisz nazwę produktu, opcjonalnie ilość i jednostkę, a cenę na końcu.' : 'Corrigez les lignes en erreur. Saisissez le nom, éventuellement la quantité et l’unité, puis le prix à la fin.';
 			return;
 		}
 		saving = true; error = ''; notice = '';
@@ -271,12 +269,10 @@
 	async function saveReceiptEdit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!editingReceiptId) return;
-		const items = receiptEditLines.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-			const [name, rawPrice, rawQuantity, unit] = line.split(';').map(value => value.trim());
-			return { name, price: Number(rawPrice?.replace(',', '.')), quantity: rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1, unit: unit || null };
-		});
-		if (!items.length || items.some(item => !item.name || !Number.isFinite(item.price) || item.price < 0 || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
-			error = isPolish ? 'Sprawdź pozycje. Format: Produkt; cena; ilość; jednostka.' : 'Vérifiez les lignes : Produit; prix; quantité; unité.';
+		const rows = parsedReceiptEditLines;
+		const items = rows.flatMap(row => row.item ? [row.item] : []);
+		if (!items.length || rows.some(row => !row.item)) {
+			error = isPolish ? 'Popraw pozycje oznaczone błędem. Wpisz nazwę produktu, opcjonalnie ilość i jednostkę, a cenę na końcu.' : 'Corrigez les lignes en erreur. Saisissez le nom, éventuellement la quantité et l’unité, puis le prix à la fin.';
 			return;
 		}
 		saving = true; error = ''; notice = '';
@@ -415,7 +411,7 @@
 					<h3 class="font-semibold">{isPolish ? 'Popraw dane paragonu' : 'Modifier le ticket'}</h3>
 					<input class="hub-input" placeholder={isPolish ? 'Sklep' : 'Magasin'} bind:value={receiptEditStoreName}/>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Godzina' : 'Heure'}</label><input class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
-					<label class="block text-xs font-medium">{isPolish ? 'Pozycje: nazwa; cena; ilość; jednostka' : 'Articles : nom; prix; quantité; unité'}</label>
+					<label class="block text-xs font-medium">{isPolish ? 'Pozycje — cena na końcu wiersza, bez średników' : 'Articles — prix à la fin de chaque ligne, sans séparateurs'}</label>
 					<textarea class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
 					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingReceiptId = null}>{isPolish ? 'Anuluj' : 'Annuler'}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz zmiany' : 'Enregistrer')}</button></div>
 				</form>
@@ -475,8 +471,8 @@
 					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.' : 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.'}</p>
 					<input class="hub-input" placeholder={isPolish ? 'Sklep (np. E.Leclerc)' : 'Magasin (ex. E.Leclerc)'} bind:value={storeName}/>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{isPolish ? 'Godzina zakupu' : 'Heure des achats'}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
-					<label class="block text-xs font-medium" for="receipt-lines">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder="Mleko półtłuste 1 l; 1,15; 2; szt.&#10;Masło 250 g; 2,15; 1; szt." required></textarea>
-					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{isPolish ? 'Format: nazwa; cena całej pozycji; ilość; jednostka.' : 'Format : nom; prix de la ligne; quantité; unité.'}</p>
+					<label class="block text-xs font-medium" for="receipt-lines">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder="Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20" required></textarea>
+					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{isPolish ? 'Format: nazwa produktu, opcjonalnie ilość i jednostka, cena na końcu. Np. Mleko 1 l 1,15. Bez średników.' : 'Format : nom du produit, quantité et unité facultatives, prix à la fin. Ex. Lait 1 l 1,15. Sans séparateurs.'}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz paragon i ceny' : 'Enregistrer le ticket')}</button>
 				</form>
 			{/if}
