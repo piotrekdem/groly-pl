@@ -97,6 +97,28 @@
 		finally { saving = false; }
 	}
 
+	async function deleteProduct() {
+		if (!selectedProduct) return;
+		const productName = selectedProduct.name;
+		const confirmed = confirm(isPolish
+			? `Usunąć produkt „${productName}”? Zostanie usunięta także cała jego historia cen i pozycje z powiązanych paragonów. Tej operacji nie można cofnąć.`
+			: `Supprimer « ${productName} » ? Son historique de prix et ses lignes des tickets associés seront également supprimés. Cette action est irréversible.`);
+		if (!confirmed) return;
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub', {
+				method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: selectedProduct.id })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? 'Delete failed');
+			selectedProductId = null;
+			notice = isPolish ? 'Produkt i jego historia cen zostały usunięte.' : 'Le produit et son historique de prix ont été supprimés.';
+			await loadData();
+		} catch (e) { error = e instanceof Error ? e.message : 'Delete failed'; }
+		finally { saving = false; }
+	}
+
 	async function addReceipt(event: SubmitEvent) {
 		event.preventDefault();
 		const items = receiptLines.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
@@ -174,6 +196,7 @@
 
 		{#if selectedProduct}
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedProductId = null}>← {isPolish ? 'Wróć do produktów' : 'Retour aux produits'}</button>
+			<button class="mb-4 ml-4 rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)" onclick={deleteProduct} disabled={saving}>{saving ? '…' : (isPolish ? 'Usuń produkt' : 'Supprimer le produit')}</button>
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Szczegóły produktu' : 'Détail du produit'}</p><h2 class="mt-1 text-xl font-bold">{selectedProduct.name}</h2>
 				{#if selectedProduct.brand}<p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedProduct.brand}</p>{/if}
