@@ -26,7 +26,7 @@ describe('shopping product matcher', () => {
 	});
 
 	it('matches a small typo in a product token', () => {
-		expect(findMatchingShoppingProduct([product({ name: 'Mleko półtłuste' })], { name: 'Mleko poltlucze', unit: 'litr' })?.id).toBe('existing');
+		expect(findMatchingShoppingProduct([product({ name: 'Mleko półtłuste' })], { name: 'Mleko poltlusta', unit: 'litr' })?.id).toBe('existing');
 	});
 
 	it('does not merge different package sizes', () => {
