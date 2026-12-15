@@ -3,7 +3,7 @@ import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts } from '#lib/db/schema';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
 export const GET: RequestHandler = async (event) => {
@@ -67,4 +67,22 @@ export const POST: RequestHandler = async (event) => {
 	}).onConflictDoNothing().run();
 	if (!created.changes) return Response.json({ error: 'Product could not be created' }, { status: 409 });
 	return Response.json({ id, name, brand, barcode, unit, createdAt: ts, updatedAt: ts }, { status: 201 });
+};
+
+
+export const DELETE: RequestHandler = async (event) => {
+	const { error, user } = authGuard(event);
+	if (error) return error;
+	const body = await event.request.json().catch(() => null);
+	const id = typeof body?.id === 'string' ? body.id.trim() : '';
+	if (!id) return Response.json({ error: 'Product ID is required' }, { status: 400 });
+	const deleted = db.transaction(tx => {
+		const product = tx.select({ id: shoppingProducts.id }).from(shoppingProducts)
+			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
+		if (!product) return false;
+		tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
+		return true;
+	});
+	if (!deleted) return Response.json({ error: 'Product not found' }, { status: 404 });
+	return Response.json({ ok: true, id });
 };
