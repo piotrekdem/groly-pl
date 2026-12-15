@@ -46,6 +46,7 @@ function brandKey(value?: string | null): string {
 
 function nameKey(value: string): string {
 	return normalizeText(value)
+		.replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|cl)\b/g, ' ')
 		.replace(/\bdemi\s+ecreme\b/g, 'demi ecreme')
 		.replace(/\bsemi\s+skimmed\b/g, 'demi ecreme')
 		.replace(/\bhalf\s+fat\b/g, 'demi ecreme');
