@@ -10,10 +10,6 @@ CREATE UNIQUE INDEX shopping_product_barcodes_user_barcode_unique ON shopping_pr
 --> statement-breakpoint
 CREATE INDEX shopping_product_barcodes_product_idx ON shopping_product_barcodes(product_id);
 --> statement-breakpoint
-INSERT OR IGNORE INTO shopping_product_barcodes (id, user_id, product_id, barcode, created_at)
-SELECT 'legacy-' || id, user_id, id, barcode, created_at FROM shopping_products
-WHERE barcode IS NOT NULL AND trim(barcode) <> '';
---> statement-breakpoint
 CREATE TABLE shopping_receipt_item_snapshots (
   id TEXT PRIMARY KEY NOT NULL,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
