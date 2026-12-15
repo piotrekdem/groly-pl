@@ -2,7 +2,7 @@
 import type { RequestHandler } from './$types';
 import { db } from '#lib/db';
 import { barcodeCache, shoppingProductBarcodes, shoppingProducts } from '#lib/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { authGuard } from '#lib/auth/middleware';
 
 const USER_AGENT = 'Groly/0.2.6 (self-hosted grocery list app)';
@@ -71,7 +71,7 @@ async function lookupName(code: string): Promise<string | null> {
 }
 
 export const GET: RequestHandler = async (event) => {
-	const { error } = authGuard(event);
+	const { error, user } = authGuard(event);
 	if (error) return error;
 
 	const { code } = event.params;
@@ -83,10 +83,10 @@ export const GET: RequestHandler = async (event) => {
 	// Shopping catalog hit: a barcode may be linked to a product after manual merge.
 	const linked = db.select({ name: shoppingProducts.name, brand: shoppingProducts.brand, productId: shoppingProducts.id })
 		.from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id))
-		.where(eq(shoppingProductBarcodes.barcode, code)).get();
+		.where(and(eq(shoppingProductBarcodes.barcode, code), eq(shoppingProductBarcodes.userId, user!.id))).get();
 	if (linked) return Response.json({ name: linked.name, brand: linked.brand, productId: linked.productId, alreadyInCatalog: true });
 	const legacyLinked = db.select({ name: shoppingProducts.name, brand: shoppingProducts.brand, productId: shoppingProducts.id })
-		.from(shoppingProducts).where(eq(shoppingProducts.barcode, code)).get();
+		.from(shoppingProducts).where(and(eq(shoppingProducts.barcode, code), eq(shoppingProducts.userId, user!.id))).get();
 	if (legacyLinked) return Response.json({ name: legacyLinked.name, brand: legacyLinked.brand, productId: legacyLinked.productId, alreadyInCatalog: true });
 
 	// Cache-Hit prüfen
