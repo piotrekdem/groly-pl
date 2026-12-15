@@ -60,8 +60,12 @@ export const POST: RequestHandler = async (event) => {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
 	const existingProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
-	const match = findMatchingShoppingProduct(existingProducts, { name, brand, barcode, unit });
-	if (match) return Response.json({ ...match, matched: true }, { status: 200 });
+	const barcodeMatch = barcode ? db.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product : undefined;
+	const match = barcodeMatch ?? findMatchingShoppingProduct(existingProducts, { name, brand, barcode, unit });
+	if (match) {
+		if (barcode) db.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: match.id, barcode, createdAt: Date.now() }).onConflictDoNothing().run();
+		return Response.json({ ...match, matched: true }, { status: 200 });
+	}
 	const ts = Date.now();
 	const id = generateId(16);
 	const created = db.insert(shoppingProducts).values({
