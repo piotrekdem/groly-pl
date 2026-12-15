@@ -49,10 +49,13 @@ export const GET: RequestHandler = async (event) => {
 	};
 	const catalogOwners = accounts.filter(account => allowed(account.id, 'catalog'));
 	const ownerIds = catalogOwners.map(account => account.id);
-	if (!ownerIds.length) return Response.json({ products: [], prices: [], receipts: [], history: [] });
+	const priceOwnerIds = accounts.filter(account => allowed(account.id, 'prices')).map(account => account.id);
+	const historyOwnerIds = accounts.filter(account => allowed(account.id, 'history')).map(account => account.id);
+	const receiptOwnerIds = accounts.filter(account => allowed(account.id, 'receipts')).map(account => account.id);
+	if (!ownerIds.length && !priceOwnerIds.length && !historyOwnerIds.length && !receiptOwnerIds.length) return Response.json({ products: [], prices: [], receipts: [], history: [] });
 
-	const products = db.select().from(shoppingProducts)
-		.where(inArray(shoppingProducts.userId, ownerIds)).orderBy(shoppingProducts.name).all();
+	const products = ownerIds.length ? db.select().from(shoppingProducts)
+		.where(inArray(shoppingProducts.userId, ownerIds)).orderBy(shoppingProducts.name).all() : [];
 	const barcodes = db.select().from(shoppingProductBarcodes)
 		.where(inArray(shoppingProductBarcodes.userId, ownerIds)).all();
 	const productsWithCodes = products.map(product => ({
@@ -64,16 +67,14 @@ export const GET: RequestHandler = async (event) => {
 		])]
 	}));
 
-	const priceOwnerIds = accounts.filter(account => allowed(account.id, 'prices')).map(account => account.id);
-	const historyOwnerIds = accounts.filter(account => allowed(account.id, 'history')).map(account => account.id);
-	const receiptOwnerIds = accounts.filter(account => allowed(account.id, 'receipts')).map(account => account.id);
 	const allObservationOwners = [...new Set([...priceOwnerIds, ...historyOwnerIds, ...receiptOwnerIds])];
 	const observations = allObservationOwners.length ? db.select().from(shoppingPriceObservations)
 		.where(inArray(shoppingPriceObservations.userId, allObservationOwners))
 		.orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all() : [];
-	const receiptProducts = receiptOwnerIds.length ? db.select().from(shoppingProducts)
-		.where(inArray(shoppingProducts.userId, receiptOwnerIds)).all() : [];
-	const productById = new Map([...products, ...receiptProducts].map(product => [product.id, product]));
+	const identityOwnerIds = [...new Set([...ownerIds, ...priceOwnerIds, ...historyOwnerIds, ...receiptOwnerIds])];
+	const identityProducts = identityOwnerIds.length ? db.select().from(shoppingProducts)
+		.where(inArray(shoppingProducts.userId, identityOwnerIds)).all() : [];
+	const productById = new Map(identityProducts.map(product => [product.id, product]));
 	const latestByProduct = new Map<string, typeof observations[number]>();
 	for (const observation of observations) {
 		if (priceOwnerIds.includes(observation.userId) && !latestByProduct.has(observation.productId)) latestByProduct.set(observation.productId, observation);

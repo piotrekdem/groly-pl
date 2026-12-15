@@ -252,6 +252,9 @@
 				throw new Error();
 			}
 			const listData: OfflineList & { pushAvailable?: boolean } = await listRes.json();
+			if (listData.kind !== 'checklist') {
+				void fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listId: targetListId }) }).catch(() => {});
+			}
 			const serverItems: Item[] = await itemsRes.json();
 			if (!stillCurrent()) return;
 			if (!userId) applyList(listData);
