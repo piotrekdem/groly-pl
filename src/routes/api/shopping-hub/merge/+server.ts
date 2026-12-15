@@ -22,6 +22,7 @@ export const POST: RequestHandler = async (event) => {
    const owner = tx.select().from(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get();
    if (owner && owner.productId !== sourceId && owner.productId !== targetId) throw new Error('BARCODE_CONFLICT');
    if (!owner) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: targetId, barcode, createdAt: Date.now() }).run();
+   else if (owner.productId === sourceId) tx.update(shoppingProductBarcodes).set({ productId: targetId }).where(eq(shoppingProductBarcodes.id, owner.id)).run();
   }
   tx.update(shoppingPriceObservations).set({ productId: targetId }).where(and(eq(shoppingPriceObservations.productId, sourceId), eq(shoppingPriceObservations.userId, user!.id))).run();
   tx.delete(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.productId, sourceId), eq(shoppingProductBarcodes.userId, user!.id))).run();
