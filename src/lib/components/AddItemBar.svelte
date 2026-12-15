@@ -19,7 +19,7 @@
 		checklist?: { onSetDefault: (section: string | null) => Promise<void>; canManageSections: boolean; sections: ChecklistSection[]; defaultSectionId: string | null; lastSectionId: string | null };
 		suggestions?: string[];
 		onSearchSuggestions?: ((query: string, signal: AbortSignal) => Promise<string[]>) | null;
-		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>) | null;
+		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>) | null;
 		autoOpenScanner?: boolean;
 		autoOpenFavorites?: boolean;
 		favorites?: Array<{ name: string; quantityInfo: string | null; categoryOverride: string | null }>;
@@ -772,7 +772,7 @@
 										<span class="min-w-0 truncate font-semibold">{product.name}{#if product.brand} · {product.brand}{/if}</span>
 										<strong class="shrink-0 tabular-nums">{product.latestPrice ? new Intl.NumberFormat(undefined, { style: 'currency', currency: catalogCurrency }).format(product.latestPrice.price / Math.max(product.latestPrice.quantity, 1)) : '—'}</strong>
 									</span>
-									<span class="text-[10px] opacity-70">{product.latestPrice?.storeName ?? (product.unit ?? '')}</span>
+									<span class="text-[10px] opacity-70">{product.latestPrice?.storeName ?? (product.unit ?? '')}{#if product.sourceUsername && !product.isOwn} · {product.sourceUsername}{/if}</span>
 								</button>
 							{/each}
 						{/if}
