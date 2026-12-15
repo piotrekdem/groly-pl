@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
-import { shoppingProducts, shoppingPriceObservations, shoppingReceipts } from '#lib/db/schema';
+import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
@@ -41,7 +41,8 @@ export const PUT: RequestHandler = async (event) => {
 			const name = line.name.trim();
 			const barcode = typeof line.barcode === 'string' && line.barcode.trim() ? line.barcode.trim() : null;
 			const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
-			let product = findMatchingShoppingProduct(catalog, { name, brand: line.brand, barcode, unit: line.unit });
+			const barcodeMatch = barcode ? tx.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product : undefined;
+			let product = barcodeMatch ?? findMatchingShoppingProduct(catalog, { name, brand: line.brand, barcode, unit: line.unit });
 			if (!product) {
 				const productId = generateId(16);
 				tx.insert(shoppingProducts).values({
@@ -52,6 +53,7 @@ export const PUT: RequestHandler = async (event) => {
 				product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get()!;
 			}
 			if (!product) throw new Error('Failed to resolve shopping product');
+			if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: product.id, barcode, createdAt: updatedAt }).onConflictDoNothing().run();
 			tx.insert(shoppingPriceObservations).values({
 				id: generateId(16), userId: user!.id, productId: product.id, receiptId,
 				storeName, price: line.price, quantity: line.quantity ?? 1,
