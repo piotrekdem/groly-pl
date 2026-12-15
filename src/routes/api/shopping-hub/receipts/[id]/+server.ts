@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
-import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes } from '#lib/db/schema';
+import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
@@ -35,6 +35,7 @@ export const PUT: RequestHandler = async (event) => {
 	db.transaction(tx => {
 		tx.update(shoppingReceipts).set({ storeName, purchasedAt, total })
 			.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).run();
+		tx.delete(shoppingReceiptItemSnapshots).where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();
 		tx.delete(shoppingPriceObservations)
 			.where(and(eq(shoppingPriceObservations.receiptId, receiptId), eq(shoppingPriceObservations.userId, user!.id))).run();
 		for (const line of lines) {
