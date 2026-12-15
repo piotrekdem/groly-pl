@@ -4,6 +4,7 @@ import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts } from '#lib/db/schema';
 import { desc, eq } from 'drizzle-orm';
+import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
@@ -56,6 +57,9 @@ export const POST: RequestHandler = async (event) => {
 	if (!name || name.length > 160 || (barcode && !/^\\d{8,14}$/.test(barcode))) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
+	const existingProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
+	const match = findMatchingShoppingProduct(existingProducts, { name, brand, barcode, unit });
+	if (match) return Response.json({ ...match, matched: true }, { status: 200 });
 	const ts = Date.now();
 	const id = generateId(16);
 	const created = db.insert(shoppingProducts).values({
