@@ -1,0 +1,37 @@
+
+import type { RequestHandler } from './$types';
+import { authGuard } from '#lib/auth/middleware';
+import { getUserLang, sendPushToUser } from '#lib/server/pushNotifications';
+
+// Server-side rate limit: 1 test per 60s per user
+const lastTestTime = new Map<string, number>();
+const COOLDOWN_MS = 60_000;
+
+export const POST: RequestHandler = async (event) => {
+	const { error, user } = authGuard(event);
+	if (error) return error;
+
+	const userId = user!.id;
+	const now = Date.now();
+	const last = lastTestTime.get(userId) ?? 0;
+	const remaining = Math.ceil((COOLDOWN_MS - (now - last)) / 1000);
+
+	if (remaining > 0) {
+		return Response.json({ error: 'rate_limited', remaining }, { status: 429 });
+	}
+
+	// Set rate limit only after successful send
+	const lang = getUserLang(user!.settings);
+	const result = await sendPushToUser(userId, {
+		title: lang === 'pl' ? '🔔 Powiadomienie testowe' : lang === 'en' ? '🔔 Test Notification' : '🔔 Test-Benachrichtigung',
+		body: lang === 'pl' ? 'Powiadomienia push działają!' : lang === 'en' ? 'Push notifications are working!' : 'Push-Notifications funktionieren!',
+		url: '/einstellungen'
+	});
+
+	if (result === 'no_subscription') {
+		return Response.json({ error: 'no_subscription' }, { status: 404 });
+	}
+
+	lastTestTime.set(userId, now);
+	return Response.json({ ok: true, delivered: result === 'sent' });
+};

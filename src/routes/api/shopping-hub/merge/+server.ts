@@ -1,0 +1,35 @@
+import type { RequestHandler } from './$types';
+import { authGuard } from '#lib/auth/middleware';
+import { generateId } from '#lib/auth';
+import { db } from '#lib/db';
+import { shoppingProducts, shoppingPriceObservations, shoppingProductBarcodes } from '#lib/db/schema';
+import { and, eq } from 'drizzle-orm';
+
+export const POST: RequestHandler = async (event) => {
+ const { error, user } = authGuard(event);
+ if (error) return error;
+ const body = await event.request.json().catch(() => null);
+ const sourceId = typeof body?.sourceId === 'string' ? body.sourceId : '';
+ const targetId = typeof body?.targetId === 'string' ? body.targetId : '';
+ if (!sourceId || !targetId || sourceId === targetId) return Response.json({ error: 'Choose two different products' }, { status: 400 });
+ const result = db.transaction(tx => {
+  const source = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, sourceId), eq(shoppingProducts.userId, user!.id))).get();
+  const target = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, targetId), eq(shoppingProducts.userId, user!.id))).get();
+  if (!source || !target) return null;
+  const sourceCodes = tx.select().from(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.productId, sourceId), eq(shoppingProductBarcodes.userId, user!.id))).all();
+  const codes = [...new Set([...sourceCodes.map(row => row.barcode), ...(source.barcode ? [source.barcode] : [])])];
+  for (const barcode of codes) {
+   const owner = tx.select().from(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get();
+   if (owner && owner.productId !== sourceId && owner.productId !== targetId) throw new Error('BARCODE_CONFLICT');
+   if (!owner) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: targetId, barcode, createdAt: Date.now() }).run();
+   else if (owner.productId === sourceId) tx.update(shoppingProductBarcodes).set({ productId: targetId }).where(eq(shoppingProductBarcodes.id, owner.id)).run();
+  }
+  tx.update(shoppingPriceObservations).set({ productId: targetId }).where(and(eq(shoppingPriceObservations.productId, sourceId), eq(shoppingPriceObservations.userId, user!.id))).run();
+  tx.delete(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.productId, sourceId), eq(shoppingProductBarcodes.userId, user!.id))).run();
+  tx.update(shoppingProducts).set({ barcode: null, updatedAt: Date.now() }).where(eq(shoppingProducts.id, sourceId)).run();
+  tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, sourceId), eq(shoppingProducts.userId, user!.id))).run();
+  return { id: targetId, name: target.name, movedBarcodes: codes.length };
+ });
+ if (!result) return Response.json({ error: 'Product not found' }, { status: 404 });
+ return Response.json({ ok: true, ...result });
+};
