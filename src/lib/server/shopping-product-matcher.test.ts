@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findMatchingShoppingProduct } from './shopping-product-matcher';
 
-const product = (overrides: Partial<{ id: string; name: string; brand: string | null; unit: string | null }> = {}) => ({
+const product = (overrides: Partial<{ id: string; name: string; brand: string | null; unit: string | null; barcode: string | null }> = {}) => ({
 	id: 'existing',
 	name: 'Mleko półtłuste',
 	brand: null,
