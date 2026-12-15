@@ -1,7 +1,7 @@
 
 import type { RequestHandler } from './$types';
 import { db } from '#lib/db';
-import { barcodeCache } from '#lib/db/schema';
+import { barcodeCache, shoppingProductBarcodes, shoppingProducts } from '#lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { authGuard } from '#lib/auth/middleware';
 
@@ -79,6 +79,12 @@ export const GET: RequestHandler = async (event) => {
 	if (!code || !/^\d{8,14}$/.test(code)) {
 		return Response.json({ name: null }, { status: 400 });
 	}
+
+	// Shopping catalog hit: a barcode may be linked to a product after manual merge.
+	const linked = db.select({ name: shoppingProducts.name, brand: shoppingProducts.brand, productId: shoppingProducts.id })
+		.from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id))
+		.where(eq(shoppingProductBarcodes.barcode, code)).get();
+	if (linked) return Response.json({ name: linked.name, brand: linked.brand, productId: linked.productId, alreadyInCatalog: true });
 
 	// Cache-Hit prüfen
 	const cached = db.select().from(barcodeCache).where(eq(barcodeCache.barcode, code)).get();
