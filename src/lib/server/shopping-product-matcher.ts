@@ -27,7 +27,7 @@ function normalizeText(value: string): string {
 }
 
 function packageSize(value: string): string | null {
-	const normalized = normalizeText(value);
+	const normalized = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
 	const match = normalized.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|cl)(?:\s|$)/);
 	if (!match) return null;
 	const amount = Number(match[1].replace(',', '.'));
@@ -39,14 +39,12 @@ function packageSize(value: string): string | null {
 	if (unit === 'cl') return `ml:${Math.round(amount * 10)}`;
 	return `ml:${Math.round(amount)}`;
 }
-
 function brandKey(value?: string | null): string {
 	return normalizeText(value ?? '');
 }
 
 function nameKey(value: string): string {
-	return normalizeText(value)
-		.replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|cl)\b/g, ' ')
+	return normalizeText(value.replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|cl)\b/gi, ' '))
 		.replace(/\bdemi\s+ecreme\b/g, 'demi ecreme')
 		.replace(/\bsemi\s+skimmed\b/g, 'demi ecreme')
 		.replace(/\bhalf\s+fat\b/g, 'demi ecreme');
