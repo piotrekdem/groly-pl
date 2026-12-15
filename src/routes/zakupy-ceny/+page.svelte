@@ -15,6 +15,7 @@
 	let error = $state('');
 	let notice = $state('');
 	let section = $state<'overview' | 'products' | 'receipt'>('overview');
+	let addProductOpen = $state(false);
 	let selectedProductId = $state<string | null>(null);
 	let mergeOpen = $state(false);
 	let mergeSearch = $state('');
@@ -110,6 +111,7 @@
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Save failed');
 			productName = ''; productBrand = ''; productBarcode = ''; productUnit = '';
+			addProductOpen = false;
 			notice = result.matched ? (isPolish ? 'Rozpoznano istniejący produkt — nie utworzono duplikatu.' : 'Produit existant reconnu — aucun doublon créé.') : (isPolish ? 'Produkt dodany do katalogu.' : 'Produit ajouté au catalogue.');
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Save failed'; }
@@ -424,10 +426,9 @@
 				</section>
 			{/if}
 		{:else}
-			<nav class="mb-5 grid grid-cols-3 gap-1 rounded-2xl p-1" style="background: var(--color-surface-container)">
-				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'overview' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'overview'}>{isPolish ? 'Przegląd' : 'Aperçu'}</button>
+			<nav class="mb-5 grid grid-cols-2 gap-1 rounded-2xl p-1" style="background: var(--color-surface-container)">
+				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'overview' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'overview'}>{isPolish ? 'Paragony' : 'Tickets'}</button>
 				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'products' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'products'}>{isPolish ? 'Produkty' : 'Produits'}</button>
-				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'receipt' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'receipt'}>{isPolish ? 'Paragon' : 'Ticket'}</button>
 			</nav>
 			{#if error}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
 			{#if notice}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
@@ -446,22 +447,20 @@
 						{:else}<p class="py-5 text-center text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak pasujących paragonów.' : 'Aucun ticket correspondant.'}</p>{/each}
 					{/if}
 				</section>
-				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
-					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{isPolish ? 'Ostatnio dodane produkty' : 'Produits récents'}</h2><select class="hub-select" bind:value={productRange}><option value="all">{isPolish ? 'Wszystkie' : 'Tout'}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
-					{#each recentProducts as product}
-						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(product.createdAt)}</p></div><strong class="text-sm">{product.latestPrice ? money(product.latestPrice.price / product.latestPrice.quantity) : '—'}</strong></button>
-					{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Brak produktów w tym okresie.' : 'Aucun produit pour cette période.'}</p>{/each}
-				</section>
+
 			{:else if section === 'products'}
-				<form class="mb-5 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addProduct}>
-					<h2 class="font-semibold">{isPolish ? 'Dodaj produkt' : 'Ajouter un produit'}</h2>
-					<input class="hub-input" placeholder={isPolish ? 'Nazwa produktu *' : 'Nom du produit *'} bind:value={productName} maxlength="160" required/>
-					<div class="grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Marka' : 'Marque'} bind:value={productBrand}/><input class="hub-input" placeholder={isPolish ? 'Jednostka (np. 1 l)' : 'Unité (ex. 1 l)'} bind:value={productUnit}/></div>
-					<input class="hub-input" placeholder={isPolish ? 'Kod kreskowy (opcjonalnie)' : 'Code-barres (facultatif)'} bind:value={productBarcode} inputmode="numeric"/>
-					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Dodaj do katalogu' : 'Ajouter au catalogue')}</button>
-				</form>
-				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)"><h2 class="mb-2 font-semibold">{isPolish ? 'Katalog produktów' : 'Catalogue de produits'} ({data.products.length})</h2>
-					{#each data.products as product}
+				{#if addProductOpen}
+					<form class="mb-5 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addProduct}>
+						<div class="flex items-center justify-between"><h2 class="font-semibold">{isPolish ? 'Dodaj produkt' : 'Ajouter un produit'}</h2><button type="button" class="text-sm" style="color: var(--color-primary)" onclick={() => addProductOpen = false}>{isPolish ? 'Anuluj' : 'Annuler'}</button></div>
+						<input class="hub-input" placeholder={isPolish ? 'Nazwa produktu *' : 'Nom du produit *'} bind:value={productName} maxlength="160" required/>
+						<div class="grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Marka' : 'Marque'} bind:value={productBrand}/><input class="hub-input" placeholder={isPolish ? 'Jednostka (np. 1 l)' : 'Unité (ex. 1 l)'} bind:value={productUnit}/></div>
+						<input class="hub-input" placeholder={isPolish ? 'Kod kreskowy (opcjonalnie)' : 'Code-barres (facultatif)'} bind:value={productBarcode} inputmode="numeric"/>
+						<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Dodaj do katalogu' : 'Ajouter au catalogue')}</button>
+					</form>
+				{/if}
+				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
+					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{isPolish ? 'Katalog produktów' : 'Catalogue de produits'} ({data.products.length})</h2><select aria-label={isPolish ? 'Zakres dat dodania produktów' : 'Période des produits'} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{isPolish ? 'Wszystkie' : 'Tout'}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="180">6 {isPolish ? 'miesięcy' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
+					{#each recentProducts as product}
 						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(product.latestPrice.price / product.latestPrice.quantity) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!))}</p>{/if}</div></button>
 					{:else}<p class="py-4 text-sm">{isPolish ? 'Brak produktów.' : 'Aucun produit.'}</p>{/each}
 				</section>
@@ -479,7 +478,7 @@
 		{/if}
 	</div>
 </div>
-<AppBottomNav activeTab="shopping" showFab={false}/>
+<AppBottomNav activeTab="shopping" showFab={section !== 'receipt'} fabLabel={section === 'overview' ? (isPolish ? 'Dodaj paragon' : 'Ajouter un ticket') : (isPolish ? 'Dodaj produkt' : 'Ajouter un produit')} onFabTap={() => { if (section === 'overview') { section = 'receipt'; selectedReceiptId = null; } else if (section === 'products') { addProductOpen = true; } }}/>
 <style>
 	.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.hub-input:focus,.hub-select:focus{outline:2px solid var(--color-primary);outline-offset:1px}
