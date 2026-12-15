@@ -91,7 +91,7 @@
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Save failed');
 			productName = ''; productBrand = ''; productBarcode = ''; productUnit = '';
-			notice = isPolish ? 'Produkt dodany do katalogu.' : 'Produit ajouté au catalogue.';
+			notice = result.matched ? (isPolish ? 'Rozpoznano istniejący produkt — nie utworzono duplikatu.' : 'Produit existant reconnu — aucun doublon créé.') : (isPolish ? 'Produkt dodany do katalogu.' : 'Produit ajouté au catalogue.');
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Save failed'; }
 		finally { saving = false; }
