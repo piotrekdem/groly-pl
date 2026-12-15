@@ -10,9 +10,12 @@
 	} = $props();
 
 	type Member = { userId: string; username: string; permission: string; status: string };
+	type UserOption = { id: string; username: string };
 
 	let members = $state<Member[]>([]);
 	let newUsername = $state('');
+	let userOptions = $state<UserOption[]>([]);
+	let userSearchLoading = $state(false);
 	let newPermission = $state<'write' | 'read'>('write');
 	let error = $state('');
 	let loading = $state(true);
@@ -41,6 +44,30 @@
 		loading = false;
 	}
 
+	$effect(() => {
+		const query = newUsername.trim();
+		if (query.length < 2) { userOptions = []; userSearchLoading = false; return; }
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			userSearchLoading = true;
+			try {
+				const res = await fetch(`/api/users/search?q=${encodeURIComponent(query)}`, { signal: controller.signal, cache: 'no-store' });
+				const result = res.ok ? await res.json() as { users?: UserOption[] } : { users: [] };
+				if (!controller.signal.aborted && newUsername.trim() === query) {
+					const existing = new Set(members.map(member => member.userId));
+					userOptions = (result.users ?? []).filter(option => !existing.has(option.id));
+				}
+			} catch { if (!controller.signal.aborted) userOptions = []; }
+			finally { if (!controller.signal.aborted) userSearchLoading = false; }
+		}, 180);
+		return () => { clearTimeout(timer); controller.abort(); };
+	});
+
+	function selectUser(option: UserOption) {
+		newUsername = option.username;
+		userOptions = [];
+	}
+
 	async function addMember() {
 		const username = newUsername.trim();
 		if (!username) return;
@@ -55,6 +82,7 @@
 			const member = await res.json();
 			members = [...members, member];
 			newUsername = '';
+			userOptions = [];
 		} else {
 			if (res.status === 404) error = t.notFound;
 			else if (res.status === 409) error = t.alreadyShared;
@@ -137,12 +165,28 @@
 		{/if}
 	</div>
 
+	<!-- Kontoauswahl aus dieser Groly-Installation -->
+	{#if userOptions.length > 0 || userSearchLoading}
+		<div class="rounded-xl overflow-hidden mb-2" style="background-color: var(--color-surface-container)">
+			{#if userSearchLoading}
+				<p class="px-3 py-2 text-xs" style="color: var(--color-on-surface-variant)">{lang === 'pl' ? 'Wyszukiwanie użytkowników…' : lang === 'en' ? 'Searching users…' : 'Benutzer werden gesucht…'}</p>
+			{/if}
+			{#each userOptions as option (option.id)}
+				<button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 text-left" style="border-top: 1px solid var(--color-outline-variant)" onclick={() => selectUser(option)}>
+					<span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold" style="background-color: var(--color-surface-high); color: var(--color-primary)">{option.username.slice(0, 1).toUpperCase()}</span>
+					<span class="text-sm font-medium" style="color: var(--color-on-surface)">{option.username}</span>
+					<span class="ml-auto text-xs" style="color: var(--color-primary)">{lang === 'pl' ? 'Wybierz' : lang === 'en' ? 'Select' : 'Auswählen'}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
 	<!-- Neues Mitglied hinzufügen -->
 	<div class="rounded-2xl overflow-hidden mb-3" style="background-color: var(--color-surface-container)">
 		<div class="flex items-center gap-2 px-3" style="height: 44px">
 			<input
 				type="text"
-				placeholder={t.placeholder}
+				placeholder={lang === 'pl' ? 'Wyszukaj osobę z tej instalacji Groly' : t.placeholder}
 				bind:value={newUsername}
 				onkeydown={(e) => e.key === 'Enter' && addMember()}
 				class="flex-1 bg-transparent outline-none text-sm"
