@@ -24,6 +24,9 @@
 	let productEditName = $state('');
 	let productEditBrand = $state('');
 	let productEditUnit = $state('');
+	let productEditPrice = $state('');
+	let productEditStore = $state('');
+	let productEditDate = $state('');
 	let selectedReceiptId = $state<string | null>(null);
 	let editingReceiptId = $state<string | null>(null);
 	let receiptEditStoreName = $state('');
@@ -138,6 +141,9 @@
 		productEditName = selectedProduct.name;
 		productEditBrand = selectedProduct.brand ?? '';
 		productEditUnit = selectedProduct.unit ?? '';
+		productEditPrice = '';
+		productEditStore = '';
+		productEditDate = '';
 		editingProduct = true;
 		error = ''; notice = '';
 	}
@@ -149,12 +155,12 @@
 		try {
 			const response = await fetch('/api/shopping-hub', {
 				method: 'PUT', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit })
+				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
 			});
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Update failed');
 			editingProduct = false;
-			notice = isPolish ? 'Dane produktu zostały zapisane. Historia cen pozostała bez zmian.' : 'Produit mis à jour. Historique des prix conservé.';
+			notice = result.priceAdded ? (isPolish ? 'Dane produktu zapisano i dodano nową cenę do historii.' : 'Produit mis à jour et nouveau prix ajouté à l’historique.') : (isPolish ? 'Dane produktu zostały zapisane. Historia cen pozostała bez zmian.' : 'Produit mis à jour. Historique des prix conservé.');
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
 		finally { saving = false; }
@@ -283,7 +289,16 @@
 						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Marka' : 'Marque'}</label><input class="hub-input" bind:value={productEditBrand} maxlength="120"/></div>
 						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Jednostka / opakowanie' : 'Unité / conditionnement'}</label><input class="hub-input" bind:value={productEditUnit} maxlength="80"/></div>
 					</div>
-					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Zmiana danych nie wpływa na historię cen, paragony ani przypisane kody kreskowe.' : 'La modification ne change ni l’historique des prix, ni les tickets, ni les codes-barres associés.'}</p>
+					<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
+						<h4 class="text-sm font-semibold">{isPolish ? 'Dodaj cenę (opcjonalnie)' : 'Ajouter un prix (facultatif)'}</h4>
+						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Cena' : 'Prix'} (€)</label><input class="hub-input" type="number" min="0.01" max="1000000" step="0.01" bind:value={productEditPrice} placeholder={isPolish ? 'Pozostaw puste, jeśli nie znasz ceny' : 'Laisser vide si le prix est inconnu'}/></div>
+						<div class="grid grid-cols-2 gap-2">
+							<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Sklep (opcjonalnie)' : 'Magasin (facultatif)'}</label><input class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
+							<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Data (opcjonalnie)' : 'Date (facultative)'}</label><input class="hub-input" type="date" bind:value={productEditDate}/></div>
+						</div>
+						<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Podanie ceny doda nowy wpis do historii (ilość: 1). Bez daty zostanie użyta dzisiejsza data. Sklep i data nie są wymagane.' : 'Le prix ajouté créera une nouvelle entrée dans l’historique (quantité : 1). La date du jour sera utilisée si elle n’est pas précisée. Magasin et date facultatifs.'}</p>
+					</div>
+					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Zmiana danych produktu nie modyfikuje wcześniejszych cen, paragonów ani przypisanych kodów kreskowych.' : 'La modification des informations ne change pas les anciens prix, tickets ni codes-barres associés.'}</p>
 					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingProduct = false}>{isPolish ? 'Anuluj' : 'Annuler'}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving || !productEditName.trim()}>{saving ? '…' : (isPolish ? 'Zapisz zmiany' : 'Enregistrer')}</button></div>
 				</form>
 			{/if}
