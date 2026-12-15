@@ -85,6 +85,9 @@ export const GET: RequestHandler = async (event) => {
 		.from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id))
 		.where(eq(shoppingProductBarcodes.barcode, code)).get();
 	if (linked) return Response.json({ name: linked.name, brand: linked.brand, productId: linked.productId, alreadyInCatalog: true });
+	const legacyLinked = db.select({ name: shoppingProducts.name, brand: shoppingProducts.brand, productId: shoppingProducts.id })
+		.from(shoppingProducts).where(eq(shoppingProducts.barcode, code)).get();
+	if (legacyLinked) return Response.json({ name: legacyLinked.name, brand: legacyLinked.brand, productId: legacyLinked.productId, alreadyInCatalog: true });
 
 	// Cache-Hit prüfen
 	const cached = db.select().from(barcodeCache).where(eq(barcodeCache.barcode, code)).get();
