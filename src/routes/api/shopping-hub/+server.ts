@@ -54,7 +54,7 @@ export const POST: RequestHandler = async (event) => {
 	const brand = typeof body.brand === 'string' ? body.brand.trim() || null : null;
 	const barcode = typeof body.barcode === 'string' ? body.barcode.trim() || null : null;
 	const unit = typeof body.unit === 'string' ? body.unit.trim() || null : null;
-	if (!name || name.length > 160 || (barcode && !/^\\d{8,14}$/.test(barcode))) {
+	if (!name || name.length > 160 || (barcode && !/^\d{8,14}$/.test(barcode))) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
 	const existingProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
