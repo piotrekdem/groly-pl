@@ -153,9 +153,18 @@
 			const response = await fetch('/api/shopping-hub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: productName, brand: productBrand, barcode: productBarcode, unit: productUnit }) });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Save failed');
+			const scannedPrice = productEditPrice.trim();
+			if (scannedPrice) {
+				const priceResponse = await fetch('/api/shopping-hub', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, name: result.name ?? productName, brand: result.brand ?? productBrand, unit: result.unit ?? productUnit, price: scannedPrice, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined }) });
+				const priceResult = await priceResponse.json();
+				if (!priceResponse.ok) throw new Error(priceResult.error ?? 'Price save failed');
+			}
 			productName = ''; productBrand = ''; productBarcode = ''; productUnit = '';
+			productEditPrice = ''; productEditStore = ''; productEditDate = '';
 			addProductOpen = false;
-			notice = result.matched ? (isPolish ? 'Rozpoznano istniejący produkt — nie utworzono duplikatu.' : 'Produit existant reconnu — aucun doublon créé.') : (isPolish ? 'Produkt dodany do katalogu.' : 'Produit ajouté au catalogue.');
+			notice = scannedPrice
+				? (isPolish ? 'Produkt zapisano i dodano nową cenę do historii.' : 'Produit enregistré et nouveau prix ajouté à l’historique.')
+				: result.matched ? (isPolish ? 'Rozpoznano istniejący produkt — nie utworzono duplikatu.' : 'Produit existant reconnu — aucun doublon créé.') : (isPolish ? 'Produkt dodany do katalogu.' : 'Produit ajouté au catalogue.');
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Save failed'; }
 		finally { saving = false; }
@@ -222,7 +231,9 @@
 			if (found.alreadyInCatalog && found.productId) {
 				selectedProductId = found.productId;
 				addProductOpen = false;
-				notice = isPolish ? 'Ten kod jest już przypisany do produktu w Twoim katalogu.' : 'Ce code est déjà associé à un produit de votre catalogue.';
+				await loadData();
+				beginProductEdit();
+				notice = isPolish ? 'Rozpoznano produkt. Możesz dopisać aktualną cenę — zostanie dodana jako nowy wpis historii.' : 'Produit reconnu. Vous pouvez ajouter le prix actuel comme nouvelle entrée d’historique.';
 				return;
 			}
 			if (selectedProduct) {
@@ -623,6 +634,12 @@
 						<div class="grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Marka' : 'Marque'} bind:value={productBrand}/><input class="hub-input" placeholder={isPolish ? 'Jednostka (np. 1 l)' : 'Unité (ex. 1 l)'} bind:value={productUnit}/></div>
 						<div class="flex gap-2"><input class="hub-input" placeholder={isPolish ? 'Kod kreskowy (opcjonalnie)' : 'Code-barres (facultatif)'} bind:value={productBarcode} inputmode="numeric"/>
 							<button type="button" class="shrink-0 rounded-xl px-3 text-xs font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => barcodeScannerOpen = true}>{isPolish ? 'Skanuj EAN' : 'Scanner EAN'}</button>
+						</div>
+						<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
+							<h3 class="text-sm font-semibold">{isPolish ? 'Aktualna cena (opcjonalnie)' : 'Prix actuel (facultatif)'}</h3>
+							<input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={isPolish ? 'Cena w € — pozostaw puste, jeśli nieznana' : 'Prix en € — laisser vide si inconnu'}/>
+							<div class="grid grid-cols-2 gap-2"><input class="hub-input" bind:value={productEditStore} placeholder={isPolish ? 'Sklep (opcjonalnie)' : 'Magasin (facultatif)'}/><input class="hub-input" type="date" bind:value={productEditDate} aria-label={isPolish ? 'Data ceny' : 'Date du prix'}/></div>
+							<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Podanie ceny zapisze nową obserwację w historii. Bez ceny produkt zostanie tylko dodany do katalogu.' : 'Un prix renseigné ajoute une nouvelle observation. Sans prix, seul le produit sera ajouté au catalogue.'}</p>
 						</div>
 						<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Dodaj do katalogu' : 'Ajouter au catalogue')}</button>
 					</form>

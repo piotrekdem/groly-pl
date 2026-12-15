@@ -474,8 +474,33 @@
 		if (e.key === 'Escape') onClose();
 	}
 
-	function handleBarcodeFound(productName: string) {
-		void onAdd(productName, '');
+	async function handleBarcodeFound(codeOrName: string) {
+		// Shopping lists use raw EAN mode so the scan can also register the product
+		// in the user's own catalog. Checklists keep the scanner's normal name mode.
+		if (!onSearchCatalog) {
+			void onAdd(codeOrName, '');
+			return;
+		}
+		try {
+			const lookup = await fetch(`/api/barcode/${encodeURIComponent(codeOrName)}`);
+			const found = await lookup.json();
+			if (!lookup.ok) throw new Error(found.error ?? 'Barcode lookup failed');
+			const productName = typeof found.name === 'string' && found.name.trim()
+				? found.name.trim()
+				: `Produkt ${codeOrName}`;
+			const response = await fetch('/api/shopping-hub', {
+				method: 'POST', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ name: productName, barcode: codeOrName })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? 'Catalog save failed');
+			await onAdd(result.name ?? productName, '');
+			announcement = `${result.name ?? productName}: ${t.item_suggestion_added}`;
+		} catch (error) {
+			console.error('Could not register scanned shopping product:', error);
+			addError = true;
+			announcement = error instanceof Error ? error.message : 'Could not save scanned product';
+		}
 		// Scanner bleibt offen für weitere Scans
 	}
 </script>
@@ -959,6 +984,7 @@
 
 {#if scannerOpen}
 	<BarcodeScanner
+		rawMode={!!onSearchCatalog}
 		onFound={handleBarcodeFound}
 		onClose={() => { scannerOpen = false; onClose(); }}
 	/>
