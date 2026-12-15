@@ -488,10 +488,10 @@
 		}
 	}
 
-	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null };
+	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null };
 	async function searchShoppingCatalog(query: string, signal: AbortSignal): Promise<ShoppingCatalogSuggestion[]> {
 		try {
-			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}`, { cache: 'no-store', signal });
+			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}&listId=${encodeURIComponent(listId ?? '')}`, { cache: 'no-store', signal });
 			if (!response.ok) return [];
 			const result = await response.json() as { products?: ShoppingCatalogSuggestion[] };
 			return result.products ?? [];
