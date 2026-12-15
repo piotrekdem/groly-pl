@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { currentLang } from '#lib/i18n.svelte';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
+	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type Product = { id: string; name: string; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
@@ -16,6 +17,7 @@
 	let notice = $state('');
 	let section = $state<'overview' | 'products' | 'receipt'>('overview');
 	let addProductOpen = $state(false);
+	let barcodeScannerOpen = $state(false);
 	let selectedProductId = $state<string | null>(null);
 	let mergeOpen = $state(false);
 	let mergeSearch = $state('');
@@ -176,6 +178,37 @@
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
 		finally { saving = false; }
+	}
+
+
+	async function handleShoppingBarcode(code: string) {
+		barcodeScannerOpen = false;
+		error = ''; notice = '';
+		try {
+			const lookup = await fetch(`/api/barcode/${encodeURIComponent(code)}`);
+			const found = await lookup.json();
+			if (!lookup.ok) throw new Error(found.error ?? 'Barcode lookup failed');
+			if (found.alreadyInCatalog && found.productId) {
+				selectedProductId = found.productId;
+				addProductOpen = false;
+				notice = isPolish ? 'Ten kod jest już przypisany do produktu w Twoim katalogu.' : 'Ce code est déjà associé à un produit de votre catalogue.';
+				return;
+			}
+			if (selectedProduct) {
+				const response = await fetch('/api/shopping-hub/barcodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, barcode: code }) });
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error ?? 'Barcode assignment failed');
+				notice = isPolish ? 'Kod EAN przypisano do produktu.' : 'Code EAN associé au produit.';
+				await loadData();
+				return;
+			}
+			productBarcode = code;
+			if (found.name) productName = found.name;
+			addProductOpen = true;
+			notice = found.name
+				? (isPolish ? 'Odczytano kod. Sprawdź nazwę i zapisz produkt.' : 'Code lu. Vérifiez le nom et enregistrez le produit.')
+				: (isPolish ? 'Kod odczytany. Uzupełnij nazwę produktu i zapisz.' : 'Code lu. Saisissez le nom du produit et enregistrez.');
+		} catch (e) { error = e instanceof Error ? e.message : 'Barcode lookup failed'; }
 	}
 
 	async function addProductBarcode() {
@@ -502,7 +535,9 @@
 						<div class="flex items-center justify-between"><h2 class="font-semibold">{isPolish ? 'Dodaj produkt' : 'Ajouter un produit'}</h2><button type="button" class="text-sm" style="color: var(--color-primary)" onclick={() => addProductOpen = false}>{isPolish ? 'Anuluj' : 'Annuler'}</button></div>
 						<input class="hub-input" placeholder={isPolish ? 'Nazwa produktu *' : 'Nom du produit *'} bind:value={productName} maxlength="160" required/>
 						<div class="grid grid-cols-2 gap-2"><input class="hub-input" placeholder={isPolish ? 'Marka' : 'Marque'} bind:value={productBrand}/><input class="hub-input" placeholder={isPolish ? 'Jednostka (np. 1 l)' : 'Unité (ex. 1 l)'} bind:value={productUnit}/></div>
-						<input class="hub-input" placeholder={isPolish ? 'Kod kreskowy (opcjonalnie)' : 'Code-barres (facultatif)'} bind:value={productBarcode} inputmode="numeric"/>
+						<div class="flex gap-2"><input class="hub-input" placeholder={isPolish ? 'Kod kreskowy (opcjonalnie)' : 'Code-barres (facultatif)'} bind:value={productBarcode} inputmode="numeric"/>
+							<button type="button" class="shrink-0 rounded-xl px-3 text-xs font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => barcodeScannerOpen = true}>{isPolish ? 'Skanuj EAN' : 'Scanner EAN'}</button>
+						</div>
 						<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Dodaj do katalogu' : 'Ajouter au catalogue')}</button>
 					</form>
 				{/if}
@@ -536,6 +571,8 @@
 		{/if}
 	</div>
 </div>
+{#if barcodeScannerOpen}<BarcodeScanner rawMode onFound={handleShoppingBarcode} onClose={() => barcodeScannerOpen = false}/>{/if}
+
 <AppBottomNav activeTab="shopping" showFab={section !== 'receipt'} fabLabel={section === 'overview' ? (isPolish ? 'Dodaj paragon' : 'Ajouter un ticket') : (isPolish ? 'Dodaj produkt' : 'Ajouter un produit')} onFabTap={() => { if (section === 'overview') { section = 'receipt'; selectedReceiptId = null; } else if (section === 'products') { addProductOpen = true; } }}/>
 <style>
 	.hub-product-list{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable}.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
