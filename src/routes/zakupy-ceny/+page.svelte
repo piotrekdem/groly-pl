@@ -213,7 +213,7 @@
 				if (!priceMatch) return { ...row, item: null, error: 'Brak ceny na końcu wiersza' };
 				rawPrice = priceMatch[1];
 				name = row.raw.slice(0, priceMatch.index).trim();
-				const quantityMatch = name.match(new RegExp('^(.*?)\\\\s+(\\\\d+(?:[.,]\\\\d+)?)\\\\s*' + unitPattern + '
+				const quantityMatch = name.match(new RegExp('^(.*?)\\s+(\\\\d+(?:[.,]\\\\d+)?)\\s*' + unitPattern + '
 		event.preventDefault();
 		const items = receiptItems;
 		if (!items.length || parsedReceiptLines.some(row => row.error)) {
