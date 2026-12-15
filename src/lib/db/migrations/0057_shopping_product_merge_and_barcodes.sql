@@ -10,7 +10,7 @@ CREATE UNIQUE INDEX shopping_product_barcodes_user_barcode_unique ON shopping_pr
 --> statement-breakpoint
 CREATE INDEX shopping_product_barcodes_product_idx ON shopping_product_barcodes(product_id);
 --> statement-breakpoint
-INSERT INTO shopping_product_barcodes (id, user_id, product_id, barcode, created_at)
+INSERT OR IGNORE INTO shopping_product_barcodes (id, user_id, product_id, barcode, created_at)
 SELECT 'legacy-' || id, user_id, id, barcode, created_at FROM shopping_products
 WHERE barcode IS NOT NULL AND trim(barcode) <> '';
 --> statement-breakpoint
