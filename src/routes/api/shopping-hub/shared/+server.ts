@@ -65,11 +65,15 @@ export const GET: RequestHandler = async (event) => {
 	}));
 
 	const priceOwnerIds = accounts.filter(account => allowed(account.id, 'prices')).map(account => account.id);
-	const allPriceOwners = [...new Set([...priceOwnerIds, ...accounts.filter(account => allowed(account.id, 'history')).map(account => account.id)])];
-	const observations = allPriceOwners.length ? db.select().from(shoppingPriceObservations)
-		.where(inArray(shoppingPriceObservations.userId, allPriceOwners))
+	const historyOwnerIds = accounts.filter(account => allowed(account.id, 'history')).map(account => account.id);
+	const receiptOwnerIds = accounts.filter(account => allowed(account.id, 'receipts')).map(account => account.id);
+	const allObservationOwners = [...new Set([...priceOwnerIds, ...historyOwnerIds, ...receiptOwnerIds])];
+	const observations = allObservationOwners.length ? db.select().from(shoppingPriceObservations)
+		.where(inArray(shoppingPriceObservations.userId, allObservationOwners))
 		.orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all() : [];
-	const productById = new Map(products.map(product => [product.id, product]));
+	const receiptProducts = receiptOwnerIds.length ? db.select().from(shoppingProducts)
+		.where(inArray(shoppingProducts.userId, receiptOwnerIds)).all() : [];
+	const productById = new Map([...products, ...receiptProducts].map(product => [product.id, product]));
 	const latestByProduct = new Map<string, typeof observations[number]>();
 	for (const observation of observations) {
 		if (priceOwnerIds.includes(observation.userId) && !latestByProduct.has(observation.productId)) latestByProduct.set(observation.productId, observation);
@@ -78,12 +82,11 @@ export const GET: RequestHandler = async (event) => {
 		...price, productName: productById.get(price.productId)?.name ?? null,
 		sourceUsername: accountById.get(price.userId)?.username ?? null
 	}));
-	const history = observations.filter(observation => allowed(observation.userId, 'history')).map(observation => ({
+	const history = observations.filter(observation => historyOwnerIds.includes(observation.userId)).map(observation => ({
 		...observation, productName: productById.get(observation.productId)?.name ?? null,
 		sourceUsername: accountById.get(observation.userId)?.username ?? null
 	}));
 
-	const receiptOwnerIds = accounts.filter(account => allowed(account.id, 'receipts')).map(account => account.id);
 	const receipts = receiptOwnerIds.length ? db.select().from(shoppingReceipts)
 		.where(inArray(shoppingReceipts.userId, receiptOwnerIds))
 		.orderBy(desc(shoppingReceipts.purchasedAt), desc(shoppingReceipts.createdAt)).all() : [];
