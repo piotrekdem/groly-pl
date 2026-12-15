@@ -738,3 +738,31 @@ export const shoppingPriceObservations = sqliteTable('shopping_price_observation
 	index('shopping_prices_user_product_date_idx').on(t.userId, t.productId, t.purchasedAt),
 	index('shopping_prices_receipt_idx').on(t.receiptId)
 ]);
+
+
+export const shoppingProductBarcodes = sqliteTable('shopping_product_barcodes', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	productId: text('product_id').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	barcode: text('barcode').notNull(),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	uniqueIndex('shopping_product_barcodes_user_barcode_unique').on(t.userId, t.barcode),
+	index('shopping_product_barcodes_product_idx').on(t.productId)
+]);
+
+export const shoppingReceiptItemSnapshots = sqliteTable('shopping_receipt_item_snapshots', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	receiptId: text('receipt_id').notNull().references(() => shoppingReceipts.id, { onDelete: 'cascade' }),
+	productName: text('product_name').notNull(),
+	storeName: text('store_name'),
+	price: real('price').notNull(),
+	quantity: real('quantity').notNull().default(1),
+	unit: text('unit'),
+	currency: text('currency').notNull().default('EUR'),
+	purchasedAt: integer('purchased_at').notNull(),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	index('shopping_receipt_item_snapshots_receipt_idx').on(t.receiptId)
+]);
