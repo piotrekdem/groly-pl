@@ -146,6 +146,7 @@ let _greetingEnabled = $state<boolean>(cache.greetingEnabled ?? true);
 let _wakeLockLists = $state<boolean>(cache.wakeLockLists ?? true);
 let _wakeLockRecipes = $state<boolean>(cache.wakeLockRecipes ?? true);
 let _wakeLockMeditation = $state<boolean>(cache.wakeLockMeditation ?? true);
+let _shoppingSharing = $state<NonNullable<UserSettings['shoppingSharing']>>(cache.shoppingSharing ?? {});
 
 let _saveTimer: ReturnType<typeof setTimeout> | null = null;
 let _persistPromise: Promise<void> = Promise.resolve();
@@ -234,6 +235,11 @@ export async function flushUserSettings(): Promise<void> {
 }
 
 export const userSettings = {
+	get shoppingSharing() { return _shoppingSharing; },
+	setShoppingSharing(value: NonNullable<UserSettings['shoppingSharing']>) {
+		_shoppingSharing = value;
+		scheduleSave({ shoppingSharing: value });
+	},
 	get lang() { return _lang; },
 	set lang(v: Locale) { _lang = v; scheduleSave({ lang: v }); },
 	get timeZone() { return _timeZone; },
@@ -486,6 +492,7 @@ function applySettings(settings: UserSettings) {
 	_wakeLockLists = settings.wakeLockLists ?? true;
 	_wakeLockRecipes = settings.wakeLockRecipes ?? true;
 	_wakeLockMeditation = settings.wakeLockMeditation ?? true;
+	_shoppingSharing = settings.shoppingSharing ?? {};
 }
 
 export function seedSettings(settings: UserSettings, userId: string | null = activeSettingsUserId) {

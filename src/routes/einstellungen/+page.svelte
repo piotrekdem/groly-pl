@@ -26,7 +26,7 @@
 	let { data } = $props();
 	const storedFormats = $derived(getStoredFormats(data.settings ?? {}));
 
-	let openedGroups = $state({ general: false, visibility: false, display: false, shopping: false, notifications: false, account: false });
+	let openedGroups = $state({ general: false, visibility: false, sharing: false, display: false, shopping: false, notifications: false, account: false });
 	snapshot({
 		id: 'settings-groups',
 		capture: () => ({ ...openedGroups }),
@@ -37,7 +37,7 @@
 		const target = hash.slice(1);
 		const anchors: Record<string, keyof typeof openedGroups> = {
 			'schnellzugriff': 'general', 'general-title': 'general',
-			'visibility-title': 'visibility', 'app-icon': 'display', 'display-title': 'display',
+			'visibility-title': 'visibility', 'sharing-title': 'sharing', 'app-icon': 'display', 'display-title': 'display',
 			'kategorien-sortieren': 'shopping', 'shopping-lists-title': 'shopping',
 			'notifications-location-title': 'notifications', 'account-title': 'account'
 		};
@@ -531,6 +531,35 @@
 			</div>
 		</SettingsGroup>
 
+		<SettingsGroup id="sharing" label="Udostępnianie" bind:open={openedGroups.sharing}>
+			{#snippet icon()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"/></svg>{/snippet}
+			<div class="settings-surface">
+				<div class="px-5 py-3 text-xs" style="color: var(--color-on-surface-variant)">
+					Kontroluj, jakie dane udostępniasz uczestnikom swoich list oraz innym kontom w tej instalacji Groly. Ustawienia są niezależne i możesz je w każdej chwili wyłączyć.
+				</div>
+				<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 px-5 py-2 text-[10px] font-semibold uppercase tracking-wide" style="color: var(--color-on-surface-variant)">
+					<span>Dane</span><span class="text-center w-16">Uczestnicy list</span><span class="text-center w-16">Globalnie</span>
+				</div>
+				{#each [
+					{ key: 'catalog', label: 'Katalog produktów', info: 'Udostępnia nazwy produktów, marki, jednostki i przypisane kody EAN. Nie udostępnia cen ani paragonów.' },
+					{ key: 'prices', label: 'Ceny produktów', info: 'Udostępnia najnowsze zapisane ceny produktów. Pełna historia cen wymaga osobnej zgody.' },
+					{ key: 'receipts', label: 'Paragony', info: 'Udostępnia zapisane paragony wraz z pozycjami, sklepem i datą zakupu.' },
+					{ key: 'history', label: 'Historia zakupów', info: 'Udostępnia pełną historię obserwacji cen i zakupów, nie tylko najnowszą cenę.' }
+				] as item}
+					<div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-5 py-3 border-t" style="border-color: var(--color-outline-variant)">
+						<div class="flex items-center gap-2 min-w-0">
+							<span class="text-xs font-medium" style="color: var(--color-on-surface)">{item.label}</span>
+							<span class="relative group">
+								<button type="button" aria-label="Informacje: {item.label}" class="w-4 h-4 rounded-full text-[10px] border" style="color: var(--color-on-surface-variant); border-color: var(--color-outline)">i</button>
+								<span class="pointer-events-none absolute z-20 left-0 bottom-full mb-2 w-56 rounded-lg p-2 text-[11px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 shadow-lg" style="background: var(--color-surface-container-high); color: var(--color-on-surface); border: 1px solid var(--color-outline-variant)">{item.info}</span>
+							</span>
+						</div>
+						<div class="flex justify-center w-16"><input type="checkbox" aria-label="{item.label} — uczestnicy list" checked={userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing]?.participants === true} onchange={(e) => userSettings.setShoppingSharing({ ...userSettings.shoppingSharing, [item.key]: { ...userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing], participants: e.currentTarget.checked } })} class="accent-[var(--color-primary)] w-4 h-4" /></div>
+						<div class="flex justify-center w-16"><input type="checkbox" aria-label="{item.label} — globalnie" checked={userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing]?.global === true} onchange={(e) => userSettings.setShoppingSharing({ ...userSettings.shoppingSharing, [item.key]: { ...userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing], global: e.currentTarget.checked } })} class="accent-[var(--color-primary)] w-4 h-4" /></div>
+					</div>
+				{/each}
+			</div>
+		</SettingsGroup>
 		<SettingsGroup id="display" label={t.settings_group_display} bind:open={openedGroups.display}>
 			{#snippet icon()}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>{/snippet}
 			<div class="settings-surface">
