@@ -466,7 +466,7 @@
 				</section>
 			{:else}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
-					<h2 class="font-semibold">{isPolish ? 'Dodaj paragon' : 'Ajouter un ticket'}</h2>
+					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{isPolish ? 'Dodaj paragon' : 'Ajouter un ticket'}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {isPolish ? 'Paragony' : 'Tickets'}</button></div>
 					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.' : 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.'}</p>
 					<input class="hub-input" placeholder={isPolish ? 'Sklep (np. E.Leclerc)' : 'Magasin (ex. E.Leclerc)'} bind:value={storeName}/>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{isPolish ? 'Godzina zakupu' : 'Heure des achats'}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
