@@ -19,6 +19,7 @@
 	let mergeOpen = $state(false);
 	let mergeSearch = $state('');
 	let showAllMergeTargets = $state(false);
+	let newProductBarcode = $state('');
 	let selectedReceiptId = $state<string | null>(null);
 	let editingReceiptId = $state<string | null>(null);
 	let receiptEditStoreName = $state('');
@@ -124,6 +125,20 @@
 			notice = isPolish ? 'Produkt usunięto. Pozycje na paragonach zostały zachowane.' : 'Produit supprimé. Les lignes des tickets ont été conservées.';
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Delete failed'; }
+		finally { saving = false; }
+	}
+
+	async function addProductBarcode() {
+		if (!selectedProduct || !newProductBarcode.trim()) return;
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/barcodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, barcode: newProductBarcode.trim() }) });
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? 'Barcode assignment failed');
+			newProductBarcode = '';
+			notice = isPolish ? 'Kod kreskowy przypisano do produktu.' : 'Code-barres associé au produit.';
+			await loadData();
+		} catch (e) { error = e instanceof Error ? e.message : 'Barcode assignment failed'; }
 		finally { saving = false; }
 	}
 
@@ -246,6 +261,10 @@
 				{#if selectedProduct.barcodes?.length}
 					<div class="mt-2"><p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Kody kreskowe przypisane do produktu' : 'Codes-barres associés'}</p><div class="mt-1 flex flex-wrap gap-1">{#each selectedProduct.barcodes as code}<span class="rounded-lg px-2 py-1 text-xs" style="background: var(--color-surface)">{code}</span>{/each}</div></div>
 				{/if}
+				<form class="mt-3 flex gap-2" onsubmit={(event) => { event.preventDefault(); void addProductBarcode(); }}>
+					<input class="hub-input min-w-0" placeholder={isPolish ? 'Dodaj kolejny kod kreskowy' : 'Ajouter un autre code-barres'} bind:value={newProductBarcode} inputmode="numeric" maxlength="14"/>
+					<button class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving || !newProductBarcode.trim()}>{isPolish ? 'Dodaj kod' : 'Ajouter'}</button>
+				</form>
 				<div class="mt-4 flex items-end justify-between"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Ostatnia cena jednostkowa' : 'Dernier prix unitaire'}</p><p class="text-3xl font-bold tabular-nums">{selectedProduct.latestPrice ? money(selectedProduct.latestPrice.price / selectedProduct.latestPrice.quantity) : '—'}</p></div>
 					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!))}</span>{/if}
 				</div>
