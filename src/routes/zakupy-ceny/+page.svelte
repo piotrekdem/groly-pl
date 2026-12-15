@@ -245,6 +245,21 @@
 	const receiptItems = $derived(parsedReceiptLines.flatMap(row => row.item ? [row.item] : []));
 	const receiptEditItems = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [row.item] : []));
 
+	function unusualPrice(item: ParsedReceiptItem) {
+		const normalize = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+		const product = data.products.find(candidate => normalize(candidate.name) === normalize(item.name));
+		if (!product || !product.priceHistory.length) return null;
+		const latest = [...product.priceHistory].sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt)[0];
+		const previousUnitPrice = latest.price / Math.max(latest.quantity, 1);
+		const currentUnitPrice = item.price / Math.max(item.quantity, 1);
+		if (previousUnitPrice <= 0) return null;
+		const change = (currentUnitPrice - previousUnitPrice) / previousUnitPrice;
+		return Math.abs(change) >= 0.45 ? { change, previousUnitPrice, currentUnitPrice } : null;
+	}
+	const receiptPriceWarnings = $derived(parsedReceiptLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item) }] : []).filter(entry => entry.warning));
+	const receiptEditPriceWarnings = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item) }] : []).filter(entry => entry.warning));
+
+
 	async function addReceipt(event: SubmitEvent) {
 		event.preventDefault();
 		const rows = parsedReceiptLines;
@@ -440,6 +455,14 @@
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Godzina' : 'Heure'}</label><input class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
 					<label class="block text-xs font-medium">{isPolish ? 'Pozycje — cena na końcu wiersza, bez średników' : 'Articles — prix à la fin de chaque ligne, sans séparateurs'}</label>
 					<textarea class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
+					{#if receiptEditPriceWarnings.length}
+						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
+							<p class="text-sm font-semibold">{isPolish ? 'Uwaga: nietypowa cena' : 'Attention : prix inhabituel'}</p>
+							{#each receiptEditPriceWarnings as entry}
+								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice)} / {isPolish ? 'poprzednio' : 'précédemment'} {money(entry.warning!.previousUnitPrice)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {isPolish ? 'Zapis jest nadal możliwy.' : 'Vous pouvez toujours enregistrer.'}</p>
+							{/each}
+						</div>
+					{/if}
 					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingReceiptId = null}>{isPolish ? 'Anuluj' : 'Annuler'}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz zmiany' : 'Enregistrer')}</button></div>
 				</form>
 			{:else}
@@ -498,6 +521,14 @@
 					<input class="hub-input" placeholder={isPolish ? 'Sklep (np. E.Leclerc)' : 'Magasin (ex. E.Leclerc)'} bind:value={storeName}/>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{isPolish ? 'Data zakupów' : 'Date des achats'}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{isPolish ? 'Godzina zakupu' : 'Heure des achats'}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
 					<label class="block text-xs font-medium" for="receipt-lines">{isPolish ? 'Pozycje paragonu' : 'Articles du ticket'}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder="Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20" required></textarea>
+					{#if receiptPriceWarnings.length}
+						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
+							<p class="text-sm font-semibold">{isPolish ? 'Uwaga: nietypowa cena' : 'Attention : prix inhabituel'}</p>
+							{#each receiptPriceWarnings as entry}
+								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice)} / {isPolish ? 'poprzednio' : 'précédemment'} {money(entry.warning!.previousUnitPrice)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {isPolish ? 'Zapis jest nadal możliwy.' : 'Vous pouvez toujours enregistrer.'}</p>
+							{/each}
+						</div>
+					{/if}
 					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{isPolish ? 'Format: nazwa produktu, opcjonalnie ilość i jednostka, cena na końcu. Np. Mleko 1 l 1,15. Bez średników.' : 'Format : nom du produit, quantité et unité facultatives, prix à la fin. Ex. Lait 1 l 1,15. Sans séparateurs.'}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (isPolish ? 'Zapisz paragon i ceny' : 'Enregistrer le ticket')}</button>
 				</form>
