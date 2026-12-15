@@ -20,6 +20,7 @@
 	let mergeOpen = $state(false);
 	let mergeSearch = $state('');
 	let showAllMergeTargets = $state(false);
+	let mergeTargetId = $state<string | null>(null);
 	let newProductBarcode = $state('');
 	let editingProduct = $state(false);
 	let productEditName = $state('');
@@ -63,6 +64,7 @@
 			.sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name))
 			.filter(item => !mergeSearch || item.product.name.toLocaleLowerCase().includes(mergeSearch.toLocaleLowerCase()) || (item.product.brand ?? '').toLocaleLowerCase().includes(mergeSearch.toLocaleLowerCase()));
 	});
+	const mergeTarget = $derived(data.products.find(product => product.id === mergeTargetId) ?? null);
 	const selectedReceipt = $derived(data.receipts.find(receipt => receipt.id === selectedReceiptId) ?? null);
 	const filteredReceipts = $derived(data.receipts.filter(receipt => {
 		const matches = (receipt.storeName ?? '').toLocaleLowerCase().includes(receiptSearch.toLocaleLowerCase());
@@ -190,17 +192,15 @@
 		finally { saving = false; }
 	}
 
-	async function mergeProduct(targetId: string) {
-		if (!selectedProduct) return;
-		const target = data.products.find(product => product.id === targetId);
-		if (!target) return;
-		if (!confirm(isPolish ? `Scalić „${selectedProduct.name}” z „${target.name}”? Historia cen i kody kreskowe zostaną przeniesione do produktu docelowego.` : `Fusionner « ${selectedProduct.name} » avec « ${target.name} » ? Les prix et codes-barres seront transférés.`)) return;
+	async function mergeProduct() {
+		if (!selectedProduct || !mergeTarget) return;
+		const targetId = mergeTarget.id;
 		saving = true; error = ''; notice = '';
 		try {
 			const response = await fetch('/api/shopping-hub/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId: selectedProduct.id, targetId }) });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Merge failed');
-			selectedProductId = targetId; mergeOpen = false; mergeSearch = ''; showAllMergeTargets = false;
+			selectedProductId = targetId; mergeOpen = false; mergeSearch = ''; showAllMergeTargets = false; mergeTargetId = null;
 			notice = isPolish ? 'Produkty scalono. Historia cen i kody kreskowe zostały przeniesione.' : 'Produits fusionnés. Historique des prix et codes-barres transférés.';
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Merge failed'; }
@@ -320,7 +320,7 @@
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedProductId = null}>← {isPolish ? 'Wróć do produktów' : 'Retour aux produits'}</button>
 			<div class="mb-4 flex flex-wrap gap-2">
 				<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={beginProductEdit} disabled={saving}>{isPolish ? 'Edytuj produkt' : 'Modifier le produit'}</button>
-				<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => { mergeOpen = !mergeOpen; mergeSearch = ''; showAllMergeTargets = false; }} disabled={saving}>{isPolish ? 'Scal z innym produktem' : 'Fusionner avec un produit'}</button>
+				<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => { mergeOpen = !mergeOpen; mergeSearch = ''; showAllMergeTargets = false; mergeTargetId = null; }} disabled={saving}>{isPolish ? 'Scal z innym produktem' : 'Fusionner avec un produit'}</button>
 				<button class="rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)" onclick={deleteProduct} disabled={saving}>{saving ? '…' : (isPolish ? 'Usuń produkt' : 'Supprimer le produit')}</button>
 			</div>
 			{#if editingProduct}
@@ -351,7 +351,7 @@
 					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Trzy najbardziej podobne propozycje. Możesz też wyszukać dowolny produkt.' : 'Trois suggestions similaires. Vous pouvez aussi rechercher un produit.'}</p>
 					<input class="hub-input mt-3" placeholder={isPolish ? 'Szukaj w całym katalogu…' : 'Rechercher dans le catalogue…'} bind:value={mergeSearch}/>
 					{#each (showAllMergeTargets || mergeSearch ? mergeCandidates : mergeCandidates.slice(0,3)) as candidate}
-						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeProduct(candidate.product.id)} disabled={saving}>
+						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeTargetId = candidate.product.id} disabled={saving}>
 							<span class="min-w-0 flex-1">
 								<span class="block truncate text-sm font-semibold">{candidate.product.name}</span>
 								<span class="block truncate text-xs" style="color: var(--color-on-surface-variant)">{[candidate.product.brand, candidate.product.unit].filter(Boolean).join(' · ') || (isPolish ? 'Bez marki i jednostki' : 'Sans marque ni unité')}</span>
@@ -364,6 +364,23 @@
 						</button>
 					{:else}<p class="py-3 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Nie znaleziono produktów.' : 'Aucun produit trouvé.'}</p>{/each}
 					{#if !mergeSearch && !showAllMergeTargets && mergeCandidates.length > 3}<button class="mt-2 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => showAllMergeTargets = true}>{isPolish ? 'Pokaż wszystkie produkty' : 'Afficher tous les produits'} ({mergeCandidates.length})</button>{/if}
+					{#if mergeTarget && selectedProduct}
+						<div class="mt-3 rounded-xl border p-3 space-y-3" style="border-color: var(--color-primary)">
+							<div><p class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-primary)">{isPolish ? 'Podgląd scalania' : 'Aperçu de fusion'}</p><p class="mt-1 text-sm">{isPolish ? 'Produkt źródłowy zostanie usunięty, a jego dane trafią do produktu docelowego.' : 'Le produit source sera supprimé et ses données transférées vers le produit cible.'}</p></div>
+							<div class="grid grid-cols-2 gap-2">
+								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{isPolish ? 'Źródłowy' : 'Source'}</p><p class="text-sm font-bold">{selectedProduct.name}</p><p class="text-xs">{selectedProduct.brand ?? '—'} · {selectedProduct.unit ?? '—'}</p><p class="mt-1 text-xs">{selectedProduct.priceHistory.length} {isPolish ? 'cen' : 'prix'} · {(selectedProduct.barcodes ?? []).length} EAN</p></div>
+								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{isPolish ? 'Docelowy' : 'Cible'}</p><p class="text-sm font-bold">{mergeTarget.name}</p><p class="text-xs">{mergeTarget.brand ?? '—'} · {mergeTarget.unit ?? '—'}</p><p class="mt-1 text-xs">{mergeTarget.priceHistory.length} {isPolish ? 'cen' : 'prix'} · {(mergeTarget.barcodes ?? []).length} EAN</p></div>
+							</div>
+							<div><p class="text-xs font-semibold mb-1">{isPolish ? 'Historia cen, która zostanie połączona' : 'Historique des prix qui sera fusionné'}</p>
+								{#each [...selectedProduct.priceHistory.map(price => ({...price, sourceName: selectedProduct.name})), ...mergeTarget.priceHistory.map(price => ({...price, sourceName: mergeTarget.name}))].sort((a,b) => b.purchasedAt-a.purchasedAt) as price}
+									<div class="flex justify-between gap-2 border-t py-1.5 text-xs" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate">{price.sourceName} · {price.storeName ?? (isPolish ? 'Bez sklepu' : 'Sans magasin')} · {dateText(price.purchasedAt)}</span><strong class="shrink-0">{money(price.price / Math.max(price.quantity,1))}</strong></div>
+								{:else}<p class="text-xs">{isPolish ? 'Brak zapisanych cen.' : 'Aucun prix enregistré.'}</p>{/each}
+							</div>
+							<div><p class="text-xs font-semibold">{isPolish ? 'Kody EAN po scaleniu' : 'Codes EAN après fusion'}</p><p class="text-xs break-all">{[...new Set([...(selectedProduct.barcodes ?? []), ...(mergeTarget.barcodes ?? [])])].join(' · ') || '—'}</p></div>
+							<p class="text-xs font-semibold">{isPolish ? 'Łącznie: ' + (selectedProduct.priceHistory.length + mergeTarget.priceHistory.length) + ' obserwacji cen' : 'Total : ' + (selectedProduct.priceHistory.length + mergeTarget.priceHistory.length) + ' observations de prix'}</p>
+							<div class="flex gap-2"><button class="flex-1 rounded-xl py-2 text-sm" style="background: var(--color-surface)" onclick={() => mergeTargetId = null}>{isPolish ? 'Wybierz inny' : 'Choisir un autre'}</button><button class="flex-1 rounded-xl py-2 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => void mergeProduct()} disabled={saving}>{saving ? '…' : (isPolish ? 'Potwierdź scalenie' : 'Confirmer la fusion')}</button></div>
+						</div>
+					{/if}
 					<button class="mt-3 text-sm" style="color: var(--color-on-surface-variant)" onclick={() => mergeOpen = false}>{isPolish ? 'Anuluj' : 'Annuler'}</button>
 				</section>
 			{/if}
