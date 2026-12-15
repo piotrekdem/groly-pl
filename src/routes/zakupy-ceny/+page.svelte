@@ -291,7 +291,7 @@
 					</div>
 					<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
 						<h4 class="text-sm font-semibold">{isPolish ? 'Dodaj cenę (opcjonalnie)' : 'Ajouter un prix (facultatif)'}</h4>
-						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Cena' : 'Prix'} (€)</label><input class="hub-input" type="number" min="0.01" max="1000000" step="0.01" bind:value={productEditPrice} placeholder={isPolish ? 'Pozostaw puste, jeśli nie znasz ceny' : 'Laisser vide si le prix est inconnu'}/></div>
+						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Cena' : 'Prix'} (€)</label><input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={isPolish ? 'Pozostaw puste, jeśli nie znasz ceny' : 'Laisser vide si le prix est inconnu'}/></div>
 						<div class="grid grid-cols-2 gap-2">
 							<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Sklep (opcjonalnie)' : 'Magasin (facultatif)'}</label><input class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
 							<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Data (opcjonalnie)' : 'Date (facultative)'}</label><input class="hub-input" type="date" bind:value={productEditDate}/></div>
