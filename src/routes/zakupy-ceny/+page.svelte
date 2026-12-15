@@ -86,6 +86,26 @@
 		a.name.localeCompare(b.name)
 	));
 	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
+
+	// Compare only observations recorded in the same unit and currency.
+	const storeComparisons = $derived.by(() => {
+		const history = selectedProduct?.priceHistory ?? [];
+		const unitKey = (value: string | null) => (value ?? selectedProduct?.unit ?? '').trim().toLocaleLowerCase();
+		const groups = new Map<string, Price[]>();
+		for (const price of history) {
+			const store = (price.storeName ?? '').trim();
+			const unit = unitKey(price.unit);
+			if (!store || !unit || price.quantity <= 0) continue;
+			const key = store.toLocaleLowerCase() + '|' + unit + '|' + price.currency;
+			groups.set(key, [...(groups.get(key) ?? []), price]);
+		}
+		return [...groups.entries()].map(([key, prices]) => {
+			const sorted = prices.slice().sort((a,b) => b.purchasedAt-a.purchasedAt || b.createdAt-a.createdAt);
+			const latest = sorted[0];
+			return { key, store: latest.storeName!, unit: unitKey(latest.unit), currency: latest.currency, latestPrice: latest.price/latest.quantity, date: latest.purchasedAt, observations: prices.length };
+		}).sort((a,b) => a.latestPrice-b.latestPrice);
+	});
+	const bestStorePrice = $derived(storeComparisons.length ? storeComparisons[0] : null);
 	const chartPoints = $derived.by(() => {
 		if (!chartHistory.length) return '';
 		const values = chartHistory.map(price => price.price / Math.max(price.quantity, 1));
@@ -446,6 +466,27 @@
 					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!))}</span>{/if}
 				</div>
 				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{selectedProduct.latestPrice?.storeName ?? '—'} · {selectedProduct.latestPrice ? dateTimeText(selectedProduct.latestPrice.purchasedAt) : '—'}</p>
+			</section>
+			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
+				<h3 class="font-semibold">{isPolish ? 'Porównanie cen w sklepach' : 'Comparaison des prix par magasin'}</h3>
+				{#if bestStorePrice}
+					<div class="mt-3 rounded-xl p-3" style="background: color-mix(in srgb, #16a34a 10%, var(--color-surface))">
+						<p class="text-xs font-semibold" style="color: #16a34a">{isPolish ? 'Najniższa znana cena' : 'Meilleur prix connu'}</p>
+						<div class="mt-1 flex items-baseline justify-between gap-2"><strong class="text-2xl tabular-nums">{money(bestStorePrice.latestPrice)}</strong><span class="text-sm font-semibold">{bestStorePrice.store}</span></div>
+						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{dateText(bestStorePrice.date)} · {bestStorePrice.observations} {isPolish ? 'zapisanych cen' : 'prix enregistrés'} · / {bestStorePrice.unit}</p>
+					</div>
+					<div class="mt-2 space-y-1">
+						{#each storeComparisons as comparison}
+							<div class="flex items-center justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)">
+								<div class="min-w-0"><p class="truncate text-sm font-medium">{comparison.store}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(comparison.date)} · {comparison.observations} {isPolish ? 'cen' : 'prix'}</p></div>
+								<strong class="shrink-0 tabular-nums">{money(comparison.latestPrice)} / {comparison.unit}</strong>
+							</div>
+						{/each}
+					</div>
+				{:else}
+					<p class="mt-2 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Zapisz ceny z nazwą sklepu i jednostką, aby móc je porównać.' : 'Enregistrez des prix avec magasin et unité pour les comparer.'}</p>
+				{/if}
+				<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Porównanie korzysta wyłącznie z Twoich zapisanych cen. Pokazuje ostatnią cenę z każdego sklepu; porównywane są tylko te same jednostki.' : 'Comparaison basée uniquement sur vos prix enregistrés. Dernier prix par magasin ; seules les mêmes unités sont comparées.'}</p>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{isPolish ? 'Historia cen' : 'Historique des prix'}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{isPolish ? 'Cała historia' : 'Tout'}</option><option value="30">30 dni</option><option value="90">3 {isPolish ? 'miesiące' : 'mois'}</option><option value="180">6 {isPolish ? 'miesięcy' : 'mois'}</option><option value="365">{isPolish ? 'Rok' : '1 an'}</option></select></div>
