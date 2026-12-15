@@ -13,12 +13,13 @@
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 
-	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
+	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
 		onClose: () => void;
 		checklist?: { onSetDefault: (section: string | null) => Promise<void>; canManageSections: boolean; sections: ChecklistSection[]; defaultSectionId: string | null; lastSectionId: string | null };
 		suggestions?: string[];
 		onSearchSuggestions?: ((query: string, signal: AbortSignal) => Promise<string[]>) | null;
+		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>) | null;
 		autoOpenScanner?: boolean;
 		autoOpenFavorites?: boolean;
 		favorites?: Array<{ name: string; quantityInfo: string | null; categoryOverride: string | null }>;
@@ -80,6 +81,8 @@
 	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 	let destroyed = false;
 	let remoteSuggestions = $state<string[]>([]);
+	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>([]);
+	let catalogCurrency = $state('EUR');
 	let bottomOffset = $state(0);
 	let checklistViewport = $state<{ top: number; height: number; keyboardOpen: boolean } | null>(null);
 	let checklistFocusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -309,6 +312,24 @@
 
 	$effect(() => {
 		const query = name.trim();
+		if (!query || isMultiItem || !onSearchCatalog) {
+			catalogProducts = [];
+			return;
+		}
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const results = await onSearchCatalog(query, controller.signal);
+				if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
+			} catch {
+				if (!controller.signal.aborted) catalogProducts = [];
+			}
+		}, 140);
+		return () => { clearTimeout(timer); controller.abort(); };
+	});
+
+	$effect(() => {
+		const query = name.trim();
 		if (!query || isMultiItem || !onSearchSuggestions) return;
 
 		const controller = new AbortController();
@@ -409,6 +430,10 @@
 			}
 			addError = true;
 		}
+	}
+
+	async function pickCatalogProduct(product: (typeof catalogProducts)[number]) {
+		await pickSuggestion(product.name);
 	}
 
 	async function pickSuggestion(s: string) {
@@ -739,6 +764,18 @@
 			{#if !checklist}
 				<section class="suggestion-workspace" aria-label={t.item_suggestions}>
 					<div class="suggestion-chips">
+						{#if catalogProducts.length > 0}
+							{#each catalogProducts as product (product.id)}
+								<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={() => pickCatalogProduct(product)}
+									class="suggestion-chip flex-col !h-auto !max-w-full !items-start !rounded-xl !py-2 !px-3">
+									<span class="flex w-full items-center justify-between gap-3">
+										<span class="min-w-0 truncate font-semibold">{product.name}{#if product.brand} · {product.brand}{/if}</span>
+										<strong class="shrink-0 tabular-nums">{product.latestPrice ? new Intl.NumberFormat(undefined, { style: 'currency', currency: catalogCurrency }).format(product.latestPrice.price / Math.max(product.latestPrice.quantity, 1)) : '—'}</strong>
+									</span>
+									<span class="text-[10px] opacity-70">{product.latestPrice?.storeName ?? (product.unit ?? '')}</span>
+								</button>
+							{/each}
+						{/if}
 						{#if addError}
 							<p class="suggestion-message suggestion-error" role="alert">{t.item_add_error}</p>
 						{:else}
