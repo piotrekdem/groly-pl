@@ -345,8 +345,16 @@
 					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Trzy najbardziej podobne propozycje. Możesz też wyszukać dowolny produkt.' : 'Trois suggestions similaires. Vous pouvez aussi rechercher un produit.'}</p>
 					<input class="hub-input mt-3" placeholder={isPolish ? 'Szukaj w całym katalogu…' : 'Rechercher dans le catalogue…'} bind:value={mergeSearch}/>
 					{#each (showAllMergeTargets || mergeSearch ? mergeCandidates : mergeCandidates.slice(0,3)) as candidate}
-						<button class="flex w-full items-center justify-between gap-2 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeProduct(candidate.product.id)} disabled={saving}>
-							<span class="min-w-0"><span class="block truncate text-sm font-semibold">{candidate.product.name}</span><span class="block text-xs" style="color: var(--color-on-surface-variant)">{[candidate.product.brand, candidate.product.unit].filter(Boolean).join(' · ')} · {candidate.product.priceHistory.length} {isPolish ? 'cen' : 'prix'}</span></span><span>›</span>
+						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeProduct(candidate.product.id)} disabled={saving}>
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-sm font-semibold">{candidate.product.name}</span>
+								<span class="block truncate text-xs" style="color: var(--color-on-surface-variant)">{[candidate.product.brand, candidate.product.unit].filter(Boolean).join(' · ') || (isPolish ? 'Bez marki i jednostki' : 'Sans marque ni unité')}</span>
+								<span class="mt-1 block text-xs" style="color: var(--color-on-surface-variant)">{candidate.product.latestPrice?.storeName ?? (isPolish ? 'Cena bez sklepu' : 'Prix sans magasin')} · {candidate.product.latestPrice ? dateTimeText(candidate.product.latestPrice.purchasedAt) : (isPolish ? 'Brak historii cen' : 'Aucun historique de prix')} · {candidate.product.priceHistory.length} {isPolish ? 'cen' : 'prix'}</span>
+							</span>
+							<span class="shrink-0 text-right">
+								<span class="block text-lg font-bold tabular-nums">{candidate.product.latestPrice ? money(candidate.product.latestPrice.price / Math.max(candidate.product.latestPrice.quantity, 1)) : '—'}</span>
+								<span class="block text-[10px]" style="color: var(--color-on-surface-variant)">{isPolish ? 'ostatnia cena' : 'dernier prix'}</span>
+							</span>
 						</button>
 					{:else}<p class="py-3 text-sm" style="color: var(--color-on-surface-variant)">{isPolish ? 'Nie znaleziono produktów.' : 'Aucun produit trouvé.'}</p>{/each}
 					{#if !mergeSearch && !showAllMergeTargets && mergeCandidates.length > 3}<button class="mt-2 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => showAllMergeTargets = true}>{isPolish ? 'Pokaż wszystkie produkty' : 'Afficher tous les produits'} ({mergeCandidates.length})</button>{/if}
