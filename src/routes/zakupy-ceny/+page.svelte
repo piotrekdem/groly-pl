@@ -20,6 +20,10 @@
 	let mergeSearch = $state('');
 	let showAllMergeTargets = $state(false);
 	let newProductBarcode = $state('');
+	let editingProduct = $state(false);
+	let productEditName = $state('');
+	let productEditBrand = $state('');
+	let productEditUnit = $state('');
 	let selectedReceiptId = $state<string | null>(null);
 	let editingReceiptId = $state<string | null>(null);
 	let receiptEditStoreName = $state('');
@@ -125,6 +129,34 @@
 			notice = isPolish ? 'Produkt usunięto. Pozycje na paragonach zostały zachowane.' : 'Produit supprimé. Les lignes des tickets ont été conservées.';
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Delete failed'; }
+		finally { saving = false; }
+	}
+
+
+	function beginProductEdit() {
+		if (!selectedProduct) return;
+		productEditName = selectedProduct.name;
+		productEditBrand = selectedProduct.brand ?? '';
+		productEditUnit = selectedProduct.unit ?? '';
+		editingProduct = true;
+		error = ''; notice = '';
+	}
+
+	async function saveProductEdit(event: SubmitEvent) {
+		event.preventDefault();
+		if (!selectedProduct || !productEditName.trim()) return;
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub', {
+				method: 'PUT', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit })
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error ?? 'Update failed');
+			editingProduct = false;
+			notice = isPolish ? 'Dane produktu zostały zapisane. Historia cen pozostała bez zmian.' : 'Produit mis à jour. Historique des prix conservé.';
+			await loadData();
+		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
 		finally { saving = false; }
 	}
 
@@ -238,9 +270,23 @@
 		{#if selectedProduct}
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedProductId = null}>← {isPolish ? 'Wróć do produktów' : 'Retour aux produits'}</button>
 			<div class="mb-4 flex flex-wrap gap-2">
+				<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={beginProductEdit} disabled={saving}>{isPolish ? 'Edytuj produkt' : 'Modifier le produit'}</button>
 				<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => { mergeOpen = !mergeOpen; mergeSearch = ''; showAllMergeTargets = false; }} disabled={saving}>{isPolish ? 'Scal z innym produktem' : 'Fusionner avec un produit'}</button>
 				<button class="rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)" onclick={deleteProduct} disabled={saving}>{saving ? '…' : (isPolish ? 'Usuń produkt' : 'Supprimer le produit')}</button>
 			</div>
+			{#if editingProduct}
+				<form class="mb-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveProductEdit}>
+					<h3 class="font-semibold">{isPolish ? 'Edytuj dane produktu' : 'Modifier les informations du produit'}</h3>
+					<label class="block text-xs font-medium">{isPolish ? 'Nazwa produktu' : 'Nom du produit'}</label>
+					<input class="hub-input" bind:value={productEditName} maxlength="160" required/>
+					<div class="grid grid-cols-2 gap-2">
+						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Marka' : 'Marque'}</label><input class="hub-input" bind:value={productEditBrand} maxlength="120"/></div>
+						<div><label class="mb-1 block text-xs font-medium">{isPolish ? 'Jednostka / opakowanie' : 'Unité / conditionnement'}</label><input class="hub-input" bind:value={productEditUnit} maxlength="80"/></div>
+					</div>
+					<p class="text-xs" style="color: var(--color-on-surface-variant)">{isPolish ? 'Zmiana danych nie wpływa na historię cen, paragony ani przypisane kody kreskowe.' : 'La modification ne change ni l’historique des prix, ni les tickets, ni les codes-barres associés.'}</p>
+					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingProduct = false}>{isPolish ? 'Anuluj' : 'Annuler'}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving || !productEditName.trim()}>{saving ? '…' : (isPolish ? 'Zapisz zmiany' : 'Enregistrer')}</button></div>
+				</form>
+			{/if}
 			{#if mergeOpen}
 				<section class="mb-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h3 class="font-semibold">{isPolish ? 'Wybierz produkt docelowy' : 'Choisir le produit cible'}</h3>
