@@ -480,3 +480,4 @@
 	.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.hub-input:focus,.hub-select:focus{outline:2px solid var(--color-primary);outline-offset:1px}
 </style>
+
