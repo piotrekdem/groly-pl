@@ -3,7 +3,8 @@
 	import { beforeNavigate } from '$app/navigation';
 	import AddComponentSheet from '#lib/components/supplements/AddComponentSheet.svelte';
 	import ManageSheetShell from '#lib/components/supplements/ManageSheetShell.svelte';
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
+	import { formatLocalizedNumber } from '#lib/numberFormat';
 
 	type Comp = {
 		productBarcode: string | null;
@@ -340,7 +341,7 @@
 		</div>
 		<section class="manage-section recipe-nutrition-summary">
 			<span>{#if openCount > 0}{openCount} {t.recipe_nutrition_open_remaining}{:else}{t.recipe_nutrition_complete}{/if}</span>
-			<strong>{perPortionKcal} kcal · {perPortionProtein.toFixed(1)} g {t.nutrition_protein}</strong>
+			<strong>{perPortionKcal} kcal · {formatLocalizedNumber(perPortionProtein, currentLang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g {t.nutrition_protein}</strong>
 			<small>{t.recipe_nutrition_total} {Math.round(totalKcal)} kcal · {t.recipe_nutrition_for} {servings} {t.recipe_nutrition_portions}</small>
 		</section>
 		</div>
