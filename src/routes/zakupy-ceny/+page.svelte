@@ -296,7 +296,7 @@
 				unit = parts[3] || null;
 			} else {
 				const priceMatch = row.raw.match(/(?:^|\s)(\d+(?:[.,]\d{1,2})?)\s*€?$/);
-				if (!priceMatch) return { ...row, item: null, error: 'Brak ceny na końcu wiersza' };
+				if (!priceMatch) return { ...row, item: null, error: shoppingHubText('Brak ceny na końcu wiersza', 'Prix manquant à la fin de la ligne', currentLang(), 'Missing price at the end of the line', 'Preis am Zeilenende fehlt') };
 				rawPrice = priceMatch[1];
 				name = row.raw.slice(0, priceMatch.index).trim();
 				const quantityMatch = name.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(kg|g|gram(?:ów|y)?|l|lit(?:r|ra|ry|rów)?|ml|cl|szt(?:\.)?|pcs?|opak(?:owanie|owania|owań)?|pack)$/i);
@@ -309,8 +309,8 @@
 			const price = Number(rawPrice.replace(',', '.'));
 			const quantity = rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1;
 			if (!name) return { ...row, item: null, error: 'Brak nazwy produktu' };
-			if (!Number.isFinite(price) || price < 0) return { ...row, item: null, error: 'Nieprawidłowa cena' };
-			if (!Number.isFinite(quantity) || quantity <= 0) return { ...row, item: null, error: 'Nieprawidłowa ilość' };
+			if (!Number.isFinite(price) || price < 0) return { ...row, item: null, error: shoppingHubText('Nieprawidłowa cena', 'Prix invalide', currentLang(), 'Invalid price', 'Ungültiger Preis') };
+			if (!Number.isFinite(quantity) || quantity <= 0) return { ...row, item: null, error: shoppingHubText('Nieprawidłowa ilość', 'Quantité invalide', currentLang(), 'Invalid quantity', 'Ungültige Menge') };
 			return { ...row, item: { name, price, quantity, unit: unit || null }, error: null };
 		});
 	}
@@ -510,7 +510,7 @@
 				<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Porównanie korzysta wyłącznie z Twoich zapisanych cen. Pokazuje ostatnią cenę z każdego sklepu; porównywane są tylko te same jednostki.', 'Comparaison basée uniquement sur vos prix enregistrés. Dernier prix par magasin ; seules les mêmes unités sont comparées.', currentLang(), 'This comparison uses only your saved prices. It shows the latest price from each store and compares matching units only.', 'Der Vergleich verwendet nur deine gespeicherten Preise. Er zeigt den letzten Preis je Geschäft und vergleicht nur gleiche Einheiten.')}</p>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{shoppingHubText('Historia cen', 'Historique des prix')}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{shoppingHubText('Cała historia', 'Tout')}</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois', currentLang(), 'months', 'Monate')}</option><option value="180">6 {shoppingHubText('miesięcy', 'mois', currentLang(), 'months', 'Monate')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
+				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{shoppingHubText('Historia cen', 'Historique des prix')}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{shoppingHubText('Cała historia', 'Tout')}</option><option value="30">{shoppingHubText('30 dni', '30 jours')}</option><option value="90">3 {shoppingHubText('miesiące', 'mois', currentLang(), 'months', 'Monate')}</option><option value="180">6 {shoppingHubText('miesięcy', 'mois', currentLang(), 'months', 'Monate')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
 				{#if chartHistory.length === 0}<p class="py-8 text-center text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak danych w wybranym okresie.', 'Aucune donnée pour cette période.')}</p>
 				{:else}
 					<div class="mt-4">
@@ -617,7 +617,7 @@
 				{/if}
 				<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h2 class="font-semibold">{shoppingHubText('Ostatnie paragony', 'Derniers tickets')}</h2>
-					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={shoppingHubText('Szukaj sklepu…', 'Rechercher un magasin…')} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{shoppingHubText('Wszystkie daty', 'Toutes les dates')}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
+					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={shoppingHubText('Szukaj sklepu…', 'Rechercher un magasin…')} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{shoppingHubText('Wszystkie daty', 'Toutes les dates')}</option><option value="7">{shoppingHubText('7 dni', '7 jours')}</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
 					{#if loading}<p class="py-5 text-center text-sm">{shoppingHubText('Ładowanie…', 'Chargement…', currentLang(), 'Loading…', 'Wird geladen…')}</p>{:else}
 						{#each filteredReceipts as receipt}
 							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.itemCount} {shoppingHubText('produktów', 'articles')}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
