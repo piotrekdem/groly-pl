@@ -93,7 +93,7 @@
 			sex,
 			age: parseInt(age, 10),
 			heightCm: parseFloat(height),
-			weightKg: parseFloat(weight),
+			weightKg: parseFloat(weight.replace(',', '.')),
 			activity
 		});
 	});
