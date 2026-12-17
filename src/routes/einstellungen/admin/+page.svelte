@@ -790,7 +790,7 @@
 						</div>
 						<!-- Brand -->
 						<div class="rounded-lg px-3 py-2" style="background-color: var(--color-surface-low)">
-							<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">Hersteller</p>
+							<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">{t.admin_catalog_manufacturer_label}</p>
 							<input
 								type="text"
 								bind:value={catalogPreview[i].brand}
@@ -800,7 +800,7 @@
 						</div>
 						<!-- Name -->
 						<div class="rounded-lg px-3 py-2" style="background-color: var(--color-surface-low)">
-							<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">Name</p>
+							<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">{t.supplement_name_label}</p>
 							<input
 								type="text"
 								bind:value={catalogPreview[i].name}
@@ -811,7 +811,7 @@
 						<!-- Unit + PackageSize -->
 						<div class="flex gap-2">
 							<div class="flex-1 rounded-lg px-3 py-2" style="background-color: var(--color-surface-low)">
-								<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">Einheit</p>
+								<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">{t.supplement_unit_label}</p>
 								<input
 									type="text"
 									bind:value={catalogPreview[i].unit}
@@ -820,7 +820,7 @@
 								/>
 							</div>
 							<div class="w-28 rounded-lg px-3 py-2" style="background-color: var(--color-surface-low)">
-								<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">Packung</p>
+								<p class="text-[10px] mb-0.5" style="color: var(--color-on-surface-variant); opacity: 0.7">{t.admin_catalog_package_label}</p>
 								<input
 									type="number"
 									bind:value={catalogPreview[i].packageSize}
@@ -954,22 +954,22 @@
 						<div class="mt-1.5 px-1 flex flex-wrap gap-x-3 gap-y-0.5">
 							{#if preview.name}
 								<span class="text-[11px]" style="color: var(--color-on-surface-variant)">
-									<span style="opacity: 0.6">Name:</span> {preview.name}
+									<span style="opacity: 0.6">{t.supplement_name_label}:</span> {preview.name}
 								</span>
 							{/if}
 							{#if preview.brand}
 								<span class="text-[11px]" style="color: var(--color-on-surface-variant)">
-									<span style="opacity: 0.6">Marke:</span> {preview.brand}
+									<span style="opacity: 0.6">{t.supplement_brand_label}:</span> {preview.brand}
 								</span>
 							{/if}
 							{#if preview.unit}
 								<span class="text-[11px]" style="color: var(--color-on-surface-variant)">
-									<span style="opacity: 0.6">Einheit:</span> {preview.unit}
+									<span style="opacity: 0.6">{t.supplement_unit_label}:</span> {preview.unit}
 								</span>
 							{/if}
 							{#if preview.packageSize != null}
 								<span class="text-[11px]" style="color: var(--color-on-surface-variant)">
-									<span style="opacity: 0.6">Inhalt:</span> {preview.packageSize}
+									<span style="opacity: 0.6">{t.admin_catalog_package_label}:</span> {preview.packageSize}
 								</span>
 							{/if}
 						</div>
