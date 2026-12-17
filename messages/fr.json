@@ -1045,7 +1045,7 @@
 	"settings_sharing_receipts_info": "Partage les tickets enregistrés avec leurs articles, le magasin et la date d’achat.",
 	"settings_sharing_history": "Historique des achats",
 	"settings_sharing_history_info": "Partage l’historique complet des relevés de prix et des achats, et pas uniquement le dernier prix.",
-	"settings_sharing_info": "Informations : {label}",
-	"settings_sharing_participants_aria": "{label} — membres des listes",
-	"settings_sharing_global_aria": "{label} — globalement"
+	"settings_sharing_info": "Informations",
+	"settings_sharing_participants_aria": "membres des listes",
+	"settings_sharing_global_aria": "globalement"
 }
