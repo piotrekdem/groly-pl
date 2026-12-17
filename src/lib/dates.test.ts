@@ -27,6 +27,15 @@ it('keeps the selected date order across app languages and preserves compact dat
 	expect(formatCalendarDate(date, 'mdy-slash', { month: 'long', year: 'numeric' }, 'de-DE')).toBe('November 2026');
 });
 
+it('uses French month and weekday names when no numeric date order is selected', () => {
+	const date = new Date(2026, 10, 23, 18, 7);
+	const formatted = formatCalendarDate(date, undefined, {
+		weekday: 'long', day: 'numeric', month: 'long'
+	}, 'fr-FR').toLowerCase();
+	expect(formatted).toContain('novembre');
+	expect(formatted).toContain('lundi');
+});
+
 it('formats time of day and full dates without changing keys', () => {
 	expect(formatDateKey('2026-11-23', 'dmy-slash')).toBe('23/11/2026');
 	expect(formatDateKey('2026-11-23', 'ymd-dash')).toBe('2026-11-23');
