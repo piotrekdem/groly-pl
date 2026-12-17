@@ -1266,7 +1266,7 @@
 			{#if hasVisibleTrackerCards}
 				<section>
 					<div class="pb-2">
-						<p class="text-sm font-semibold" style="color: var(--color-on-surface)">Tracker</p>
+						<p class="text-sm font-semibold" style="color: var(--color-on-surface)">{t.nav_supplements}</p>
 					</div>
 					<div class="flex flex-col gap-2">
 						{#each displayedTodayTrackerRows as row, rowIndex (`tracker-row-${todayTrackerFocus ?? 'all'}-${rowIndex}`)}
@@ -1354,7 +1354,7 @@
 			{#if loggedTodaySupplements.length > 0}
 				<section class="select-none">
 					<div class="pb-2">
-						<p class="text-sm font-semibold" style="color: var(--color-on-surface)">Supplements</p>
+						<p class="text-sm font-semibold" style="color: var(--color-on-surface)">{t.supplement_title}</p>
 					</div>
 					<div class="flex flex-col gap-2">
 					{#each todaySupplementRows as row, rowIndex (`supplement-row-${rowIndex}`)}
