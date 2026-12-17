@@ -114,12 +114,13 @@
 
 	interface SpeechRecognitionResultLike { isFinal: boolean; 0: { transcript: string } }
 	interface SpeechRecognitionEventLike { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }
+	interface SpeechRecognitionErrorEventLike { error: string }
 	interface SpeechRecognitionLike {
 		lang: string;
 		continuous: boolean;
 		interimResults: boolean;
 		onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-		onerror: ((event: { error: string }) => void) | null;
+		onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
 		onend: (() => void) | null;
 		start(): void;
 		stop(): void;
@@ -128,12 +129,26 @@
 		const language = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase().split('-')[0];
 		return ({ pl: 'pl-PL', fr: 'fr-FR', en: 'en-US', de: 'de-DE' } as Record<string, string>)[language] ?? 'en-US';
 	}
-	function toggleVoiceCapture() {
+	function voiceErrorMessage(code: string): string {
+		switch (code) {
+			case 'not-allowed': return t.voice_input_permission_denied;
+			case 'service-not-allowed': return t.voice_input_service_not_allowed;
+			case 'audio-capture': return t.voice_input_audio_capture;
+			case 'no-speech': return t.voice_input_no_speech;
+			case 'network': return t.voice_input_network;
+			case 'language-not-supported': return t.voice_input_language_not_supported;
+			case 'aborted': return t.voice_input_aborted;
+			default: return `${t.voice_input_error_prefix} ${code || 'unknown'}`;
+		}
+	}
+
+	async function toggleVoiceCapture() {
 		if (voiceRecording) { voiceRecognition?.stop(); return; }
 		voiceError = '';
 		const speechWindow = window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
 		const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-		if (!Recognition) { voiceError = 'Voice input is not supported by this browser.'; return; }
+		if (!Recognition || !navigator.mediaDevices?.getUserMedia) { voiceError = t.voice_input_unsupported; return; }
+
 		const recognition = new Recognition();
 		voiceRecognition = recognition;
 		recognition.lang = speechLocale();
@@ -151,13 +166,29 @@
 			}
 		};
 		recognition.onerror = event => {
-			voiceError = event.error === 'not-allowed' ? 'Microphone permission was denied.' : 'Speech recognition failed. Please try again.';
+			voiceError = voiceErrorMessage(event.error);
 			voiceRecording = false;
 			voiceRecognition = null;
 		};
 		recognition.onend = () => { voiceRecording = false; voiceRecognition = null; };
-		try { recognition.start(); voiceRecording = true; }
-		catch { voiceError = 'Could not start speech recognition.'; voiceRecording = false; voiceRecognition = null; }
+
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			stream.getTracks().forEach(track => track.stop());
+			recognition.start();
+			voiceRecording = true;
+		} catch (error) {
+			const code = error instanceof DOMException ? error.name : '';
+			voiceError = code === 'NotAllowedError' || code === 'SecurityError'
+				? t.voice_input_permission_denied
+				: code === 'NotFoundError' || code === 'OverconstrainedError'
+					? t.voice_input_audio_capture
+					: code === 'NotReadableError'
+						? t.voice_input_device_busy
+						: `${t.voice_input_error_prefix} ${code || 'unknown'}`;
+			voiceRecording = false;
+			voiceRecognition = null;
+		}
 	}
 
 	// Sort favorites by category order
