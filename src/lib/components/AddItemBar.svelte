@@ -544,7 +544,11 @@
 		addError = false;
 		let completed = 0;
 		const entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null }> = isMultiItem
-			? parsedItems.filter((item) => item.name).map((item) => ({ ...item }))
+			? parsedItems.filter((item) => item.name).map((item, index) => ({
+				...item,
+				// Use the canonical catalog name when a voice item matched an existing product.
+				name: voiceCatalogMatches[index]?.product?.name ?? item.name
+			}))
 			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
 		name = '';
 		quantityInfo = '';
