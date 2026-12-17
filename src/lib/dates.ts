@@ -63,16 +63,17 @@ export function formatDateKey(dateKey: string, format: DateFormat = 'dmy-dot', i
 	}
 }
 
-export function formatClockTime(timeKey: string, format?: TimeFormat): string {
+export function formatClockTime(timeKey: string, format?: TimeFormat, locale = 'en-US'): string {
 	if (format !== '12h' || !timeKey) return timeKey;
-	const [hours, minutes] = timeKey.split(':');
-	const hour = Number(hours);
-	return `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
+	const [hours, minutes] = timeKey.split(':').map(Number);
+	if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return timeKey;
+	const date = new Date(2026, 0, 1, hours, minutes);
+	return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }).format(date);
 }
 
 export function formatTime(ts: number, format?: TimeFormat, locale?: string): string {
 	const date = new Date(ts);
-	if (format) return formatClockTime(toLocalTimeKey(date), format);
+	if (format) return formatClockTime(toLocalTimeKey(date), format, locale);
 	return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
