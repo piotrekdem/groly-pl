@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, onMount, onDestroy } from 'svelte';
-	import { Check, Plus, X } from '@lucide/svelte';
+	import { Check, Plus, X, Mic, MicOff } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte';
 	import SettingsToggleRow from './SettingsToggleRow.svelte';
 	import { generateClientId } from '#lib/sync/manager';
@@ -107,6 +107,57 @@
 	let pressTimer: ReturnType<typeof setTimeout> | null = null;
 	let favScrollEl: HTMLElement | null = $state(null);
 	let submissionChain: Promise<void> = Promise.resolve();
+	let voiceRecording = $state(false);
+	let voiceError = $state('');
+	let voiceRecognition: SpeechRecognitionLike | null = null;
+
+	interface SpeechRecognitionResultLike { isFinal: boolean; 0: { transcript: string } }
+	interface SpeechRecognitionEventLike { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }
+	interface SpeechRecognitionLike {
+		lang: string;
+		continuous: boolean;
+		interimResults: boolean;
+		onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+		onerror: ((event: { error: string }) => void) | null;
+		onend: (() => void) | null;
+		start(): void;
+		stop(): void;
+	}
+	function speechLocale(): string {
+		const language = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase().split('-')[0];
+		return ({ pl: 'pl-PL', fr: 'fr-FR', en: 'en-US', de: 'de-DE' } as Record<string, string>)[language] ?? 'en-US';
+	}
+	function toggleVoiceCapture() {
+		if (voiceRecording) { voiceRecognition?.stop(); return; }
+		voiceError = '';
+		const speechWindow = window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
+		const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+		if (!Recognition) { voiceError = 'Voice input is not supported by this browser.'; return; }
+		const recognition = new Recognition();
+		voiceRecognition = recognition;
+		recognition.lang = speechLocale();
+		recognition.continuous = true;
+		recognition.interimResults = false;
+		recognition.onresult = event => {
+			const phrases: string[] = [];
+			for (let index = event.resultIndex; index < event.results.length; index++) {
+				const result = event.results[index];
+				if (result?.isFinal && result[0]?.transcript.trim()) phrases.push(result[0].transcript.trim());
+			}
+			if (phrases.length) {
+				name = [name.trim(), ...phrases].filter(Boolean).join(', ');
+				addError = false;
+			}
+		};
+		recognition.onerror = event => {
+			voiceError = event.error === 'not-allowed' ? 'Microphone permission was denied.' : 'Speech recognition failed. Please try again.';
+			voiceRecording = false;
+			voiceRecognition = null;
+		};
+		recognition.onend = () => { voiceRecording = false; voiceRecognition = null; };
+		try { recognition.start(); voiceRecording = true; }
+		catch { voiceError = 'Could not start speech recognition.'; voiceRecording = false; voiceRecognition = null; }
+	}
 
 	// Sort favorites by category order
 	const CATEGORY_ORDER = new Map<string, number>(CATEGORIES.map((c, i) => [c.key, i]));
@@ -377,6 +428,8 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		voiceRecognition?.stop();
+		voiceRecognition = null;
 		endLongPress();
 		clearTimeout(feedbackTimer);
 		clearTimeout(checklistFavoriteFeedbackTimer);
@@ -901,6 +954,12 @@
 					{/if}
 				</div>
 
+				{#if voiceError}
+					<p class="suggestion-message suggestion-error mt-2" role="alert">{voiceError}</p>
+				{:else if voiceRecording}
+					<p class="text-xs mt-2" role="status" aria-live="polite">Listening in {speechLocale()}…</p>
+				{/if}
+
 				<!-- Multi-item preview chips -->
 				{#if isMultiItem && parsedItems.length > 0}
 					<div class="flex gap-1.5 flex-wrap px-1 mt-2">
@@ -918,6 +977,15 @@
 
 			<!-- Aktionen: Icon-Buttons + Schließen + Hinzufügen -->
 			<div class="flex gap-2">
+				{#if !checklist}
+					<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={toggleVoiceCapture}
+						aria-label={voiceRecording ? 'Stop voice input' : 'Start voice input'}
+						aria-pressed={voiceRecording}
+						class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0"
+						style="background-color: {voiceRecording ? 'var(--color-primary)' : 'var(--color-surface-high)'}; color: {voiceRecording ? 'var(--color-on-primary)' : 'var(--color-on-surface-variant)'}">
+						{#if voiceRecording}<MicOff size={19} aria-hidden="true" />{:else}<Mic size={19} aria-hidden="true" />{/if}
+					</button>
+				{/if}
 				<button
 					type="button"
 					onpointerdown={(e) => e.preventDefault()}
