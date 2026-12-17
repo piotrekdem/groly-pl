@@ -97,12 +97,10 @@ export const t = new Proxy({} as Record<NoArgMessages, string>, {
 
 // Parametric helpers with inline plural logic (Paraglide doesn't support ICU plural syntax)
 function polishPlural(count: number): 'one' | 'few' | 'many' {
-	const n = Math.abs(count);
-	const lastDigit = n % 10;
-	const lastTwoDigits = n % 100;
-	if (n === 1) return 'one';
-	if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) return 'few';
-	return 'many';
+	// Use the CLDR rules shipped with the runtime instead of maintaining a
+	// hand-written approximation (which can drift for decimals and edge cases).
+	const category = new Intl.PluralRules('pl').select(Math.abs(count));
+	return category === 'one' ? 'one' : category === 'few' ? 'few' : 'many';
 }
 
 export function lists_active(count: number): string {
@@ -139,9 +137,10 @@ export function sync_pending(count: number): string {
 }
 export function reminders_deactivated_for(name: string): string {
 	void _lang;
+	if (currentLang() === 'fr') return `Les rappels pour « ${name} » ont été désactivés`;
 	if (currentLang() === 'en') return `Reminders for "${name}" have been deactivated`;
 	if (currentLang() === 'pl') return `Przypomnienia dla „${name}” zostały wyłączone`;
-	return `Erinnerungen für „${name}" wurden deaktiviert`;
+	return `Erinnerungen für „${name}” wurden deaktiviert`;
 }
 
 export function nutrients_show_more(count: number): string {
