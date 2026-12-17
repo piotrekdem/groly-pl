@@ -6,13 +6,13 @@ import type { UserSettings } from '#lib/userSettingsTypes';
 import { hasExplicitUserLanguage } from '#lib/userSettingsSync';
 import { languageFromBrowserLanguage } from '#lib/language';
 
-let _lang = $state<Locale>('de');
+let _lang = $state<Locale>('en');
 let initializedUserId: string | null | undefined;
 let initializationToken = 0;
 
 if (browser) {
 	onUserSettingsApplied((settings) => {
-		const lang = settings.lang ?? 'de';
+		const lang = settings.lang ?? 'en';
 		setLocale(lang, { reload: false });
 		_lang = lang;
 		document.documentElement.lang = lang;
@@ -52,7 +52,7 @@ export async function initLanguage(
 	userId: string | null,
 	serverSettings: UserSettings = {},
 	settingsRevision = 0,
-	anonymousLang: Locale = 'de'
+	anonymousLang: Locale = 'en'
 ) {
 	if (!browser) return;
 	if (initializedUserId === userId) return;
@@ -107,12 +107,14 @@ function polishPlural(count: number): 'one' | 'few' | 'many' {
 
 export function lists_active(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${count} liste${count === 1 ? ' active' : 's actives'}`;
 	if (currentLang() === 'en') return `${count} active ${count === 1 ? 'list' : 'lists'}`;
 	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'aktywna lista' : polishPlural(count) === 'few' ? 'aktywne listy' : 'aktywnych list'}`;
 	return `${count} aktive ${count === 1 ? 'Liste' : 'Listen'}`;
 }
 export function list_items_open(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${count} article${count === 1 ? '' : 's'}`;
 	if (currentLang() === 'en') return `${count} ${count === 1 ? 'item' : 'items'}`;
 	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'pozycja' : polishPlural(count) === 'few' ? 'pozycje' : 'pozycji'}`;
 	return `${count} ${count === 1 ? 'Artikel' : 'Artikel'}`;
@@ -123,12 +125,14 @@ export function recipeLimitReached(limit: number): string {
 }
 export function items_checked_count(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${count} article${count === 1 ? ' terminé' : 's terminés'}`;
 	if (currentLang() === 'en') return `${count} completed ${count === 1 ? 'item' : 'items'}`;
 	if (currentLang() === 'pl') return `Ukończono ${count} ${polishPlural(count) === 'one' ? 'pozycję' : polishPlural(count) === 'few' ? 'pozycje' : 'pozycji'}`;
 	return `${count} erledigte ${count === 1 ? 'Element' : 'Elemente'}`;
 }
 export function sync_pending(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${count} synchronisation${count === 1 ? ' en attente' : 's en attente'}`;
 	if (currentLang() === 'en') return `${count} pending sync`;
 	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'oczekująca synchronizacja' : polishPlural(count) === 'few' ? 'oczekujące synchronizacje' : 'oczekujących synchronizacji'}`;
 	return `${count} Sync offen`;
@@ -142,6 +146,7 @@ export function reminders_deactivated_for(name: string): string {
 
 export function nutrients_show_more(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `Afficher ${count} de plus`;
 	if (currentLang() === 'en') return `Show ${count} more`;
 	if (currentLang() === 'pl') return `Pokaż jeszcze ${count}`;
 	return `${count} weitere anzeigen`;
@@ -149,6 +154,7 @@ export function nutrients_show_more(count: number): string {
 
 export function nutrition_kcal_remaining(kcal: string): string {
 	void _lang;
+	if (currentLang() === 'fr') return `Il reste ${kcal} kcal`;
 	if (currentLang() === 'en') return `${kcal} kcal remaining`;
 	if (currentLang() === 'pl') return `Pozostało ${kcal} kcal`;
 	return `Noch ${kcal} kcal frei`;
@@ -156,6 +162,7 @@ export function nutrition_kcal_remaining(kcal: string): string {
 
 export function nutrition_kcal_over(kcal: string): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${kcal} kcal au-dessus de l’objectif`;
 	if (currentLang() === 'en') return `${kcal} kcal over goal`;
 	if (currentLang() === 'pl') return `Przekroczono cel o ${kcal} kcal`;
 	return `${kcal} kcal über dem Ziel`;
@@ -163,16 +170,17 @@ export function nutrition_kcal_over(kcal: string): string {
 
 export function nutrition_of_goal(goal: string): string {
 	void _lang;
-	return currentLang() === 'en' ? `of ${goal}` : currentLang() === 'pl' ? `z ${goal}` : `von ${goal}`;
+	return currentLang() === 'fr' ? `sur ${goal}` : currentLang() === 'en' ? `of ${goal}` : currentLang() === 'pl' ? `z ${goal}` : `von ${goal}`;
 }
 
 export function nutrition_nutrients_per_100(unit: string): string {
 	void _lang;
-	return currentLang() === 'en' ? `Nutrients per 100 ${unit}` : currentLang() === 'pl' ? `Składniki odżywcze na 100 ${unit}` : `Nährwerte pro 100 ${unit}`;
+	return currentLang() === 'fr' ? `Valeurs nutritionnelles pour 100 ${unit}` : currentLang() === 'en' ? `Nutrients per 100 ${unit}` : currentLang() === 'pl' ? `Składniki odżywcze na 100 ${unit}` : `Nährwerte pro 100 ${unit}`;
 }
 
 export function nutrition_meals_count(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return `${count} repas`;
 	if (currentLang() === 'en') return count === 1 ? '1 meal' : `${count} meals`;
 	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'posiłek' : polishPlural(count) === 'few' ? 'posiłki' : 'posiłków'}`;
 	return count === 1 ? '1 Mahlzeit' : `${count} Mahlzeiten`;
@@ -180,6 +188,7 @@ export function nutrition_meals_count(count: number): string {
 
 export function today_reminders_label(count: number): string {
 	void _lang;
+	if (currentLang() === 'fr') return count === 0 ? 'Tout est terminé' : `${count} élément${count === 1 ? ' ouvert' : 's ouverts'}`;
 	if (currentLang() === 'en') return count === 0 ? 'All done' : count === 1 ? '1 open' : `${count} open`;
 	if (currentLang() === 'pl') return count === 0 ? 'Wszystko gotowe' : `${count} ${polishPlural(count) === 'one' ? 'otwarta pozycja' : polishPlural(count) === 'few' ? 'otwarte pozycje' : 'otwartych pozycji'}`;
 	return count === 0 ? 'Alles erledigt' : count === 1 ? '1 offen' : `${count} offen`;

@@ -24,7 +24,7 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 	}
 	if (!isRecord(plainValue)) return null;
 	const patch = plainValue as UserSettingsPatch;
-	if (plainValue.lang !== undefined && plainValue.lang !== 'de' && plainValue.lang !== 'en' && plainValue.lang !== 'pl') return null;
+	if (plainValue.lang !== undefined && plainValue.lang !== 'de' && plainValue.lang !== 'en' && plainValue.lang !== 'pl' && plainValue.lang !== 'fr') return null;
 	if (plainValue.dateFormat !== undefined && !isDateFormat(plainValue.dateFormat)) return null;
 	if (plainValue.timeFormat !== undefined && !isTimeFormat(plainValue.timeFormat)) return null;
 	if (plainValue.initialFormats !== undefined) {
@@ -60,7 +60,7 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 }
 
 export function hasExplicitUserLanguage(settings: UserSettings): boolean {
-	return settings.lang === 'de' || settings.lang === 'en' || settings.lang === 'pl';
+	return settings.lang === 'de' || settings.lang === 'en' || settings.lang === 'pl' || settings.lang === 'fr';
 }
 
 export function getStoredFormats(settings: UserSettings): { dateFormat?: DateFormat; timeFormat?: TimeFormat } {

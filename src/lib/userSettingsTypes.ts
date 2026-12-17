@@ -87,7 +87,7 @@ export type UserSettings = {
 };
 
 export const DEFAULT_SETTINGS = {
-	lang: 'de' as Locale,
+	lang: 'en' as Locale,
 	categorySortEnabled: true,
 	categoryOrder: [...DEFAULT_CATEGORY_ORDER]
 };
