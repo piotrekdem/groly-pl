@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
+	import { formatLocalizedNumber } from '#lib/numberFormat';
 	import { calculateNutritionTargets, type NutritionActivity, type NutritionSex } from '#lib/nutritionUtils';
 	import ManageSheetShell from './ManageSheetShell.svelte';
 
@@ -199,8 +200,8 @@
 				<span class="manage-settings-label">{t.nutrition_estimated_tdee}</span>
 				{#if calculated}
 					<span class="nutrition-estimate-values">
-						<strong>{calculated.tdee} kcal</strong>
-						<small>BMR {calculated.bmr} kcal</small>
+						<strong>{formatLocalizedNumber(calculated.tdee, currentLang())} kcal</strong>
+						<small>BMR {formatLocalizedNumber(calculated.bmr, currentLang())} kcal</small>
 					</span>
 				{:else}
 					<span class="nutrition-estimate-empty">{t.nutrition_calc_need_inputs}</span>
