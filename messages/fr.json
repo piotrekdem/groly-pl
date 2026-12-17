@@ -1031,5 +1031,21 @@
 	"checklist_no_results": "Aucune entrée correspondante",
 	"language_pl": "Polonais",
 	"admin_catalog_manufacturer_label": "Fabricant",
-	"admin_catalog_package_label": "Taille du paquet"
+	"admin_catalog_package_label": "Taille du paquet",
+	"settings_sharing_title": "Partage",
+	"settings_sharing_description": "Contrôlez les données que vous partagez avec les membres de vos listes et les autres comptes de cette installation Groly. Ces paramètres sont indépendants et peuvent être désactivés à tout moment.",
+	"settings_sharing_data": "Données",
+	"settings_sharing_participants": "Membres des listes",
+	"settings_sharing_global": "Globalement",
+	"settings_sharing_catalog": "Catalogue de produits",
+	"settings_sharing_catalog_info": "Partage les noms des produits, les marques, les unités et les codes EAN associés. Les prix et les tickets ne sont pas partagés.",
+	"settings_sharing_prices": "Prix des produits",
+	"settings_sharing_prices_info": "Partage les derniers prix enregistrés des produits. Le partage de l’historique complet des prix nécessite une autorisation distincte.",
+	"settings_sharing_receipts": "Tickets de caisse",
+	"settings_sharing_receipts_info": "Partage les tickets enregistrés avec leurs articles, le magasin et la date d’achat.",
+	"settings_sharing_history": "Historique des achats",
+	"settings_sharing_history_info": "Partage l’historique complet des relevés de prix et des achats, et pas uniquement le dernier prix.",
+	"settings_sharing_info": "Informations : {label}",
+	"settings_sharing_participants_aria": "{label} — membres des listes",
+	"settings_sharing_global_aria": "{label} — globalement"
 }
