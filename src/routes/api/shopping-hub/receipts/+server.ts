@@ -9,6 +9,7 @@ import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matche
 type ReceiptLine = { name: string; brand?: string | null; barcode?: string | null; unit?: string | null; price: number; quantity?: number };
 
 function validateReceipt(body: any): { storeName: string | null; purchasedAt: number; lines: ReceiptLine[] } | null {
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
 	const storeName = typeof body.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = Number(body.purchasedAt);
 	const lines = body.items as ReceiptLine[];
