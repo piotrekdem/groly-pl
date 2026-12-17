@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { currentLang } from '#lib/i18n.svelte';
+	import { displayDate, displayTime } from '#lib/dateDisplay';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
 
@@ -57,10 +58,10 @@
 	let receiptTime = $state(localTime(now));
 	let receiptLines = $state('');
 	const isPolish = $derived(currentLang() === 'pl');
-	const money = (value: number) => new Intl.NumberFormat(isPolish ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(value);
-	const dateText = (value: number) => new Intl.DateTimeFormat(isPolish ? 'pl-PL' : 'fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
-	const dateTimeText = (value: number) => `${dateText(value)} · ${new Intl.DateTimeFormat(isPolish ? 'pl-PL' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))}`;
-	const dateInput = (value: number) => new Date(value).toISOString().slice(0, 10);
+	const money = (value: number) => new Intl.NumberFormat(currentLang(), { style: 'currency', currency: 'EUR' }).format(value);
+	const dateText = (value: number) => displayDate(new Date(value), { day: 'numeric', month: 'short', year: 'numeric' }, currentLang());
+	const dateTimeText = (value: number) => `${dateText(value)} · ${displayTime(value, currentLang())}`;
+	const dateInput = (value: number) => localDate(new Date(value));
 	const selectedProduct = $derived(data.products.find(product => product.id === selectedProductId) ?? null);
 	const mergeCandidates = $derived.by(() => {
 		if (!selectedProduct) return [];
