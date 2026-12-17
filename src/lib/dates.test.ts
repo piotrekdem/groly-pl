@@ -43,6 +43,10 @@ it('formats time of day and full dates without changing keys', () => {
 	expect(formatClockTime('00:07', '12h')).toBe('12:07 AM');
 	expect(formatClockTime('12:07', '12h')).toBe('12:07 PM');
 	expect(formatClockTime('18:07', '12h')).toBe('6:07 PM');
+		expect(formatClockTime('18:07', '12h', 'fr-FR')).toBe(
+			new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }).format(new Date(2026, 0, 1, 18, 7))
+		);
+		expect(formatClockTime('25:90', '12h', 'fr-FR')).toBe('25:90');
 });
 
 describe.each(['UTC', 'Europe/Berlin', 'Europe/Moscow', 'America/New_York', 'Pacific/Kiritimati'])('local calendar dates in %s', zone => {
