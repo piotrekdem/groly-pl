@@ -245,7 +245,7 @@
 								<a href={site.url} target="_blank" rel="noopener noreferrer"
 								   class="px-3 py-1 rounded-full text-xs active:opacity-70 transition-opacity"
 								   style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant); text-decoration: none">{site.name}</a>
-								<button onclick={() => removeRecipeSource(index)} class="text-xs px-1" aria-label="Remove {site.name}" style="color: var(--color-outline)">×</button>
+								<button onclick={() => removeRecipeSource(index)} class="text-xs px-1" aria-label={`${t.a11y_delete}: ${site.name}`} style="color: var(--color-outline)">×</button>
 							</div>
 						{/each}
 					</div>
