@@ -1031,5 +1031,21 @@
 	"checklist_no_results": "No matching entries",
 	"language_pl": "Polski",
 	"admin_catalog_manufacturer_label": "Manufacturer",
-	"admin_catalog_package_label": "Package size"
+	"admin_catalog_package_label": "Package size",
+	"settings_sharing_title": "Sharing",
+	"settings_sharing_description": "Control which data you share with people on your lists and other accounts in this Groly installation. These settings are independent and can be turned off at any time.",
+	"settings_sharing_data": "Data",
+	"settings_sharing_participants": "List members",
+	"settings_sharing_global": "Globally",
+	"settings_sharing_catalog": "Product catalogue",
+	"settings_sharing_catalog_info": "Shares product names, brands, units and assigned EAN codes. Prices and receipts are not shared.",
+	"settings_sharing_prices": "Product prices",
+	"settings_sharing_prices_info": "Shares the latest saved product prices. Sharing the full price history requires separate permission.",
+	"settings_sharing_receipts": "Receipts",
+	"settings_sharing_receipts_info": "Shares saved receipts, including line items, store and purchase date.",
+	"settings_sharing_history": "Purchase history",
+	"settings_sharing_history_info": "Shares the full history of price observations and purchases, not just the latest price.",
+	"settings_sharing_info": "Information: {label}",
+	"settings_sharing_participants_aria": "{label} — list members",
+	"settings_sharing_global_aria": "{label} — globally"
 }
