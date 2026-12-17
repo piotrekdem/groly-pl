@@ -44,4 +44,23 @@ describe('shopping product matcher', () => {
 	it('keeps barcode as the strongest identifier', () => {
 		expect(findMatchingShoppingProduct([product({ barcode: '12345678' })], { name: 'Different product', barcode: '12345678' })?.id).toBe('existing');
 	});
+	it('matches decimal-comma package sizes after unit conversion', () => {
+		expect(findMatchingShoppingProduct([product({ name: 'Milk 1,5 l', unit: 'l' })], { name: 'Milk 1500 ml', unit: 'ml' })?.id).toBe('existing');
+	});
+
+	it('does not match when only one product has a known package size', () => {
+		expect(findMatchingShoppingProduct([product({ name: 'Milk 1 L', unit: 'l' })], { name: 'Milk', unit: 'l' })).toBeUndefined();
+	});
+
+	it('does not match equivalent names when known units conflict', () => {
+		expect(findMatchingShoppingProduct([product({ name: 'Natural yoghurt', unit: 'kg' })], { name: 'Natural yoghurt', unit: 'l' })).toBeUndefined();
+	});
+
+	it('normalizes brand accents and case before comparing brands', () => {
+		expect(findMatchingShoppingProduct(
+			[product({ name: 'Mleko półtłuste', brand: 'ÉCO Lait' })],
+			{ name: 'Mleko poltluste', brand: 'eco lait', unit: 'litr' }
+		)?.id).toBe('existing');
+	});
+
 });
