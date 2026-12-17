@@ -415,18 +415,18 @@
 			{#if editingProduct}
 				<form class="mb-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveProductEdit}>
 					<h3 class="font-semibold">{shoppingHubText('Edytuj dane produktu', 'Modifier les informations du produit')}</h3>
-					<label class="block text-xs font-medium">{shoppingHubText('Nazwa produktu', 'Nom du produit')}</label>
-					<input class="hub-input" bind:value={productEditName} maxlength="160" required/>
+					<label class="block text-xs font-medium" for="edit-product-name">{shoppingHubText('Nazwa produktu', 'Nom du produit')}</label>
+					<input id="edit-product-name" class="hub-input" bind:value={productEditName} maxlength="160" required/>
 					<div class="grid grid-cols-2 gap-2">
-						<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Marka', 'Marque')}</label><input class="hub-input" bind:value={productEditBrand} maxlength="120"/></div>
-						<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Jednostka / opakowanie', 'Unité / conditionnement')}</label><input class="hub-input" bind:value={productEditUnit} maxlength="80"/></div>
+						<div><label class="mb-1 block text-xs font-medium" for="edit-product-brand">{shoppingHubText('Marka', 'Marque')}</label><input id="edit-product-brand" class="hub-input" bind:value={productEditBrand} maxlength="120"/></div>
+						<div><label class="mb-1 block text-xs font-medium" for="edit-product-unit">{shoppingHubText('Jednostka / opakowanie', 'Unité / conditionnement')}</label><input id="edit-product-unit" class="hub-input" bind:value={productEditUnit} maxlength="80"/></div>
 					</div>
 					<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
 						<h4 class="text-sm font-semibold">{shoppingHubText('Dodaj cenę (opcjonalnie)', 'Ajouter un prix (facultatif)')}</h4>
-						<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Cena', 'Prix')} (€)</label><input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Pozostaw puste, jeśli nie znasz ceny', 'Laisser vide si le prix est inconnu')}/></div>
+						<div><label class="mb-1 block text-xs font-medium" for="edit-product-price">{shoppingHubText('Cena', 'Prix')} (€)</label><input id="edit-product-price" class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Pozostaw puste, jeśli nie znasz ceny', 'Laisser vide si le prix est inconnu')}/></div>
 						<div class="grid grid-cols-2 gap-2">
-							<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}</label><input class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
-							<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Data (opcjonalnie)', 'Date (facultative)')}</label><input class="hub-input" type="date" bind:value={productEditDate}/></div>
+							<div><label class="mb-1 block text-xs font-medium" for="edit-product-store">{shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}</label><input id="edit-product-store" class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
+							<div><label class="mb-1 block text-xs font-medium" for="edit-product-date">{shoppingHubText('Data (opcjonalnie)', 'Date (facultative)')}</label><input id="edit-product-date" class="hub-input" type="date" bind:value={productEditDate}/></div>
 						</div>
 						<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny doda nowy wpis do historii (ilość: 1). Bez daty zostanie użyta dzisiejsza data. Sklep i data nie są wymagane.', 'Le prix ajouté créera une nouvelle entrée dans l’historique (quantité : 1). La date du jour sera utilisée si elle n’est pas précisée. Magasin et date facultatifs.', currentLang(), 'Adding a price creates a new history entry (quantity: 1). Today’s date is used if no date is provided. Store and date are optional.', 'Mit einem Preis wird ein neuer Verlaufseintrag erstellt (Menge: 1). Ohne Datumsangabe wird das heutige Datum verwendet. Geschäft und Datum sind optional.')}</p>
 					</div>
@@ -546,10 +546,10 @@
 			{#if editingReceiptId === selectedReceipt.id}
 				<form class="mt-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveReceiptEdit}>
 					<h3 class="font-semibold">{shoppingHubText('Popraw dane paragonu', 'Modifier le ticket')}</h3>
-					<input class="hub-input" placeholder={shoppingHubText('Sklep', 'Magasin')} bind:value={receiptEditStoreName}/>
-					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Data zakupów', 'Date des achats')}</label><input class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Godzina', 'Heure')}</label><input class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
-					<label class="block text-xs font-medium">{shoppingHubText('Pozycje — cena na końcu wiersza, bez średników', 'Articles — prix à la fin de chaque ligne, sans séparateurs')}</label>
-					<textarea class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
+					<input class="hub-input" aria-label={shoppingHubText('Sklep', 'Magasin')} placeholder={shoppingHubText('Sklep', 'Magasin')} bind:value={receiptEditStoreName}/>
+					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-date">{shoppingHubText('Data zakupów', 'Date des achats')}</label><input id="edit-receipt-date" class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-time">{shoppingHubText('Godzina', 'Heure')}</label><input id="edit-receipt-time" class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
+					<label class="block text-xs font-medium" for="edit-receipt-lines">{shoppingHubText('Pozycje — cena na końcu wiersza, bez średników', 'Articles — prix à la fin de chaque ligne, sans séparateurs')}</label>
+					<textarea id="edit-receipt-lines" class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
 					{#if receiptEditPriceWarnings.length}
 						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
 							<p class="text-sm font-semibold">{shoppingHubText('Uwaga: nietypowa cena', 'Attention : prix inhabituel')}</p>
