@@ -13,7 +13,7 @@ export const PUT: RequestHandler = async (event) => {
 	if (error) return error;
 	const receiptId = event.params.id;
 	const body = await event.request.json().catch(() => null);
-	if (!body || typeof body !== 'object') return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
 	const storeName = typeof body.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = Number(body.purchasedAt);
 	const lines = body.items as ReceiptLine[];
