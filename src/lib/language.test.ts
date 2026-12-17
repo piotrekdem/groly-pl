@@ -9,7 +9,7 @@ describe('browser language fallback', () => {
 		['pl-PL', 'pl'],
 		['en-US', 'en'],
 		['es-ES', 'en'],
-		['fr-FR', 'en'],
+		['fr-FR', 'fr'],
 		[null, 'en']
 	] as const)('uses %s as %s', (language, expected) => {
 		expect(languageFromBrowserLanguage(language)).toBe(expected);
@@ -19,6 +19,6 @@ describe('browser language fallback', () => {
 		expect(languageFromAcceptLanguage('es-ES,es;q=0.9,en;q=0.8')).toBe('en');
 		expect(languageFromAcceptLanguage('de-AT,de;q=0.9,en;q=0.8')).toBe('de');
 		expect(languageFromAcceptLanguage('pl-PL,pl;q=0.9,en;q=0.8')).toBe('pl');
-		expect(languageFromAcceptLanguage('fr-FR,pl-PL;q=0.9,en;q=0.8')).toBe('en');
+		expect(languageFromAcceptLanguage('fr-FR,pl-PL;q=0.9,en;q=0.8')).toBe('fr');
 	});
 });
