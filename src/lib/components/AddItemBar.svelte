@@ -398,7 +398,7 @@
 	}
 
 	const parsedItems = $derived(!checklist && name.trim() ? parseShoppingVoiceList(name) : []);
-	const isMultiItem = $derived(!checklist && parsedItems.length > 1);
+	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
 
 	$effect(() => {
 		const query = name.trim();
