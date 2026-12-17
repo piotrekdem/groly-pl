@@ -393,7 +393,7 @@
 			<!-- Supplements group -->
 			{#if supplements.length > 0}
 				<div class="order-2 flex items-center justify-between gap-2 px-1">
-					<p class="text-[10px] font-semibold uppercase tracking-widest" style="color: var(--color-on-surface-variant)">Supplements</p>
+					<p class="text-[10px] font-semibold uppercase tracking-widest" style="color: var(--color-on-surface-variant)">{t.supplement_title}</p>
 					<div class="flex gap-0.5 rounded-xl p-0.5" style="background-color: var(--color-surface-container)">
 						<button
 							onclick={() => supplementView = 'list'}
@@ -466,7 +466,7 @@
 			{/if}
 
 			<!-- Tracker group -->
-			<p class="order-1 text-[10px] font-semibold uppercase tracking-widest px-1" style="color: var(--color-on-surface-variant)">Tracker</p>
+			<p class="order-1 text-[10px] font-semibold uppercase tracking-widest px-1" style="color: var(--color-on-surface-variant)">{t.nav_supplements}</p>
 			<div class="order-1 rounded-2xl overflow-hidden" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
 				<!-- Water -->
 				<div class="px-3 py-2 flex items-center gap-3{!userSettings.waterTrackerEnabled ? ' opacity-50' : ''}"
