@@ -1,6 +1,6 @@
 import type { Locale } from '#lib/paraglide/runtime';
 
-// German and Polish are selected for matching browser preferences; English is the fallback.
+// Supported interface languages are selected from browser preferences; English is the fallback.
 export function languageFromBrowserLanguage(language: string | null): Locale {
 	const tag = language?.trim().toLowerCase();
 	if (tag === 'fr' || tag?.startsWith('fr-')) return 'fr';
