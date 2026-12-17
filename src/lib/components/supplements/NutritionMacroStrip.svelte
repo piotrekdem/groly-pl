@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { currentLang } from '#lib/i18n.svelte';
+	import { formatLocalizedNumber } from '#lib/numberFormat';
 	let {
 		items,
 		accent = '#FB923C',
@@ -16,7 +18,11 @@
 	} = $props();
 
 	function format(value: number): string {
-		return value < 10 && value % 1 !== 0 ? value.toFixed(1) : Math.round(value).toString();
+		const digits = value < 10 && value % 1 !== 0 ? 1 : 0;
+		return formatLocalizedNumber(value, currentLang(), {
+			minimumFractionDigits: digits,
+			maximumFractionDigits: digits
+		});
 	}
 
 	const palette = ['#A78BFA', '#FB923C', '#60A5FA', '#66BB7A'];
