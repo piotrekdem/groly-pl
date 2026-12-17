@@ -54,7 +54,7 @@ function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeNam
 export const POST: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
-	const parsed = validateReceipt(await event.request.json());
+	const parsed = validateReceipt(await event.request.json().catch(() => null));
 	if (!parsed) return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
 	const { storeName, purchasedAt, lines } = parsed;
 	const receiptId = generateId(16);
