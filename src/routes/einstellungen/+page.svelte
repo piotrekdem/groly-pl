@@ -978,9 +978,9 @@
 					<path d="M13.73 21a2 2 0 0 1-3.46 0"/>
 				</svg>
 			</div>
-			<h2 class="text-lg font-bold mb-2" style="color: var(--color-on-surface)">Push-Benachrichtigungen</h2>
+			<h2 class="text-lg font-bold mb-2" style="color: var(--color-on-surface)">{t.push_prompt_title()}</h2>
 			<p class="text-sm leading-relaxed" style="color: var(--color-on-surface-variant)">
-				Bleib auf dem Laufenden wenn Mitglieder Artikel hinzufügen.
+				{t.push_prompt_body()}
 			</p>
 		</div>
 
@@ -990,7 +990,7 @@
 				class="flex-1 py-3.5 rounded-full text-sm font-semibold"
 				style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant)"
 			>
-				Später
+				{t.push_prompt_decline()}
 			</button>
 			<button
 				onclick={acceptPushPrompt}
@@ -998,7 +998,7 @@
 				class="flex-1 py-3.5 rounded-full text-sm font-semibold disabled:opacity-50"
 				style="background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dim)); color: var(--color-on-primary)"
 			>
-				{pushLoading ? '...' : 'Aktivieren'}
+				{pushLoading ? '...' : t.push_prompt_accept()}
 			</button>
 		</div>
 	</div>
