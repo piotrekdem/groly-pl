@@ -126,11 +126,11 @@ const translations: Record<string, HubTranslation> = {
 	'Zapisz paragon i ceny': { en: 'Save receipt and prices', de: 'Beleg und Preise speichern' }
 };
 
-export function shoppingHubText(polish: string, french: string, language: string = currentLang()): string {
+export function shoppingHubText(polish: string, french: string, language: string = currentLang(), english?: string, german?: string): string {
 	if (language === 'pl') return polish;
 	if (language === 'fr') return french;
 	const translated = translations[polish];
-	if (language === 'en') return translated?.en ?? french;
-	if (language === 'de') return translated?.de ?? french;
+	if (language === 'en') return english ?? translated?.en ?? french;
+	if (language === 'de') return german ?? translated?.de ?? french;
 	return french;
 }
