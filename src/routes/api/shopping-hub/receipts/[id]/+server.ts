@@ -24,7 +24,9 @@ export const PUT: RequestHandler = async (event) => {
 		if (!line || typeof line.name !== 'string' || !line.name.trim() || line.name.length > 160 ||
 			!Number.isFinite(line.price) || line.price < 0 || line.price > 100000 ||
 			(line.quantity !== undefined && (!Number.isFinite(line.quantity) || line.quantity <= 0 || line.quantity > 10000)) ||
-			(line.barcode && !/^\d{8,14}$/.test(line.barcode))) {
+			(line.brand !== undefined && line.brand !== null && (typeof line.brand !== 'string' || line.brand.length > 120)) ||
+			(line.unit !== undefined && line.unit !== null && (typeof line.unit !== 'string' || line.unit.length > 80)) ||
+			(line.barcode !== undefined && line.barcode !== null && (typeof line.barcode !== 'string' || (line.barcode.trim() !== '' && !/^\d{8,14}$/.test(line.barcode.trim()))))) {
 			return Response.json({ error: 'Invalid receipt line' }, { status: 400 });
 		}
 	}
@@ -39,10 +41,11 @@ export const PUT: RequestHandler = async (event) => {
 		tx.delete(shoppingReceiptItemSnapshots).where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();
 		tx.delete(shoppingPriceObservations)
 			.where(and(eq(shoppingPriceObservations.receiptId, receiptId), eq(shoppingPriceObservations.userId, user!.id))).run();
+		// Reuse products created earlier in this same receipt edit.
+		const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
 		for (const line of lines) {
 			const name = line.name.trim();
 			const barcode = typeof line.barcode === 'string' && line.barcode.trim() ? line.barcode.trim() : null;
-			const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
 			const barcodeMatch = barcode
 				? tx.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product
 					?? tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, user!.id), eq(shoppingProducts.barcode, barcode))).get()
@@ -56,6 +59,7 @@ export const PUT: RequestHandler = async (event) => {
 					unit: line.unit?.trim() || null, createdAt: updatedAt, updatedAt
 				}).run();
 				product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get()!;
+				if (product) catalog.push(product);
 			}
 			if (!product) throw new Error('Failed to resolve shopping product');
 			if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: product.id, barcode, createdAt: updatedAt }).onConflictDoNothing().run();
