@@ -1031,5 +1031,21 @@
 	"checklist_no_results": "Nie znaleziono pasujących pozycji",
 	"language_pl": "Polski",
 	"admin_catalog_manufacturer_label": "Producent",
-	"admin_catalog_package_label": "Wielkość opakowania"
+	"admin_catalog_package_label": "Wielkość opakowania",
+	"settings_sharing_title": "Udostępnianie",
+	"settings_sharing_description": "Kontroluj, jakie dane udostępniasz uczestnikom swoich list oraz innym kontom w tej instalacji Groly. Ustawienia są niezależne i możesz je w każdej chwili wyłączyć.",
+	"settings_sharing_data": "Dane",
+	"settings_sharing_participants": "Uczestnicy list",
+	"settings_sharing_global": "Globalnie",
+	"settings_sharing_catalog": "Katalog produktów",
+	"settings_sharing_catalog_info": "Udostępnia nazwy produktów, marki, jednostki i przypisane kody EAN. Nie udostępnia cen ani paragonów.",
+	"settings_sharing_prices": "Ceny produktów",
+	"settings_sharing_prices_info": "Udostępnia najnowsze zapisane ceny produktów. Pełna historia cen wymaga osobnej zgody.",
+	"settings_sharing_receipts": "Paragony",
+	"settings_sharing_receipts_info": "Udostępnia zapisane paragony wraz z pozycjami, sklepem i datą zakupu.",
+	"settings_sharing_history": "Historia zakupów",
+	"settings_sharing_history_info": "Udostępnia pełną historię obserwacji cen i zakupów, nie tylko najnowszą cenę.",
+	"settings_sharing_info": "Informacje: {label}",
+	"settings_sharing_participants_aria": "{label} — uczestnicy list",
+	"settings_sharing_global_aria": "{label} — globalnie"
 }
