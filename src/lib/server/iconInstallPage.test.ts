@@ -5,6 +5,7 @@ import { iconInstallPage } from './iconInstallPage';
 import de from '../../../messages/de.json';
 import en from '../../../messages/en.json';
 import pl from '../../../messages/pl.json';
+import fr from '../../../messages/fr.json';
 
 vi.mock('#lib/auth', () => ({ getSession: vi.fn(() => null) }));
 vi.mock('#lib/server/startup', () => ({ init: async () => {}, startupStatus: () => 'ready' }));
@@ -66,9 +67,9 @@ describe('public icon installation', () => {
 
 	it.each([
 		[null, undefined, 'de-DE,de;q=0.9', 'de'],
-		[null, undefined, 'fr-FR,pl-PL;q=0.8,en;q=0.7', 'en'],
+		[null, undefined, 'fr-FR,pl-PL;q=0.8,en;q=0.7', 'fr'],
 		['pl-PL', 'en', 'de-DE', 'pl'],
-		[null, undefined, 'fr-FR,de;q=0.5', 'en'],
+		[null, undefined, 'fr-FR,de;q=0.5', 'fr'],
 		[null, undefined, null, 'en'],
 		[null, 'de', 'en-US', 'de'],
 		['en', 'de', 'de-DE', 'en'],
@@ -82,14 +83,15 @@ describe('public icon installation', () => {
 		for (const key of Object.keys(en).filter(key => key.startsWith('icon_'))) {
 			expect(de[key as keyof typeof de]).toBeTruthy();
 			expect(pl[key as keyof typeof pl]).toBeTruthy();
+			expect(fr[key as keyof typeof fr]).toBeTruthy();
 		}
-		for (const lang of ['de', 'en', 'pl'] as const) {
+		for (const lang of ['de', 'en', 'pl', 'fr'] as const) {
 			for (const icon of ['light', 'dark'] as const) {
 				const html = iconInstallPage(icon, lang, false, false);
 				expect(html).toContain(`<html lang="${lang}">`);
 				expect(html).toContain(`href="${appIconAssets(icon).manifest}"`);
 				expect(html).toContain(`value="/install/${icon}?lang=${lang}"`);
-				expect(html).toContain(lang === 'de' ? 'Installationslink kopieren' : lang === 'pl' ? 'Kopiuj link instalacyjny' : 'Copy installation link');
+				expect(html).toContain(lang === 'de' ? 'Installationslink kopieren' : lang === 'pl' ? 'Kopiuj link instalacyjny' : lang === 'fr' ? 'Copier le lien d’installation' : 'Copy installation link');
 			}
 		}
 	});

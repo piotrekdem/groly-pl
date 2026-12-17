@@ -1,6 +1,7 @@
 import de from '../../../messages/de.json';
 import en from '../../../messages/en.json';
 import pl from '../../../messages/pl.json';
+import fr from '../../../messages/fr.json';
 import type { Locale } from '#lib/paraglide/runtime';
 import { appIconAssets, installPath, type AppIcon } from '#lib/appIcon';
 
@@ -11,7 +12,7 @@ function escapeHtml(value: string) {
 // A standalone public document deliberately avoids the authenticated app layout,
 // account synchronization, SSE, and any serialization of the current user.
 export function iconInstallPage(icon: AppIcon, lang: Locale, android: boolean, production: boolean) {
-	const copy = lang === 'de' ? de : lang === 'pl' ? pl : en;
+	const copy = lang === 'de' ? de : lang === 'pl' ? pl : lang === 'fr' ? fr : en;
 	const t = (key: keyof typeof en) => escapeHtml(copy[key]);
 	const assets = appIconAssets(icon);
 	const platform = android ? 'android' : 'ios';
@@ -39,7 +40,7 @@ export function iconInstallPage(icon: AppIcon, lang: Locale, android: boolean, p
 <main>
 	<header>
 		<a class="brand" href="/">Groly</a>
-		<nav aria-label="${t('language')}"><a href="${installPath(icon, 'de')}" lang="de" ${lang === 'de' ? 'aria-current="page"' : ''}>Deutsch</a><a href="${installPath(icon, 'en')}" lang="en" ${lang === 'en' ? 'aria-current="page"' : ''}>English</a><a href="${installPath(icon, 'pl')}" lang="pl" ${lang === 'pl' ? 'aria-current="page"' : ''}>Polski</a></nav>
+		<nav aria-label="${t('language')}"><a href="${installPath(icon, 'de')}" lang="de" ${lang === 'de' ? 'aria-current="page"' : ''}>Deutsch</a><a href="${installPath(icon, 'en')}" lang="en" ${lang === 'en' ? 'aria-current="page"' : ''}>English</a><a href="${installPath(icon, 'pl')}" lang="pl" ${lang === 'pl' ? 'aria-current="page"' : ''}>Polski</a><a href="${installPath(icon, 'fr')}" lang="fr" ${lang === 'fr' ? 'aria-current="page"' : ''}>Français</a></nav>
 	</header>
 	<section class="intro">
 		<img class="preview" src="${assets.preview}" width="96" height="96" alt="">
