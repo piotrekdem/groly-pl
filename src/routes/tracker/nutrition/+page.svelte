@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { displayDate, displayTime } from '#lib/dateDisplay';
+	import { formatLocalizedNumber } from '#lib/numberFormat';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -139,8 +140,11 @@
 		return t;
 	});
 
-	function fmtKcal(v: number): string { return Math.round(v).toLocaleString(currentLang()); }
-	function fmtG(v: number): string { return v < 10 ? v.toFixed(1) : Math.round(v).toString(); }
+	function fmtKcal(v: number): string { return formatLocalizedNumber(Math.round(v), currentLang()); }
+	function fmtG(v: number): string {
+		const digits = v < 10 ? 1 : 0;
+		return formatLocalizedNumber(v, currentLang(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+	}
 
 	function defaultMealName(time: string): string {
 		const [h, m] = time.split(':').map(Number);
@@ -192,7 +196,7 @@
 
 	const kcalStatus = $derived.by(() => {
 		if (!goalKcal) return null;
-		const delta = Math.round(Math.abs(goalKcal - totals.kcal)).toLocaleString(currentLang());
+		const delta = formatLocalizedNumber(Math.round(Math.abs(goalKcal - totals.kcal)), currentLang());
 		return totals.kcal > goalKcal ? nutrition_kcal_over(delta) : nutrition_kcal_remaining(delta);
 	});
 
