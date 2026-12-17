@@ -18,7 +18,7 @@ const UNIT_ALIASES: Record<string, string> = {
 	ml: 'ml', millilitr: 'ml', millilitry: 'ml', millilitre: 'ml', millilitres: 'ml', milliliter: 'ml',
 	szt: 'szt.', sztuka: 'szt.', sztuki: 'szt.', sztuk: 'szt.', piece: 'szt.', pieces: 'szt.', stueck: 'szt.', stuck: 'szt.',
 	opak: 'opak.', opakowanie: 'opak.', opakowania: 'opak.', opakowan: 'opak.', paquet: 'opak.', paquets: 'opak.', pack: 'opak.', packs: 'opak.', packung: 'opak.', packungen: 'opak.',
-	karton: 'karton', kartony: 'karton', kartonow: 'karton', carton: 'karton', cartons: 'karton', kartons: 'karton',
+	karton: 'karton', kostka: 'kostka', kostki: 'kostka', kartony: 'karton', kartonow: 'karton', carton: 'karton', cartons: 'karton', kartons: 'karton',
 	butelka: 'butelka', butelki: 'butelka', bouteille: 'butelka', bouteilles: 'butelka', bottle: 'butelka', bottles: 'butelka', flasche: 'butelka', flaschen: 'butelka',
 	puszka: 'puszka', puszki: 'puszka', boite: 'puszka', boites: 'puszka', can: 'puszka', cans: 'puszka', dose: 'puszka', dosen: 'puszka'
 };
@@ -51,13 +51,32 @@ function parseQuantity(text: string): ParsedShoppingItem | null {
 	return null;
 }
 
+function normalizeProductWord(value: string): string {
+	const token = normalizeToken(value);
+	const irregular: Record<string, string> = { mleka: 'mleko', masla: 'maslo', ziemniakow: 'ziemniaki' };
+	return irregular[token] ?? token;
+}
+function splitAtCatalogNames(text: string, catalogNames: string[]): string[] {
+	const words = text.split(/\s+/).filter(Boolean);
+	const names = catalogNames.map(name => name.trim().split(/\s+/).map(normalizeProductWord)).filter(tokens => tokens.length);
+	const parts: string[] = [];
+	let current: string[] = [];
+	for (let i = 0; i < words.length;) {
+		const match = names.filter(tokens => tokens[0] === normalizeProductWord(words[i])).sort((a,b) => b.length-a.length)
+			.find(tokens => tokens.every((token, offset) => normalizeProductWord(words[i+offset] ?? '') === token));
+		if (match && current.length) { parts.push(current.join(' ')); current = []; }
+		const count = match?.length ?? 1; current.push(...words.slice(i,i+count)); i += count;
+	}
+	if (current.length) parts.push(current.join(' '));
+	return parts.length > 1 ? parts : [text];
+}
 function parseItem(part: string): ParsedShoppingItem {
 	const trimmed = part.trim();
 	const parsed = parseQuantity(trimmed);
 	return parsed?.name ? parsed : { name: trimmed, quantityInfo: '' };
 }
 
-export function parseShoppingVoiceList(input: string): ParsedShoppingItem[] {
+export function parseShoppingVoiceList(input: string, catalogNames: string[] = []): ParsedShoppingItem[] {
 	const cleaned = input.trim().replace(/^(?:(?:kup|kupic|dodaj|dodac|wez|prosze|acheter|achetez|ajoute|ajouter|prends|prendre|achete|buy|get|please|add|bring|kaufen|kauf|bitte|nimm|nehmen)\s+)+/i, '');
 	if (!cleaned) return [];
 	return cleaned

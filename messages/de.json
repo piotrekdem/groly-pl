@@ -1057,5 +1057,6 @@
   "voice_input_language_not_supported": "Die Spracherkennung unterstützt diese Sprache nicht.",
   "voice_input_aborted": "Die Spracherkennung wurde abgebrochen.",
   "voice_input_device_busy": "Das Mikrofon wird bereits von einer anderen Anwendung verwendet.",
-  "voice_input_error_prefix": "Fehler bei der Spracherkennung:"
+  "voice_input_error_prefix": "Fehler bei der Spracherkennung:",
+  "voice_input_listening": "Höre zu…"
 }

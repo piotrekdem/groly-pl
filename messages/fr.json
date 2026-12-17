@@ -1057,5 +1057,6 @@
   "voice_input_language_not_supported": "La reconnaissance vocale ne prend pas en charge cette langue.",
   "voice_input_aborted": "La reconnaissance vocale a été interrompue.",
   "voice_input_device_busy": "Le microphone est déjà utilisé par une autre application.",
-  "voice_input_error_prefix": "Erreur de reconnaissance vocale :"
+  "voice_input_error_prefix": "Erreur de reconnaissance vocale :",
+  "voice_input_listening": "Écoute…"
 }

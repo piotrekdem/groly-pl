@@ -1057,5 +1057,6 @@
   "voice_input_language_not_supported": "Speech recognition does not support this language.",
   "voice_input_aborted": "Speech recognition was aborted.",
   "voice_input_device_busy": "The microphone is already being used by another application.",
-  "voice_input_error_prefix": "Speech recognition error:"
+  "voice_input_error_prefix": "Speech recognition error:",
+  "voice_input_listening": "Listening…"
 }

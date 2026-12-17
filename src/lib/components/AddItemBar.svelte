@@ -378,7 +378,7 @@
 
 	// Parsing stays local in the browser; no external parsing service is used.
 
-	const parsedItems = $derived(!checklist && name.trim() ? parseShoppingVoiceList(name) : []);
+	const parsedItems = $derived(!checklist && name.trim() ? parseShoppingVoiceList(name, catalogProducts.map(product => product.name)) : []);
 	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
 
 	type VoiceCatalogMatch = {
@@ -1023,7 +1023,7 @@
 				{#if voiceError}
 					<p class="suggestion-message suggestion-error mt-2" role="alert">{voiceError}</p>
 				{:else if voiceRecording}
-					<p class="text-xs mt-2" role="status" aria-live="polite">Listening in {speechLocale()}…</p>
+					<p class="text-xs mt-2" role="status" aria-live="polite">{t.voice_input_listening}</p>
 				{/if}
 
 				<!-- Multi-item preview chips -->
