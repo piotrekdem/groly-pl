@@ -58,7 +58,6 @@
 	let receiptDate = $state(localDate(now));
 	let receiptTime = $state(localTime(now));
 	let receiptLines = $state('');
-	const isPolish = $derived(currentLang() === 'pl');
 	const money = (value: number) => new Intl.NumberFormat(currentLang(), { style: 'currency', currency: 'EUR' }).format(value);
 	const dateText = (value: number) => displayDate(new Date(value), { day: 'numeric', month: 'short', year: 'numeric' }, currentLang());
 	const dateTimeText = (value: number) => `${dateText(value)} · ${displayTime(value, currentLang())}`;
@@ -175,7 +174,7 @@
 	async function deleteProduct() {
 		if (!selectedProduct) return;
 		const productName = selectedProduct.name;
-		const confirmed = confirm(shoppingHubText(`Usunąć produkt „${productName}” z katalogu? Jego ceny nie będą już w historii produktu, ale pozycje i kwoty na paragonach zostaną zachowane.`, `Supprimer « ${productName} » du catalogue ? Son historique de prix ne sera plus associé au produit, mais les lignes et montants des tickets seront conservés.`));
+		const confirmed = confirm(shoppingHubText(`Usunąć produkt „${productName}” z katalogu? Jego ceny nie będą już w historii produktu, ale pozycje i kwoty na paragonach zostaną zachowane.`, `Supprimer « ${productName} » du catalogue ? Son historique de prix ne sera plus associé au produit, mais les lignes et montants des tickets seront conservés.`, currentLang(), `Delete “${productName}” from the catalog? Its prices will no longer appear in the product history, but receipt items and amounts will be preserved.`, `„${productName}“ aus dem Katalog löschen? Die Preise werden nicht mehr im Produktverlauf angezeigt, aber Belegpositionen und Beträge bleiben erhalten.`));
 		if (!confirmed) return;
 		saving = true; error = ''; notice = '';
 		try {
@@ -349,7 +348,7 @@
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Import failed');
 			receiptLines = ''; storeName = '';
-			notice = shoppingHubText(`Paragon zapisany. Dodano ${result.itemCount} pozycji.`, `Ticket enregistré : ${result.itemCount} articles.`);
+			notice = shoppingHubText(`Paragon zapisany. Dodano ${result.itemCount} pozycji.`, `Ticket enregistré : ${result.itemCount} articles.`, currentLang(), `Receipt saved. Added ${result.itemCount} items.`, `Beleg gespeichert. ${result.itemCount} Positionen hinzugefügt.`);
 			section = 'overview'; selectedReceiptId = result.receiptId;
 			await loadData();
 		} catch (e) { error = e instanceof Error ? e.message : 'Import failed'; }
@@ -429,16 +428,16 @@
 							<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}</label><input class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
 							<div><label class="mb-1 block text-xs font-medium">{shoppingHubText('Data (opcjonalnie)', 'Date (facultative)')}</label><input class="hub-input" type="date" bind:value={productEditDate}/></div>
 						</div>
-						<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny doda nowy wpis do historii (ilość: 1). Bez daty zostanie użyta dzisiejsza data. Sklep i data nie są wymagane.', 'Le prix ajouté créera une nouvelle entrée dans l’historique (quantité : 1). La date du jour sera utilisée si elle n’est pas précisée. Magasin et date facultatifs.')}</p>
+						<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny doda nowy wpis do historii (ilość: 1). Bez daty zostanie użyta dzisiejsza data. Sklep i data nie są wymagane.', 'Le prix ajouté créera une nouvelle entrée dans l’historique (quantité : 1). La date du jour sera utilisée si elle n’est pas précisée. Magasin et date facultatifs.', currentLang(), 'Adding a price creates a new history entry (quantity: 1). Today’s date is used if no date is provided. Store and date are optional.', 'Mit einem Preis wird ein neuer Verlaufseintrag erstellt (Menge: 1). Ohne Datumsangabe wird das heutige Datum verwendet. Geschäft und Datum sind optional.')}</p>
 					</div>
-					<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Zmiana danych produktu nie modyfikuje wcześniejszych cen, paragonów ani przypisanych kodów kreskowych.', 'La modification des informations ne change pas les anciens prix, tickets ni codes-barres associés.')}</p>
+					<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Zmiana danych produktu nie modyfikuje wcześniejszych cen, paragonów ani przypisanych kodów kreskowych.', 'La modification des informations ne change pas les anciens prix, tickets ni codes-barres associés.', currentLang(), 'Editing product details does not change previous prices, receipts, or assigned barcodes.', 'Das Ändern der Produktdaten verändert weder frühere Preise und Belege noch zugeordnete Barcodes.')}</p>
 					<div class="flex gap-2"><button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => editingProduct = false}>{shoppingHubText('Anuluj', 'Annuler')}</button><button class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving || !productEditName.trim()}>{saving ? '…' : (shoppingHubText('Zapisz zmiany', 'Enregistrer'))}</button></div>
 				</form>
 			{/if}
 			{#if mergeOpen}
 				<section class="mb-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h3 class="font-semibold">{shoppingHubText('Wybierz produkt docelowy', 'Choisir le produit cible')}</h3>
-					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Trzy najbardziej podobne propozycje. Możesz też wyszukać dowolny produkt.', 'Trois suggestions similaires. Vous pouvez aussi rechercher un produit.')}</p>
+					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Trzy najbardziej podobne propozycje. Możesz też wyszukać dowolny produkt.', 'Trois suggestions similaires. Vous pouvez aussi rechercher un produit.', currentLang(), 'The three closest matches. You can also search for any product.', 'Die drei ähnlichsten Vorschläge. Du kannst auch nach jedem Produkt suchen.')}</p>
 					<input class="hub-input mt-3" placeholder={shoppingHubText('Szukaj w całym katalogu…', 'Rechercher dans le catalogue…')} bind:value={mergeSearch}/>
 					{#each (showAllMergeTargets || mergeSearch ? mergeCandidates : mergeCandidates.slice(0,3)) as candidate}
 						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeTargetId = candidate.product.id} disabled={saving}>
@@ -456,7 +455,7 @@
 					{#if !mergeSearch && !showAllMergeTargets && mergeCandidates.length > 3}<button class="mt-2 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => showAllMergeTargets = true}>{shoppingHubText('Pokaż wszystkie produkty', 'Afficher tous les produits')} ({mergeCandidates.length})</button>{/if}
 					{#if mergeTarget && selectedProduct}
 						<div class="mt-3 rounded-xl border p-3 space-y-3" style="border-color: var(--color-primary)">
-							<div><p class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-primary)">{shoppingHubText('Podgląd scalania', 'Aperçu de fusion')}</p><p class="mt-1 text-sm">{shoppingHubText('Produkt źródłowy zostanie usunięty, a jego dane trafią do produktu docelowego.', 'Le produit source sera supprimé et ses données transférées vers le produit cible.')}</p></div>
+							<div><p class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-primary)">{shoppingHubText('Podgląd scalania', 'Aperçu de fusion')}</p><p class="mt-1 text-sm">{shoppingHubText('Produkt źródłowy zostanie usunięty, a jego dane trafią do produktu docelowego.', 'Le produit source sera supprimé et ses données transférées vers le produit cible.', currentLang(), 'The source product will be deleted and its data transferred to the target product.', 'Das Quellprodukt wird gelöscht und seine Daten werden auf das Zielprodukt übertragen.')}</p></div>
 							<div class="grid grid-cols-2 gap-2">
 								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{shoppingHubText('Źródłowy', 'Source')}</p><p class="text-sm font-bold">{selectedProduct.name}</p><p class="text-xs">{selectedProduct.brand ?? '—'} · {selectedProduct.unit ?? '—'}</p><p class="mt-1 text-xs">{selectedProduct.priceHistory.length} {shoppingHubText('cen', 'prix')} · {(selectedProduct.barcodes ?? []).length} EAN</p></div>
 								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{shoppingHubText('Docelowy', 'Cible')}</p><p class="text-sm font-bold">{mergeTarget.name}</p><p class="text-xs">{mergeTarget.brand ?? '—'} · {mergeTarget.unit ?? '—'}</p><p class="mt-1 text-xs">{mergeTarget.priceHistory.length} {shoppingHubText('cen', 'prix')} · {(mergeTarget.barcodes ?? []).length} EAN</p></div>
@@ -467,7 +466,7 @@
 								{:else}<p class="text-xs">{shoppingHubText('Brak zapisanych cen.', 'Aucun prix enregistré.')}</p>{/each}
 							</div>
 							<div><p class="text-xs font-semibold">{shoppingHubText('Kody EAN po scaleniu', 'Codes EAN après fusion')}</p><p class="text-xs break-all">{[...new Set([...(selectedProduct.barcodes ?? []), ...(mergeTarget.barcodes ?? [])])].join(' · ') || '—'}</p></div>
-							<p class="text-xs font-semibold">{shoppingHubText('Łącznie:', 'Total :')} {selectedProduct.priceHistory.length + mergeTarget.priceHistory.length} {shoppingHubText('obserwacji cen', 'observations de prix')}</p>
+							<p class="text-xs font-semibold">{shoppingHubText('Łącznie:', 'Total :', currentLang(), 'Total:', 'Gesamt:')} {selectedProduct.priceHistory.length + mergeTarget.priceHistory.length} {shoppingHubText('obserwacji cen', 'observations de prix', currentLang(), 'price observations', 'Preisbeobachtungen')}</p>
 							<div class="flex gap-2"><button class="flex-1 rounded-xl py-2 text-sm" style="background: var(--color-surface)" onclick={() => mergeTargetId = null}>{shoppingHubText('Wybierz inny', 'Choisir un autre')}</button><button class="flex-1 rounded-xl py-2 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => void mergeProduct()} disabled={saving}>{saving ? '…' : (shoppingHubText('Potwierdź scalenie', 'Confirmer la fusion'))}</button></div>
 						</div>
 					{/if}
@@ -508,10 +507,10 @@
 				{:else}
 					<p class="mt-2 text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Zapisz ceny z nazwą sklepu i jednostką, aby móc je porównać.', 'Enregistrez des prix avec magasin et unité pour les comparer.')}</p>
 				{/if}
-				<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Porównanie korzysta wyłącznie z Twoich zapisanych cen. Pokazuje ostatnią cenę z każdego sklepu; porównywane są tylko te same jednostki.', 'Comparaison basée uniquement sur vos prix enregistrés. Dernier prix par magasin ; seules les mêmes unités sont comparées.')}</p>
+				<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Porównanie korzysta wyłącznie z Twoich zapisanych cen. Pokazuje ostatnią cenę z każdego sklepu; porównywane są tylko te same jednostki.', 'Comparaison basée uniquement sur vos prix enregistrés. Dernier prix par magasin ; seules les mêmes unités sont comparées.', currentLang(), 'This comparison uses only your saved prices. It shows the latest price from each store and compares matching units only.', 'Der Vergleich verwendet nur deine gespeicherten Preise. Er zeigt den letzten Preis je Geschäft und vergleicht nur gleiche Einheiten.')}</p>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{shoppingHubText('Historia cen', 'Historique des prix')}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{shoppingHubText('Cała historia', 'Tout')}</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois')}</option><option value="180">6 {shoppingHubText('miesięcy', 'mois')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
+				<div class="flex items-center justify-between gap-2"><h3 class="font-semibold">{shoppingHubText('Historia cen', 'Historique des prix')}</h3><select class="hub-select" bind:value={chartRange}><option value="all">{shoppingHubText('Cała historia', 'Tout')}</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois', currentLang(), 'months', 'Monate')}</option><option value="180">6 {shoppingHubText('miesięcy', 'mois', currentLang(), 'months', 'Monate')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
 				{#if chartHistory.length === 0}<p class="py-8 text-center text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak danych w wybranym okresie.', 'Aucune donnée pour cette période.')}</p>
 				{:else}
 					<div class="mt-4">
@@ -584,8 +583,8 @@
 				</div>
 				{#if sharedData.products.length || sharedData.prices.length || sharedData.receipts.length || sharedData.history.length}
 					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
-						<h2 class="font-semibold">{shoppingHubText('Udostępnione przez innych użytkowników', 'Partagé par les autres utilisateurs')}</h2>
-						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Widoczne są wyłącznie dane, których właściciele zgodzili się udostępnić. Ceny, paragony i historia pozostają oddzielnymi uprawnieniami.', 'Seules les données autorisées par leurs propriétaires sont visibles. Prix, tickets et historique ont des autorisations distinctes.')}</p>
+						<h2 class="font-semibold">{shoppingHubText('Udostępnione przez innych użytkowników', 'Partagé par les autres utilisateurs', currentLang(), 'Shared by other users', 'Von anderen Nutzern geteilt')}</h2>
+						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Widoczne są wyłącznie dane, których właściciele zgodzili się udostępnić. Ceny, paragony i historia pozostają oddzielnymi uprawnieniami.', 'Seules les données autorisées par leurs propriétaires sont visibles. Prix, tickets et historique ont des autorisations distinctes.', currentLang(), 'Only data that owners have agreed to share is visible. Prices, receipts, and history have separate sharing permissions.', 'Sichtbar sind nur Daten, deren Eigentümer der Freigabe zugestimmt haben. Preise, Belege und Verlauf haben getrennte Freigabeberechtigungen.')}</p>
 						{#if sharedData.products.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępniony katalog', 'Catalogue partagé')} ({sharedData.products.length})</h3>
 								{#each sharedData.products as product}
@@ -619,7 +618,7 @@
 				<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h2 class="font-semibold">{shoppingHubText('Ostatnie paragony', 'Derniers tickets')}</h2>
 					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={shoppingHubText('Szukaj sklepu…', 'Rechercher un magasin…')} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{shoppingHubText('Wszystkie daty', 'Toutes les dates')}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
-					{#if loading}<p class="py-5 text-center text-sm">Ładowanie…</p>{:else}
+					{#if loading}<p class="py-5 text-center text-sm">{shoppingHubText('Ładowanie…', 'Chargement…', currentLang(), 'Loading…', 'Wird geladen…')}</p>{:else}
 						{#each filteredReceipts as receipt}
 							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.itemCount} {shoppingHubText('produktów', 'articles')}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
 						{:else}<p class="py-5 text-center text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak pasujących paragonów.', 'Aucun ticket correspondant.')}</p>{/each}
@@ -639,7 +638,7 @@
 							<h3 class="text-sm font-semibold">{shoppingHubText('Aktualna cena (opcjonalnie)', 'Prix actuel (facultatif)')}</h3>
 							<input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Cena w € — pozostaw puste, jeśli nieznana', 'Prix en € — laisser vide si inconnu')}/>
 							<div class="grid grid-cols-2 gap-2"><input class="hub-input" bind:value={productEditStore} placeholder={shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}/><input class="hub-input" type="date" bind:value={productEditDate} aria-label={shoppingHubText('Data ceny', 'Date du prix')}/></div>
-							<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny zapisze nową obserwację w historii. Bez ceny produkt zostanie tylko dodany do katalogu.', 'Un prix renseigné ajoute une nouvelle observation. Sans prix, seul le produit sera ajouté au catalogue.')}</p>
+							<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny zapisze nową obserwację w historii. Bez ceny produkt zostanie tylko dodany do katalogu.', 'Un prix renseigné ajoute une nouvelle observation. Sans prix, seul le produit sera ajouté au catalogue.', currentLang(), 'Adding a price saves a new price observation. Without a price, only the product is added to the catalog.', 'Mit Preis wird eine neue Preisbeobachtung gespeichert. Ohne Preis wird nur das Produkt zum Katalog hinzugefügt.')}</p>
 						</div>
 						<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (shoppingHubText('Dodaj do katalogu', 'Ajouter au catalogue'))}</button>
 					</form>
@@ -655,10 +654,10 @@
 			{:else}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
 					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{shoppingHubText('Dodaj paragon', 'Ajouter un ticket')}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {shoppingHubText('Paragony', 'Tickets')}</button></div>
-					<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.', 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.')}</p>
+					<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.', 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.', currentLang(), 'Prototype version: enter items manually. Receipt scanning will be added later.', 'Prototypversion: Positionen manuell eingeben. Das Scannen von Belegen folgt später.')}</p>
 					<input class="hub-input" placeholder={shoppingHubText('Sklep (np. E.Leclerc)', 'Magasin (ex. E.Leclerc)')} bind:value={storeName}/>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{shoppingHubText('Data zakupów', 'Date des achats')}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{shoppingHubText('Godzina zakupu', 'Heure des achats')}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
-					<label class="block text-xs font-medium" for="receipt-lines">{shoppingHubText('Pozycje paragonu', 'Articles du ticket')}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder="Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20" required></textarea>
+					<label class="block text-xs font-medium" for="receipt-lines">{shoppingHubText('Pozycje paragonu', 'Articles du ticket')}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder={shoppingHubText('Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20', 'Lait demi-écrémé 1 l 1,15&#10;Beurre 250 g 2,15&#10;Pain 3,20', currentLang(), 'Semi-skimmed milk 1 l 1.15&#10;Butter 250 g 2.15&#10;Bread 3.20', 'H-Milch 1 l 1,15&#10;Butter 250 g 2,15&#10;Brot 3,20') required></textarea>
 					{#if receiptPriceWarnings.length}
 						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
 							<p class="text-sm font-semibold">{shoppingHubText('Uwaga: nietypowa cena', 'Attention : prix inhabituel')}</p>
@@ -667,7 +666,7 @@
 							{/each}
 						</div>
 					{/if}
-					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{shoppingHubText('Format: nazwa produktu, opcjonalnie ilość i jednostka, cena na końcu. Np. Mleko 1 l 1,15. Bez średników.', 'Format : nom du produit, quantité et unité facultatives, prix à la fin. Ex. Lait 1 l 1,15. Sans séparateurs.')}</p>
+					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{shoppingHubText('Format: nazwa produktu, opcjonalnie ilość i jednostka, cena na końcu. Np. Mleko 1 l 1,15. Bez średników.', 'Format : nom du produit, quantité et unité facultatives, prix à la fin. Ex. Lait 1 l 1,15. Sans séparateurs.', currentLang(), 'Format: product name, optional quantity and unit, price at the end. Example: Milk 1 l 1.15. No semicolons.', 'Format: Produktname, optionale Menge und Einheit, Preis am Ende. Beispiel: Milch 1 l 1,15. Keine Semikolons.')}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (shoppingHubText('Zapisz paragon i ceny', 'Enregistrer le ticket'))}</button>
 				</form>
 			{/if}
