@@ -1045,7 +1045,7 @@
 	"settings_sharing_receipts_info": "Udostępnia zapisane paragony wraz z pozycjami, sklepem i datą zakupu.",
 	"settings_sharing_history": "Historia zakupów",
 	"settings_sharing_history_info": "Udostępnia pełną historię obserwacji cen i zakupów, nie tylko najnowszą cenę.",
-	"settings_sharing_info": "Informacje: {label}",
-	"settings_sharing_participants_aria": "{label} — uczestnicy list",
-	"settings_sharing_global_aria": "{label} — globalnie"
+	"settings_sharing_info": "Informacje",
+	"settings_sharing_participants_aria": "uczestnicy list",
+	"settings_sharing_global_aria": "globalnie"
 }
