@@ -61,7 +61,7 @@ export function parseShoppingVoiceList(input: string): ParsedShoppingItem[] {
 	const cleaned = input.trim().replace(/^(?:(?:kup|kupic|dodaj|dodac|wez|prosze|acheter|achetez|ajoute|ajouter|prends|prendre|achete|buy|get|please|add|bring|kaufen|kauf|bitte|nimm|nehmen)\s+)+/i, '');
 	if (!cleaned) return [];
 	return cleaned
-		.split(/\s*(?:[,;\n]+|\s+(?:oraz|i|et|and|und)\s+)\s*/i)
+		.split(/\s*(?:,(?!\d)|[;\n]+|\s+(?:oraz|i|et|and|und)\s+)\s*/i)
 		.map(part => part.trim())
 		.filter(Boolean)
 		.map(parseItem);
