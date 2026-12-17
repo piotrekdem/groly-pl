@@ -12,7 +12,9 @@ export const POST: RequestHandler = async (event) => {
  const sourceId = typeof body?.sourceId === 'string' ? body.sourceId : '';
  const targetId = typeof body?.targetId === 'string' ? body.targetId : '';
  if (!sourceId || !targetId || sourceId === targetId) return Response.json({ error: 'Choose two different products' }, { status: 400 });
- const result = db.transaction(tx => {
+ let result: { id: string; name: string; movedBarcodes: number } | null;
+ try {
+  result = db.transaction(tx => {
   const source = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, sourceId), eq(shoppingProducts.userId, user!.id))).get();
   const target = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, targetId), eq(shoppingProducts.userId, user!.id))).get();
   if (!source || !target) return null;
@@ -31,7 +33,13 @@ export const POST: RequestHandler = async (event) => {
   tx.update(shoppingProducts).set({ barcode: null, updatedAt: Date.now() }).where(eq(shoppingProducts.id, sourceId)).run();
   tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, sourceId), eq(shoppingProducts.userId, user!.id))).run();
   return { id: targetId, name: target.name, movedBarcodes: codes.length };
- });
+  });
+ } catch (error) {
+  if (error instanceof Error && error.message === 'BARCODE_CONFLICT') {
+   return Response.json({ error: 'A barcode belongs to a different product; merge was cancelled' }, { status: 409 });
+  }
+  throw error;
+ }
  if (!result) return Response.json({ error: 'Product not found' }, { status: 404 });
  return Response.json({ ok: true, ...result });
 };
