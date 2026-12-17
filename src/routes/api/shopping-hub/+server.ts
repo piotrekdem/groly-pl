@@ -51,12 +51,19 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
-	const body = await event.request.json();
+	const body = await event.request.json().catch(() => null);
+	if (!body || typeof body !== 'object' || Array.isArray(body)) {
+		return Response.json({ error: 'Invalid product details' }, { status: 400 });
+	}
 	const name = typeof body.name === 'string' ? body.name.trim() : '';
 	const brand = typeof body.brand === 'string' ? body.brand.trim() || null : null;
 	const barcode = typeof body.barcode === 'string' ? body.barcode.trim() || null : null;
 	const unit = typeof body.unit === 'string' ? body.unit.trim() || null : null;
-	if (!name || name.length > 160 || (barcode && !/^\d{8,14}$/.test(barcode))) {
+	if (!name || name.length > 160 ||
+		(body.brand != null && (typeof body.brand !== 'string' || body.brand.trim().length > 120)) ||
+		(body.unit != null && (typeof body.unit !== 'string' || body.unit.trim().length > 80)) ||
+		(body.barcode != null && typeof body.barcode !== 'string') ||
+		(barcode && !/^\\d{8,14}$/.test(barcode))) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
 	const existingProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
@@ -85,7 +92,10 @@ export const PUT: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const body = await event.request.json().catch(() => null);
-	const id = typeof body?.id === 'string' ? body.id.trim() : '';
+	if (!body || typeof body !== 'object' || Array.isArray(body)) {
+		return Response.json({ error: 'Invalid product details' }, { status: 400 });
+	}
+	const id = typeof body.id === 'string' ? body.id.trim() : '';
 	const name = typeof body?.name === 'string' ? body.name.trim() : '';
 	const brand = typeof body?.brand === 'string' ? body.brand.trim() || null : null;
 	const unit = typeof body?.unit === 'string' ? body.unit.trim() || null : null;
@@ -94,7 +104,9 @@ export const PUT: RequestHandler = async (event) => {
 	const price = hasPrice ? Number(String(rawPrice).replace(',', '.')) : null;
 	const storeName = typeof body?.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = body?.purchasedAt == null || body.purchasedAt === '' ? Date.now() : Number(body.purchasedAt);
-	if (!id || !name || name.length > 160 || (brand && brand.length > 120) || (unit && unit.length > 80) ||
+	if (!id || !name || name.length > 160 ||
+		(body.brand != null && (typeof body.brand !== 'string' || body.brand.trim().length > 120)) ||
+		(body.unit != null && (typeof body.unit !== 'string' || body.unit.trim().length > 80)) ||
 		(hasPrice && (!Number.isFinite(price) || price! <= 0 || price! > 1000000)) ||
 		!Number.isFinite(purchasedAt) || purchasedAt <= 0) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
