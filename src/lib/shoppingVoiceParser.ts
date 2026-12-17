@@ -24,25 +24,25 @@ const UNIT_ALIASES: Record<string, string> = {
 };
 
 function normalizeToken(value: string): string {
-	return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/[.,]$/, '');
+	return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/[.,]$/, '');
 }
 
 function parseNumber(value: string): number | null {
 	const normalized = normalizeToken(value);
-	if (/^\\d+(?:[.,]\\d+)?$/.test(normalized)) return Number(normalized.replace(',', '.'));
+	if (/^\d+(?:[.,]\d+)?$/.test(normalized)) return Number(normalized.replace(',', '.'));
 	return NUMBER_WORDS[normalized] ?? null;
 }
 
 function parseQuantity(text: string): ParsedShoppingItem | null {
 	// Prefix form: "2 kg potatoes", "deux cartons de lait", "zwei Packungen Nudeln".
-	const prefix = text.match(/^([\\p{L}\\d]+(?:[.,]\\d+)?)\\s+([\\p{L}.]+)(?:\\s+(?:de|du|des|d'|of))?\\s+(.+)$/iu);
+	const prefix = text.match(/^([\p{L}\d]+(?:[.,]\d+)?)\s+([\p{L}.]+)(?:\s+(?:de|du|des|d'|of))?\s+(.+)$/iu);
 	if (prefix) {
 		const amount = parseNumber(prefix[1]);
 		const unit = UNIT_ALIASES[normalizeToken(prefix[2])];
 		if (amount !== null && unit) return { name: prefix[3].trim(), quantityInfo: `${amount} ${unit}` };
 	}
 	// Suffix form: "milk 2 cartons", "potatoes 5 kilo".
-	const suffix = text.match(/^(.+?)\\s+([\\p{L}\\d]+(?:[.,]\\d+)?)\\s+([\\p{L}.]+)$/u);
+	const suffix = text.match(/^(.+?)\s+([\p{L}\d]+(?:[.,]\d+)?)\s+([\p{L}.]+)$/u);
 	if (suffix) {
 		const amount = parseNumber(suffix[2]);
 		const unit = UNIT_ALIASES[normalizeToken(suffix[3])];
@@ -58,10 +58,10 @@ function parseItem(part: string): ParsedShoppingItem {
 }
 
 export function parseShoppingVoiceList(input: string): ParsedShoppingItem[] {
-	const cleaned = input.trim().replace(/^(?:(?:kup|kupic|dodaj|dodac|wez|prosze|acheter|achetez|ajoute|ajouter|prends|prendre|achete|buy|get|please|add|bring|kaufen|kauf|bitte|nimm|nehmen)\\s+)+/i, '');
+	const cleaned = input.trim().replace(/^(?:(?:kup|kupic|dodaj|dodac|wez|prosze|acheter|achetez|ajoute|ajouter|prends|prendre|achete|buy|get|please|add|bring|kaufen|kauf|bitte|nimm|nehmen)\s+)+/i, '');
 	if (!cleaned) return [];
 	return cleaned
-		.split(/\\s*(?:[,;\\n]+|\\s+(?:oraz|i|et|and|und)\\s+)\\s*/i)
+		.split(/\s*(?:[,;\n]+|\s+(?:oraz|i|et|and|und)\s+)\s*/i)
 		.map(part => part.trim())
 		.filter(Boolean)
 		.map(parseItem);
