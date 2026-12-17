@@ -1045,7 +1045,7 @@
 	"settings_sharing_receipts_info": "Teilt gespeicherte Belege einschließlich Positionen, Geschäft und Kaufdatum.",
 	"settings_sharing_history": "Einkaufsverlauf",
 	"settings_sharing_history_info": "Teilt den vollständigen Verlauf der Preisbeobachtungen und Einkäufe, nicht nur den letzten Preis.",
-	"settings_sharing_info": "Informationen: {label}",
-	"settings_sharing_participants_aria": "{label} — Listenmitglieder",
-	"settings_sharing_global_aria": "{label} — global"
+	"settings_sharing_info": "Informationen",
+	"settings_sharing_participants_aria": "Listenmitglieder",
+	"settings_sharing_global_aria": "global"
 }
