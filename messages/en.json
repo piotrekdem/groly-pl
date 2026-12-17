@@ -1045,7 +1045,7 @@
 	"settings_sharing_receipts_info": "Shares saved receipts, including line items, store and purchase date.",
 	"settings_sharing_history": "Purchase history",
 	"settings_sharing_history_info": "Shares the full history of price observations and purchases, not just the latest price.",
-	"settings_sharing_info": "Information: {label}",
-	"settings_sharing_participants_aria": "{label} — list members",
-	"settings_sharing_global_aria": "{label} — globally"
+	"settings_sharing_info": "Information",
+	"settings_sharing_participants_aria": "list members",
+	"settings_sharing_global_aria": "globally"
 }
