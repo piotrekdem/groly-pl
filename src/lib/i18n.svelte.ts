@@ -5,6 +5,7 @@ import { userSettings, initUserSettings, onUserSettingsApplied } from '#lib/user
 import type { UserSettings } from '#lib/userSettingsTypes';
 import { hasExplicitUserLanguage } from '#lib/userSettingsSync';
 import { languageFromBrowserLanguage } from '#lib/language';
+import { polishPlural } from '#lib/plurals';
 
 let _lang = $state<Locale>('en');
 let initializedUserId: string | null | undefined;
@@ -96,12 +97,6 @@ export const t = new Proxy({} as Record<NoArgMessages, string>, {
 });
 
 // Parametric helpers with inline plural logic (Paraglide doesn't support ICU plural syntax)
-function polishPlural(count: number): 'one' | 'few' | 'many' {
-	// Use the CLDR rules shipped with the runtime instead of maintaining a
-	// hand-written approximation (which can drift for decimals and edge cases).
-	const category = new Intl.PluralRules('pl').select(Math.abs(count));
-	return category === 'one' ? 'one' : category === 'few' ? 'few' : 'many';
-}
 
 export function lists_active(count: number): string {
 	void _lang;
