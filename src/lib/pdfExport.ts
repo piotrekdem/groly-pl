@@ -34,7 +34,7 @@ export type ReportSections = {
 export type ReportOptions = {
 	template: ReportTemplate;
 	range: DateRange;
-	lang: 'de' | 'en' | 'pl';
+	lang: 'de' | 'en' | 'pl' | 'fr';
 	name?: string;
 	sections?: ReportSections;
 	// Raw data
@@ -75,12 +75,12 @@ const COLORS = {
 	text: '#1A1A1A'
 };
 
-function formatAxisLabel(dateKey: string, lang: 'de' | 'en' | 'pl'): string {
+function formatAxisLabel(dateKey: string, lang: 'de' | 'en' | 'pl' | 'fr'): string {
 	const d = new Date(dateKey + 'T12:00:00');
 	return displayDate(d, { day: 'numeric', month: 'short' }, lang);
 }
 
-function fmtDate(ts: number, lang: 'de' | 'en' | 'pl'): string {
+function fmtDate(ts: number, lang: 'de' | 'en' | 'pl' | 'fr'): string {
 	return displayDate(new Date(ts), { day: 'numeric', month: 'short', year: 'numeric' }, lang);
 }
 
@@ -102,12 +102,12 @@ const POLISH_PDF_LABELS: Record<string, string> = {
 	'Übersicht': 'Podsumowanie'
 };
 
-function tx(lang: 'de' | 'en' | 'pl', de: string, en: string): string {
+function tx(lang: 'de' | 'en' | 'pl' | 'fr', de: string, en: string): string {
 	if (lang === 'pl') {
 		if (de.startsWith('Erstellt am ')) return `Wygenerowano ${de.slice('Erstellt am '.length)}`;
 		return POLISH_PDF_LABELS[de] ?? de;
 	}
-	return lang === 'en' ? en : de;
+	return lang === 'en' || lang === 'fr' ? en : de;
 }
 
 export async function exportReport(opts: ReportOptions): Promise<void> {
@@ -358,7 +358,7 @@ function buildTrackersSection(opts: ReportOptions): any[] {
 	];
 }
 
-function trackerRow(name: string, color: string, statsLine: string, values: number[], unit: string, days: string[], lang: 'de' | 'en' | 'pl'): any[] {
+function trackerRow(name: string, color: string, statsLine: string, values: number[], unit: string, days: string[], lang: 'de' | 'en' | 'pl' | 'fr'): any[] {
 	// For very short ranges (day view) skip the sparkline entirely — one bar carries no info
 	if (values.length < 3) {
 		return [

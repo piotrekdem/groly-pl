@@ -45,7 +45,7 @@
 			onclick={onClose}
 			class="w-8 h-8 flex items-center justify-center rounded-full active:opacity-60 transition-opacity"
 			style="background-color: var(--bubble-interactive-bg); border: 1px solid var(--bubble-interactive-border)"
-			aria-label={lang === 'pl' ? 'Zamknij' : lang === 'en' ? 'Close' : 'Schließen'}
+			aria-label={lang === 'pl' ? 'Zamknij' : lang === 'fr' ? 'Fermer' : lang === 'en' ? 'Close' : 'Schließen'}
 		>
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-on-surface-variant)"
 			     stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -70,7 +70,7 @@
 				{#if entry.intro}<p class="text-sm leading-relaxed mb-4" style="color: var(--color-on-surface)">{entry.intro[lang] ?? entry.intro.en}</p>{/if}
 				<!-- Items -->
 				<ul class="space-y-2">
-					{#each (lang === 'pl' ? (entry.pl ?? entry.en) : lang === 'en' ? entry.en : entry.de) as item}
+					{#each (lang === 'pl' ? (entry.pl ?? entry.en) : lang === 'de' ? entry.de : (entry.fr ?? entry.en)) as item}
 						<li class="flex items-start gap-3">
 							<span class="mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0"
 							      style="background-color: var(--color-primary)"></span>

@@ -399,7 +399,7 @@ export const MANUAL_CATEGORIES: CategoryDef[] = [
 	{ key: DEFAULT_KEY, keywords: [], category: DEFAULT }
 ];
 
-export const CATEGORY_LABELS: Record<string, { de: string; en: string; pl: string }> = {
+export const CATEGORY_LABELS: Record<string, { de: string; en: string; pl: string; fr: string }> = {
 	obst:      { de: 'Obst & Gemüse',      en: 'Fruit & Veg',       pl: 'Owoce i warzywa' },
 	nudeln:    { de: 'Nudeln & Reis',      en: 'Pasta & Rice',      pl: 'Makarony i ryż' },
 	backwaren: { de: 'Backwaren',           en: 'Bakery',            pl: 'Pieczywo i wypieki' },

@@ -233,7 +233,7 @@
 	{#if whatsNewOpen}
 		<WhatsNewModal
 			version={LATEST_CHANGES.version}
-			items={currentLang() === 'pl' ? (LATEST_CHANGES.pl ?? LATEST_CHANGES.en) : currentLang() === 'en' ? LATEST_CHANGES.en : LATEST_CHANGES.de}
+			items={currentLang() === 'pl' ? (LATEST_CHANGES.pl ?? LATEST_CHANGES.en) : currentLang() === 'de' ? LATEST_CHANGES.de : (LATEST_CHANGES.fr ?? LATEST_CHANGES.en)}
 			intro={LATEST_CHANGES.intro?.[currentLang()] ?? LATEST_CHANGES.intro?.en}
 			onClose={() => {
 				whatsNewOpen = false;

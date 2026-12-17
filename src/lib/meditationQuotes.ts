@@ -1,4 +1,4 @@
-type Quote = { de: string; en: string; author: string };
+type Quote = { de: string; en: string; fr?: string; author: string };
 
 const STORAGE_KEY = 'groly_last_meditation_quote';
 
@@ -136,7 +136,7 @@ const polishQuotes = [
 	{ text: 'Jesteś niebem. Wszystko inne jest tylko pogodą.', author: 'Pema Chödrön' }
 ];
 
-export function getRandomQuote(lang: 'de' | 'en' | 'pl'): { text: string; author: string } {
+export function getRandomQuote(lang: 'de' | 'en' | 'pl' | 'fr'): { text: string; author: string } {
 	if (lang === 'pl') {
 		let lastIdx = -1;
 		if (typeof localStorage !== 'undefined') lastIdx = parseInt(localStorage.getItem(STORAGE_KEY) ?? '-1');

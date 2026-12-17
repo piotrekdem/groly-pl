@@ -1,6 +1,6 @@
 // Neuesten Eintrag immer oben einfügen.
 // Diese Änderungen werden im Update-Popup angezeigt.
-export type ChangelogEntry = { version: string; intro?: { de: string; en: string; pl?: string }; de: string[]; en: string[]; pl?: string[] };
+export type ChangelogEntry = { version: string; intro?: { de: string; en: string; pl?: string; fr?: string }; de: string[]; en: string[]; pl?: string[]; fr?: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
 	{
 		version: '1.1.1',
