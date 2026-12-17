@@ -308,7 +308,7 @@
 			}
 			const price = Number(rawPrice.replace(',', '.'));
 			const quantity = rawQuantity ? Number(rawQuantity.replace(',', '.')) : 1;
-			if (!name) return { ...row, item: null, error: 'Brak nazwy produktu' };
+			if (!name) return { ...row, item: null, error: shoppingHubText('Brak nazwy produktu', 'Nom de produit manquant', currentLang(), 'Missing product name', 'Produktname fehlt') };
 			if (!Number.isFinite(price) || price < 0) return { ...row, item: null, error: shoppingHubText('Nieprawidłowa cena', 'Prix invalide', currentLang(), 'Invalid price', 'Ungültiger Preis') };
 			if (!Number.isFinite(quantity) || quantity <= 0) return { ...row, item: null, error: shoppingHubText('Nieprawidłowa ilość', 'Quantité invalide', currentLang(), 'Invalid quantity', 'Ungültige Menge') };
 			return { ...row, item: { name, price, quantity, unit: unit || null }, error: null };
