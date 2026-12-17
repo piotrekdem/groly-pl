@@ -1168,7 +1168,7 @@
 		<button
 			onclick={() => exportSheetOpen = true}
 			disabled={exporting}
-			aria-label={t.export_title()}
+			aria-label={t.export_title}
 			class="w-9 h-9 rounded-xl flex items-center justify-center active:opacity-60 disabled:opacity-40"
 			style="color: var(--color-on-surface-variant)"
 		>
