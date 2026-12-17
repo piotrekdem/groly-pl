@@ -1234,8 +1234,9 @@
 		{#if activeTab === 'today' && userSettings.greetingEnabled && overlayHeight > 0}
 			{@const hour = now.getHours()}
 			{@const todayGreeting = hour < 12 ? t.greeting_morning : hour < 18 ? t.greeting_day : hour < 22 ? t.greeting_evening : t.greeting_night}
-			{@const todayDayName = new Intl.DateTimeFormat(currentLang() === 'de' ? 'de-DE' : 'en-US', { weekday: 'long' }).format(now)}
-			{@const todayDateStr = displayDate(now, { day: 'numeric', month: 'long' }, currentLang() === 'de' ? 'de-DE' : 'en-US')}
+			{@const trackerLocale = currentLang() === 'pl' ? 'pl-PL' : currentLang() === 'fr' ? 'fr-FR' : currentLang() === 'de' ? 'de-DE' : 'en-US'}
+			{@const todayDayName = new Intl.DateTimeFormat(trackerLocale, { weekday: 'long' }).format(now)}
+			{@const todayDateStr = displayDate(now, { day: 'numeric', month: 'long' }, trackerLocale)}
 			<div bind:this={greetingEl} class="absolute left-0 right-0 flex flex-col justify-end px-6 pb-4 pointer-events-none" style="top: var(--tracker-header-height); height: calc(22vh - 2.5rem); min-height: 75px; max-height: 120px; transition: opacity 0.15s ease;">
 				<p class="text-[10px] font-semibold tracking-[0.15em] uppercase mb-1" style="color: var(--color-on-surface-variant)">{todayDayName} · {todayDateStr}</p>
 				<p class="text-2xl font-light leading-tight" style="color: var(--color-on-surface)">{todayGreeting}, {data.user.username}</p>
