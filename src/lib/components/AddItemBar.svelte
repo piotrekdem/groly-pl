@@ -400,19 +400,61 @@
 	const parsedItems = $derived(!checklist && name.trim() ? parseShoppingVoiceList(name) : []);
 	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
 
+	type VoiceCatalogMatch = {
+		name: string;
+		quantityInfo: string;
+		product: (typeof catalogProducts)[number] | null;
+		status: 'matched' | 'missing' | 'searching';
+	};
+	let voiceCatalogMatches = $state<VoiceCatalogMatch[]>([]);
+	function normalizeCatalogName(value: string): string {
+		return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase()
+			.replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+	}
+	function matchCatalogProduct(query: string, products: typeof catalogProducts): (typeof catalogProducts)[number] | null {
+		const normalized = normalizeCatalogName(query);
+		if (!normalized) return null;
+		const exact = products.find(product => normalizeCatalogName(product.name) === normalized);
+		if (exact) return exact;
+		const tokens = normalized.split(' ').filter(token => token.length > 2);
+		if (!tokens.length) return null;
+		const ranked = products.map(product => {
+			const candidate = normalizeCatalogName(product.name);
+			const candidateTokens = candidate.split(' ').filter(token => token.length > 2);
+			const overlap = tokens.filter(token => candidateTokens.includes(token)).length;
+			return { product, score: overlap / Math.max(tokens.length, candidateTokens.length, 1) };
+		}).sort((a, b) => b.score - a.score);
+		return ranked[0]?.score >= 0.8 ? ranked[0].product : null;
+	}
+
 	$effect(() => {
 		const query = name.trim();
-		if (!query || isMultiItem || !onSearchCatalog) {
+		if (!query || !onSearchCatalog) {
 			catalogProducts = [];
+			voiceCatalogMatches = [];
 			return;
 		}
 		const controller = new AbortController();
 		const timer = setTimeout(async () => {
 			try {
-				const results = await onSearchCatalog(query, controller.signal);
-				if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
+				if (isMultiItem) {
+					voiceCatalogMatches = parsedItems.map(item => ({ ...item, product: null, status: 'searching' }));
+					const results = await Promise.all(parsedItems.map(async item => {
+						const products = await onSearchCatalog(item.name, controller.signal);
+						return { ...item, product: matchCatalogProduct(item.name, products), status: 'missing' as const };
+					}));
+					if (!controller.signal.aborted && name.trim() === query) {
+						voiceCatalogMatches = results.map(item => ({ ...item, status: item.product ? 'matched' : 'missing' }));
+					}
+				} else {
+					const results = await onSearchCatalog(query, controller.signal);
+					if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
+				}
 			} catch {
-				if (!controller.signal.aborted) catalogProducts = [];
+				if (!controller.signal.aborted) {
+					catalogProducts = [];
+					voiceCatalogMatches = parsedItems.map(item => ({ ...item, product: null, status: 'missing' }));
+				}
 			}
 		}, 140);
 		return () => { clearTimeout(timer); controller.abort(); };
@@ -1001,13 +1043,22 @@
 
 				<!-- Multi-item preview chips -->
 				{#if isMultiItem && parsedItems.length > 0}
-					<div class="flex gap-1.5 flex-wrap px-1 mt-2">
-						{#each parsedItems as item}
+					<div class="flex flex-col gap-1.5 px-1 mt-2">
+						{#each parsedItems as item, index}
 							{#if item.name}
-								<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium"
-								      style="background-color: color-mix(in srgb, var(--color-primary) 13%, transparent); color: var(--color-primary)">
-									{#if item.quantityInfo}<span class="font-bold">{item.quantityInfo}</span><span style="opacity:0.5">·</span>{/if}{item.name}
-								</span>
+								{@const match = voiceCatalogMatches[index]}
+								<div class="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
+									style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
+									<span class="min-w-0 truncate" style="color: var(--color-on-surface)">
+										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{item.name}
+										{#if match?.product && match.product.name !== item.name}
+										<span class="block truncate" style="color: var(--color-on-surface-variant)">→ {match.product.name}</span>
+										{/if}
+									</span>
+									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : match?.status === 'missing' ? 'var(--color-on-surface-variant)' : 'var(--color-on-surface-variant)'}">
+										{match?.status === 'matched' ? '✓ Katalog' : match?.status === 'missing' ? 'Nowy' : 'Szukam…'}
+									</span>
+								</div>
 							{/if}
 						{/each}
 					</div>
