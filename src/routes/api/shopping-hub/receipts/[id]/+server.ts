@@ -42,7 +42,10 @@ export const PUT: RequestHandler = async (event) => {
 			const name = line.name.trim();
 			const barcode = typeof line.barcode === 'string' && line.barcode.trim() ? line.barcode.trim() : null;
 			const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
-			const barcodeMatch = barcode ? tx.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product : undefined;
+			const barcodeMatch = barcode
+				? tx.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product
+					?? tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, user!.id), eq(shoppingProducts.barcode, barcode))).get()
+				: undefined;
 			let product = barcodeMatch ?? findMatchingShoppingProduct(catalog, { name, brand: line.brand, barcode, unit: line.unit });
 			if (!product) {
 				const productId = generateId(16);
