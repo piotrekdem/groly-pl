@@ -8,6 +8,8 @@ it.each([
 	['en-US', 'mdy-slash', '12h'],
 	['en-GB', 'dmy-slash', '24h'],
 	['de-DE', 'dmy-dot', '24h'],
+	['fr-FR', 'dmy-slash', '24h'],
+	['fr-CA', 'ymd-dash', '24h'],
 	['it-IT', 'dmy-slash', '24h'],
 	['en-GB-u-hc-h12', 'dmy-slash', '12h'],
 	['en-US-u-hc-h23', 'mdy-slash', '24h'],
