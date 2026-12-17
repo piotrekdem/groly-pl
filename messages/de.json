@@ -1031,5 +1031,21 @@
 	"checklist_no_results": "Keine passenden Einträge",
 	"language_pl": "Polski",
 	"admin_catalog_manufacturer_label": "Hersteller",
-	"admin_catalog_package_label": "Packungsgröße"
+	"admin_catalog_package_label": "Packungsgröße",
+	"settings_sharing_title": "Freigabe",
+	"settings_sharing_description": "Lege fest, welche Daten du mit Mitgliedern deiner Listen und anderen Konten in dieser Groly-Installation teilst. Diese Einstellungen sind unabhängig voneinander und können jederzeit deaktiviert werden.",
+	"settings_sharing_data": "Daten",
+	"settings_sharing_participants": "Listenmitglieder",
+	"settings_sharing_global": "Global",
+	"settings_sharing_catalog": "Produktkatalog",
+	"settings_sharing_catalog_info": "Teilt Produktnamen, Marken, Einheiten und zugeordnete EAN-Codes. Preise und Belege werden nicht geteilt.",
+	"settings_sharing_prices": "Produktpreise",
+	"settings_sharing_prices_info": "Teilt die zuletzt gespeicherten Produktpreise. Für die Freigabe des vollständigen Preisverlaufs ist eine separate Zustimmung erforderlich.",
+	"settings_sharing_receipts": "Belege",
+	"settings_sharing_receipts_info": "Teilt gespeicherte Belege einschließlich Positionen, Geschäft und Kaufdatum.",
+	"settings_sharing_history": "Einkaufsverlauf",
+	"settings_sharing_history_info": "Teilt den vollständigen Verlauf der Preisbeobachtungen und Einkäufe, nicht nur den letzten Preis.",
+	"settings_sharing_info": "Informationen: {label}",
+	"settings_sharing_participants_aria": "{label} — Listenmitglieder",
+	"settings_sharing_global_aria": "{label} — global"
 }
