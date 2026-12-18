@@ -2,13 +2,17 @@
 // consenting owners computed here.
 import { db } from '#lib/db';
 import { listMembers, lists, users } from '#lib/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { readShoppingSharing, sharingAllows, sharingAllowsProductName, type ShoppingSharingCategory } from '#lib/shoppingSharing';
 import type { ShoppingSharingConsent } from '#lib/userSettingsTypes';
 import type { ShoppingErrorCode } from '#lib/shoppingErrors';
 
 export type SharingAccess = {
-	/** Other users (never the requester) with an accepted membership in the named list. */
+	/**
+	 * Other users (never the requester) the requester shares a shopping list with:
+	 * the named list when `listId` is given, otherwise every shopping list where the
+	 * requester is the owner or an accepted member. Pending invitations never count.
+	 */
 	participantIds: Set<string>;
 	usernameById: Map<string, string>;
 	consentById: Map<string, ShoppingSharingConsent>;
@@ -29,6 +33,18 @@ export function loadSharingAccess(userId: string, listId: string): { ok: true; a
 		participantIds.add(list.ownerId);
 		for (const member of db.select({ userId: listMembers.userId }).from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.status, 'accepted'))).all()) participantIds.add(member.userId);
+	} else {
+		const listIds = new Set(db.select({ id: lists.id }).from(lists)
+			.where(and(eq(lists.ownerId, userId), eq(lists.kind, 'shopping'))).all().map(list => list.id));
+		for (const shared of db.select({ id: lists.id }).from(listMembers)
+			.innerJoin(lists, eq(lists.id, listMembers.listId))
+			.where(and(eq(listMembers.userId, userId), eq(listMembers.status, 'accepted'), eq(lists.kind, 'shopping'))).all()) listIds.add(shared.id);
+		if (listIds.size) {
+			const ids = [...listIds];
+			for (const list of db.select({ ownerId: lists.ownerId }).from(lists).where(inArray(lists.id, ids)).all()) participantIds.add(list.ownerId);
+			for (const member of db.select({ userId: listMembers.userId }).from(listMembers)
+				.where(and(inArray(listMembers.listId, ids), eq(listMembers.status, 'accepted'))).all()) participantIds.add(member.userId);
+		}
 	}
 	participantIds.delete(userId);
 	// "Global" means every account of this Groly installation, never the public internet.

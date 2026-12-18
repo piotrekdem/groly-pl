@@ -52,7 +52,7 @@
 	import { acquireWakeLock, releaseWakeLock } from '#lib/wakeLock';
 
 	let wakeLockHeld = false;
-	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone } from '#lib/i18n.svelte';
+	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone, shoppingCartPriced, shoppingCartWithoutPrice, shoppingCartUnknownQuantity } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { getCategoryKey } from '#lib/categories';
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
@@ -1054,7 +1054,7 @@
 			{/if}
 			{#if !searchQuery.trim() && openItems.length > 0 && estimatedCart.pricedCount > 0}
 				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
-					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Szacunkowa suma koszyka' : 'Total estimé du panier'}</p><p class="text-xl font-bold tabular-nums">{estimatedCart.totals.map(entry => shoppingMoney(entry.total, entry.currency)).join(' + ')}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{estimatedCart.pricedCount} {currentLang() === 'pl' ? 'wycenionych' : 'estimés'}</p>{#if estimatedCart.withoutPrice > 0}<p>{estimatedCart.withoutPrice} {currentLang() === 'pl' ? 'bez ceny' : 'sans prix'}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{estimatedCart.unknownQuantity} {currentLang() === 'pl' ? 'z nieznaną ilością' : 'quantité inconnue'}</p>{/if}</div></div>
+					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_cart_estimate_title}</p><p class="text-xl font-bold tabular-nums">{estimatedCart.totals.map(entry => shoppingMoney(entry.total, entry.currency)).join(' + ')}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{shoppingCartPriced(estimatedCart.pricedCount)}</p>{#if estimatedCart.withoutPrice > 0}<p>{shoppingCartWithoutPrice(estimatedCart.withoutPrice)}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{shoppingCartUnknownQuantity(estimatedCart.unknownQuantity)}</p>{/if}</div></div>
 				</section>
 			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
@@ -1085,7 +1085,7 @@
 									currentUsername={data.user?.username ?? null}
 									isFavorite={favoriteNames.has(item.name.toLowerCase())}
 								/>
-								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)} {currentLang() === 'pl' ? 'ostatnia cena' : 'dernier prix'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · ×{formatQuantity(quantityForEstimate(item)!, currentLang())} = {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}{/if}</p>{/if}
+								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)} {t.shopping_last_price}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · ×{formatQuantity(quantityForEstimate(item)!, currentLang())} = {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}{/if}</p>{/if}
 							</div>
 						{/each}
 					</div>

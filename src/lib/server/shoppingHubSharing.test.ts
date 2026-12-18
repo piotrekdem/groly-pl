@@ -107,7 +107,28 @@ describe('GET /api/shopping-hub/shared', () => {
 		expect((await shared(alice, bobList)).error).toBe('forbidden');
 		db.update(listMembers).set({ status: 'accepted' }).where(eq(listMembers.userId, alice.id)).run();
 		expect((await shared(alice, bobList)).prices).toHaveLength(1);
+	});
+
+	it('without a list applies participant consent to people from all accepted shared lists', async () => {
+		share(bob, { prices: { participants: true } });
+		const carol = await account('carol');
+		// Pending invitation: no participant access yet.
+		db.insert(listMembers).values({ listId: bobList, userId: alice.id, status: 'pending' }).run();
 		expect((await shared(alice)).prices).toEqual([]);
+		db.update(listMembers).set({ status: 'accepted' }).where(eq(listMembers.userId, alice.id)).run();
+		expect((await shared(alice)).prices).toHaveLength(1);
+		expect((await shared(alice)).prices[0]).toMatchObject({ productName: 'Masło', sourceUsername: 'bob' });
+		// The owner sees accepted members too; a stranger sees nothing.
+		share(alice, { prices: { participants: true } });
+		await receiptsRoute.POST(event(alice.session, '/api/shopping-hub/receipts', 'POST', {
+			storeName: 'Biedronka', purchasedAt: Date.UTC(2026, 11, 2), currency: 'PLN', items: [{ name: 'Chleb', price: 4.5 }]
+		}));
+		expect((await shared(bob)).prices.map((price: { productName: string }) => price.productName)).toEqual(['Chleb']);
+		expect((await shared(carol)).prices).toEqual([]);
+		// A checklist shared with carol does not make her a shopping participant.
+		db.insert(lists).values({ id: 'list-check', name: 'Pakowanie', ownerId: bob.id, kind: 'checklist', createdAt: 1, updatedAt: 1 }).run();
+		db.insert(listMembers).values({ listId: 'list-check', userId: carol.id, status: 'accepted' }).run();
+		expect((await shared(carol)).prices).toEqual([]);
 	});
 });
 

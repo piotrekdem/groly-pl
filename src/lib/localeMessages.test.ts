@@ -33,3 +33,29 @@ describe('translation message integrity', () => {
 		}
 	});
 });
+
+// Keys moved out of hard-coded component text into paraglide (shopping price hub, list, AddItemBar).
+const SHOPPING_KEY = /^(shopping_|voice_input_)/;
+
+describe('shopping price hub messages', () => {
+	const keysOf = (locale: Locale) => messageKeys(loadMessages(locale)).filter(key => SHOPPING_KEY.test(key));
+	const reference = keysOf('pl');
+
+	it('has shopping keys to compare', () => {
+		expect(reference.length).toBeGreaterThan(100);
+		for (const key of ['shopping_catalog_status_matched', 'shopping_cart_estimate_title', 'shopping_last_price', 'shopping_scanned_product_name', 'voice_input_start', 'shopping_product_delete_confirm']) {
+			expect(reference).toContain(key);
+		}
+	});
+
+	it.each(locales.filter(locale => locale !== 'pl'))('%s has exactly the same shopping keys as pl', locale => {
+		expect(keysOf(locale)).toEqual(reference);
+	});
+
+	it.each(locales)('%s has a non-empty text for every shopping key', locale => {
+		const messages = loadMessages(locale);
+		for (const key of reference) {
+			expect(typeof messages[key] === 'string' && (messages[key] as string).trim().length > 0, `${locale} message "${key}"`).toBe(true);
+		}
+	});
+});

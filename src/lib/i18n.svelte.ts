@@ -120,6 +120,30 @@ export function shoppingImportDone(created: number, matched: number): string {
 	void _lang;
 	return m.shopping_import_shared_done({ created, matched }, { locale: currentLang() });
 }
+export function shoppingCartPriced(count: number): string {
+	void _lang;
+	return m.shopping_cart_priced({ count }, { locale: currentLang() });
+}
+export function shoppingCartWithoutPrice(count: number): string {
+	void _lang;
+	return m.shopping_cart_without_price({ count }, { locale: currentLang() });
+}
+export function shoppingCartUnknownQuantity(count: number): string {
+	void _lang;
+	return m.shopping_cart_unknown_quantity({ count }, { locale: currentLang() });
+}
+export function shoppingScannedProductName(code: string): string {
+	void _lang;
+	return m.shopping_scanned_product_name({ code }, { locale: currentLang() });
+}
+export function shoppingProductDeleteConfirm(name: string): string {
+	void _lang;
+	return m.shopping_product_delete_confirm({ name }, { locale: currentLang() });
+}
+export function shoppingReceiptSaved(count: number): string {
+	void _lang;
+	return m.shopping_receipt_saved({ count }, { locale: currentLang() });
+}
 export function recipeLimitReached(limit: number): string {
 	void _lang;
 	return m.recipe_limit_reached({ limit }, { locale: currentLang() });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, onMount, onDestroy } from 'svelte';
 	import { Check, Plus, X, Mic, MicOff } from '@lucide/svelte';
-	import { t, currentLang } from '#lib/i18n.svelte';
+	import { t, currentLang, shoppingScannedProductName } from '#lib/i18n.svelte';
 	import SettingsToggleRow from './SettingsToggleRow.svelte';
 	import { generateClientId } from '#lib/sync/manager';
 	import { CHECKLIST_NOTE_LIMIT, CHECKLIST_SECTION_LIMIT, CHECKLIST_SECTION_NAME_LIMIT, resolveChecklistSection, type ChecklistSectionChoice, type ChecklistSection } from '#lib/checklists';
@@ -623,7 +623,7 @@
 			if (!lookup.ok) throw new ScanFailure(shoppingErrorText(found, t as Record<string, string>));
 			const productName = typeof found.name === 'string' && found.name.trim()
 				? found.name.trim()
-				: `Produkt ${codeOrName}`;
+				: shoppingScannedProductName(codeOrName);
 			const response = await fetch('/api/shopping-hub', {
 				method: 'POST', headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ name: productName, barcode: codeOrName })
@@ -1062,7 +1062,7 @@
 										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{match?.product?.name ?? item.name}
 									</span>
 									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : match?.status === 'missing' ? 'var(--color-on-surface-variant)' : 'var(--color-on-surface-variant)'}">
-										{match?.status === 'matched' ? '✓ Katalog' : match?.status === 'missing' ? 'Nowy' : 'Szukam…'}
+										{match?.status === 'matched' ? t.shopping_catalog_status_matched : match?.status === 'missing' ? t.shopping_catalog_status_new : t.shopping_catalog_status_searching}
 									</span>
 								</div>
 							{/if}
@@ -1075,7 +1075,7 @@
 			<div class="flex gap-2">
 				{#if !checklist}
 					<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={toggleVoiceCapture}
-						aria-label={voiceRecording ? 'Stop voice input' : 'Start voice input'}
+						aria-label={voiceRecording ? t.voice_input_stop : t.voice_input_start}
 						aria-pressed={voiceRecording}
 						class="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0"
 						style="background-color: {voiceRecording ? 'var(--color-primary)' : 'var(--color-surface-high)'}; color: {voiceRecording ? 'var(--color-on-primary)' : 'var(--color-on-surface-variant)'}">
