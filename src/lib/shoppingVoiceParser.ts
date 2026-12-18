@@ -24,6 +24,8 @@ const POLISH_FORMS:Record<string,string> = {
 	mleka:'mleko', mleku:'mleko', mlekiem:'mleko',
 	ziemniakow:'ziemniaki', ziemniakom:'ziemniaki', ziemniakami:'ziemniaki',
 	bulek:'bulki', bulka:'bulki', bulke:'bulki', bulce:'bulki',
+	chleby:'chleb', chleba:'chleb', chlebem:'chleb',
+	jajek:'jajka', jajkami:'jajka', jajkom:'jajka',
 	masla:'maslo', maslem:'maslo'
 };
 export function normalizeShoppingProductName(value:string):string {
@@ -36,6 +38,9 @@ function parseNumber(value:string):number|null {
 	return NUMBER_WORDS[normalized]??null;
 }
 function parseQuantity(text:string):ParsedShoppingItem|null {
+	// Unit words may be spoken without an explicit number: "kilogram mielonego".
+	const unitOnly=text.match(/^([\p{L}.]+)\s+(.+)$/u);
+	if(unitOnly){const unit=UNIT_ALIASES[normalizeToken(unitOnly[1])];if(unit)return{name:unitOnly[2].trim(),quantityInfo:`1 ${unit}`};}
 	const prefix=text.match(/^([\p{L}\d]+(?:[.,]\d+)?)\s+([\p{L}.]+)(?:\s+(?:de|du|des|d'|of))?\s+(.+)$/iu);
 	if(prefix){const amount=parseNumber(prefix[1]);const unit=UNIT_ALIASES[normalizeToken(prefix[2])];if(amount!==null&&unit)return{name:prefix[3].trim(),quantityInfo:`${amount} ${unit}`};}
 	const count=text.match(/^([\p{L}\d]+(?:[.,]\d+)?)\s+(.+)$/iu);

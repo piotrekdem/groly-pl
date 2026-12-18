@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseShoppingVoiceList } from './shoppingVoiceParser';
+import { normalizeShoppingProductName, parseShoppingVoiceList } from './shoppingVoiceParser';
 
 describe('parseShoppingVoiceList', () => {
 	it.each([
@@ -65,6 +65,22 @@ describe('parseShoppingVoiceList', () => {
 		expect(normalizeShoppingProductName('ziemniaków')).toBe('ziemniaki');
 		expect(normalizeShoppingProductName('bułek')).toBe('bulki');
 		expect(parseShoppingVoiceList('7up, 3Bit')).toEqual([{ name: '7up', quantityInfo: '' }, { name: '3Bit', quantityInfo: '' }]);
+	});
+	it('parses standalone spoken units as one unit', () => {
+		expect(parseShoppingVoiceList('kilogram mielonego, litr wody, karton mleka, kostka masła')).toEqual([
+			{ name: 'mielonego', quantityInfo: '1 kg' },
+			{ name: 'wody', quantityInfo: '1 l' },
+			{ name: 'mleka', quantityInfo: '1 karton' },
+			{ name: 'masła', quantityInfo: '1 kostka' }
+		]);
+	});
+	it('normalizes Polish catalog forms to searchable stems', () => {
+		expect(normalizeShoppingProductName('masła')).toBe('maslo');
+		expect(normalizeShoppingProductName('mleka')).toBe('mleko');
+		expect(normalizeShoppingProductName('bułek')).toBe('bulki');
+		expect(normalizeShoppingProductName('chleby')).toBe('chleb');
+		expect(normalizeShoppingProductName('ziemniaków')).toBe('ziemniaki');
+		expect(normalizeShoppingProductName('jajek')).toBe('jajka');
 	});
 	it('returns an empty list for empty input', () => {
 		expect(parseShoppingVoiceList('  ')).toEqual([]);

@@ -399,17 +399,18 @@
 		const tokens = normalized.split(' ').filter(token => token.length > 2);
 		if (!tokens.length) return null;
 		const ranked = products.map(product => {
-			const candidate = normalizeCatalogName(product.name);
-			const candidateTokens = candidate.split(' ').filter(token => token.length > 2);
-			const overlap = tokens.filter(token => candidateTokens.includes(token)).length;
-			return { product, score: overlap / Math.max(tokens.length, candidateTokens.length, 1) };
+			const candidateTokens = normalizeCatalogName(product.name).split(' ').filter(token => token.length > 2);
+			const overlap = tokens.filter(token => candidateTokens.some(candidate =>
+				candidate === token || (Math.min(candidate.length, token.length) >= 4 && (candidate.startsWith(token) || token.startsWith(candidate)))
+			)).length;
+			return { product, score: overlap / Math.max(tokens.length, 1) };
 		}).sort((a, b) => b.score - a.score);
 		return ranked[0]?.score >= 0.8 ? ranked[0].product : null;
 	}
 
 	$effect(() => {
 		const query = name.trim();
-		if (!query || !onSearchCatalog) {
+		if (!query) {
 			catalogProducts = [];
 			voiceCatalogMatches = [];
 			return;
@@ -419,14 +420,18 @@
 			try {
 				if (isMultiItem) {
 					voiceCatalogMatches = parsedItems.map(item => ({ ...item, product: null, status: 'searching' }));
-					const results = await Promise.all(parsedItems.map(async item => {
-						const products = await onSearchCatalog(item.name, controller.signal);
-						return { ...item, product: matchCatalogProduct(item.name, products), status: 'missing' as const };
-					}));
+					const response = await fetch('/api/shopping-hub', { signal: controller.signal });
+					if (!response.ok) throw new Error('Could not load shopping catalog');
+					const data = await response.json() as { products?: typeof catalogProducts };
+					const products = Array.isArray(data.products) ? data.products : [];
 					if (!controller.signal.aborted && name.trim() === query) {
-						voiceCatalogMatches = results.map(item => ({ ...item, status: item.product ? 'matched' : 'missing' }));
+						catalogProducts = products;
+						voiceCatalogMatches = parsedItems.map(item => {
+							const product = matchCatalogProduct(item.name, products);
+							return { ...item, product, status: product ? 'matched' as const : 'missing' as const };
+						});
 					}
-				} else {
+				} else if (onSearchCatalog) {
 					const results = await onSearchCatalog(query, controller.signal);
 					if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
 				}
@@ -439,7 +444,6 @@
 		}, 140);
 		return () => { clearTimeout(timer); controller.abort(); };
 	});
-
 	$effect(() => {
 		const query = name.trim();
 		if (!query || isMultiItem || !onSearchSuggestions) return;
@@ -1034,10 +1038,7 @@
 								<div class="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
 									style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
 									<span class="min-w-0 truncate" style="color: var(--color-on-surface)">
-										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{item.name}
-										{#if match?.product && match.product.name !== item.name}
-										<span class="block truncate" style="color: var(--color-on-surface-variant)">→ {match.product.name}</span>
-										{/if}
+										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{match?.product?.name ?? item.name}
 									</span>
 									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : match?.status === 'missing' ? 'var(--color-on-surface-variant)' : 'var(--color-on-surface-variant)'}">
 										{match?.status === 'matched' ? '✓ Katalog' : match?.status === 'missing' ? 'Nowy' : 'Szukam…'}
