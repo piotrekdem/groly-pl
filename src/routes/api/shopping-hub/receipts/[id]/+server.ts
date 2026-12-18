@@ -5,6 +5,7 @@ import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { parseShoppingCurrency, roundMoney, sumMoney } from '#lib/shoppingMoney';
 
 type ReceiptLine = { name: string; brand?: string | null; barcode?: string | null; unit?: string | null; price: number; quantity?: number };
 
@@ -17,6 +18,8 @@ export const PUT: RequestHandler = async (event) => {
 	const storeName = typeof body.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = Number(body.purchasedAt);
 	const lines = body.items as ReceiptLine[];
+	const requestedCurrency = body.currency == null ? null : parseShoppingCurrency(body.currency);
+	if (body.currency != null && !requestedCurrency) return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
 	if (!receiptId || !Number.isFinite(purchasedAt) || purchasedAt <= 0 || !Array.isArray(lines) || lines.length < 1 || lines.length > 100) {
 		return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
 	}
@@ -33,10 +36,11 @@ export const PUT: RequestHandler = async (event) => {
 	const existing = db.select().from(shoppingReceipts)
 		.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).get();
 	if (!existing) return Response.json({ error: 'Receipt not found' }, { status: 404 });
-	const total = lines.reduce((sum, line) => sum + line.price, 0);
+	const currency = requestedCurrency ?? parseShoppingCurrency(existing.currency) ?? 'EUR';
+	const total = sumMoney(lines.map(line => roundMoney(line.price)));
 	const updatedAt = Date.now();
 	db.transaction(tx => {
-		tx.update(shoppingReceipts).set({ storeName, purchasedAt, total })
+		tx.update(shoppingReceipts).set({ storeName, purchasedAt, total, currency })
 			.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).run();
 		tx.delete(shoppingReceiptItemSnapshots).where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();
 		tx.delete(shoppingPriceObservations)
@@ -65,10 +69,10 @@ export const PUT: RequestHandler = async (event) => {
 			if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: product.id, barcode, createdAt: updatedAt }).onConflictDoNothing().run();
 			tx.insert(shoppingPriceObservations).values({
 				id: generateId(16), userId: user!.id, productId: product.id, receiptId,
-				storeName, price: line.price, quantity: line.quantity ?? 1,
-				unit: line.unit?.trim() || product.unit, currency: 'EUR', purchasedAt, createdAt: updatedAt
+				storeName, price: roundMoney(line.price), quantity: line.quantity ?? 1,
+				unit: line.unit?.trim() || product.unit, currency, purchasedAt, createdAt: updatedAt
 			}).run();
 		}
 	});
-	return Response.json({ ok: true, receiptId, itemCount: lines.length, total });
+	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency });
 };

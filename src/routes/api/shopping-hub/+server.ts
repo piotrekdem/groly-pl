@@ -5,6 +5,7 @@ import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots } from '#lib/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { parseShoppingCurrency, roundMoney } from '#lib/shoppingMoney';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
@@ -104,11 +105,12 @@ export const PUT: RequestHandler = async (event) => {
 	const price = hasPrice ? Number(String(rawPrice).replace(',', '.')) : null;
 	const storeName = typeof body?.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = body?.purchasedAt == null || body.purchasedAt === '' ? Date.now() : Number(body.purchasedAt);
+	const currency = body.currency == null || body.currency === '' ? 'EUR' : parseShoppingCurrency(body.currency);
 	if (!id || !name || name.length > 160 ||
 		(body.brand != null && (typeof body.brand !== 'string' || body.brand.trim().length > 120)) ||
 		(body.unit != null && (typeof body.unit !== 'string' || body.unit.trim().length > 80)) ||
-		(hasPrice && (!Number.isFinite(price) || price! <= 0 || price! > 1000000)) ||
-		!Number.isFinite(purchasedAt) || purchasedAt <= 0) {
+		(hasPrice && (!Number.isFinite(price) || roundMoney(price!) <= 0 || price! > 1000000)) ||
+		!currency || !Number.isFinite(purchasedAt) || purchasedAt <= 0) {
 		return Response.json({ error: 'Invalid product details' }, { status: 400 });
 	}
 	const ts = Date.now();
@@ -120,7 +122,7 @@ export const PUT: RequestHandler = async (event) => {
 			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
 		if (hasPrice) tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId: user!.id, productId: id, receiptId: null,
-			storeName, price: price!, quantity: 1, unit, currency: 'EUR', purchasedAt, createdAt: ts
+			storeName, price: roundMoney(price!), quantity: 1, unit, currency: currency!, purchasedAt, createdAt: ts
 		}).run();
 		return true;
 	});

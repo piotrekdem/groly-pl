@@ -13,6 +13,7 @@
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { findExactCatalogProduct, parseShoppingInput } from '#lib/shoppingVoiceParser';
+	import { formatMoney, unitPrice } from '#lib/shoppingMoney';
 
 	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, onLoadCatalogNames = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
@@ -20,7 +21,7 @@
 		checklist?: { onSetDefault: (section: string | null) => Promise<void>; canManageSections: boolean; sections: ChecklistSection[]; defaultSectionId: string | null; lastSectionId: string | null };
 		suggestions?: string[];
 		onSearchSuggestions?: ((query: string, signal: AbortSignal) => Promise<string[]>) | null;
-		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>) | null;
+		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>) | null;
 		onLoadCatalogNames?: ((signal: AbortSignal) => Promise<string[]>) | null;
 		autoOpenScanner?: boolean;
 		autoOpenFavorites?: boolean;
@@ -83,8 +84,7 @@
 	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 	let destroyed = false;
 	let remoteSuggestions = $state<string[]>([]);
-	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>([]);
-	let catalogCurrency = $state('EUR');
+	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>([]);
 	let bottomOffset = $state(0);
 	let checklistViewport = $state<{ top: number; height: number; keyboardOpen: boolean } | null>(null);
 	let checklistFocusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -929,7 +929,7 @@
 									class="suggestion-chip flex-col !h-auto !max-w-full !items-start !rounded-xl !py-2 !px-3">
 									<span class="flex w-full items-center justify-between gap-3">
 										<span class="min-w-0 truncate font-semibold">{product.name}{#if product.brand} · {product.brand}{/if}</span>
-										<strong class="shrink-0 tabular-nums">{product.latestPrice ? new Intl.NumberFormat(undefined, { style: 'currency', currency: catalogCurrency }).format(product.latestPrice.price / Math.max(product.latestPrice.quantity, 1)) : '—'}</strong>
+										<strong class="shrink-0 tabular-nums">{product.latestPrice ? formatMoney(unitPrice(product.latestPrice.price, product.latestPrice.quantity) ?? product.latestPrice.price, product.latestPrice.currency ?? 'EUR', currentLang()) : '—'}</strong>
 									</span>
 									<span class="text-[10px] opacity-70">{product.latestPrice?.storeName ?? (product.unit ?? '')}{#if product.sourceUsername && !product.isOwn} · {product.sourceUsername}{/if}</span>
 								</button>

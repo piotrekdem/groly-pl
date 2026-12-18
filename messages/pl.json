@@ -1058,5 +1058,7 @@
   "voice_input_aborted": "Rozpoznawanie mowy zostało przerwane.",
   "voice_input_device_busy": "Mikrofon jest już używany przez inną aplikację.",
   "voice_input_error_prefix": "Błąd rozpoznawania mowy:",
-  "voice_input_listening": "Nasłuchiwanie…"
+  "voice_input_listening": "Nasłuchiwanie…",
+  "shopping_currency_label": "Waluta",
+  "shopping_price_optional_placeholder": "Cena — pozostaw puste, jeśli nieznana"
 }

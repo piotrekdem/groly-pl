@@ -1058,5 +1058,7 @@
   "voice_input_aborted": "Speech recognition was aborted.",
   "voice_input_device_busy": "The microphone is already being used by another application.",
   "voice_input_error_prefix": "Speech recognition error:",
-  "voice_input_listening": "Listening…"
+  "voice_input_listening": "Listening…",
+  "shopping_currency_label": "Currency",
+  "shopping_price_optional_placeholder": "Price — leave empty if unknown"
 }

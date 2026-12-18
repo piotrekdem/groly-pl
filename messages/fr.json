@@ -1058,5 +1058,7 @@
   "voice_input_aborted": "La reconnaissance vocale a été interrompue.",
   "voice_input_device_busy": "Le microphone est déjà utilisé par une autre application.",
   "voice_input_error_prefix": "Erreur de reconnaissance vocale :",
-  "voice_input_listening": "Écoute…"
+  "voice_input_listening": "Écoute…",
+  "shopping_currency_label": "Devise",
+  "shopping_price_optional_placeholder": "Prix — laisser vide si inconnu"
 }

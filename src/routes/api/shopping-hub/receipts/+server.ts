@@ -5,14 +5,17 @@ import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { parseShoppingCurrency, roundMoney, sumMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
 
 type ReceiptLine = { name: string; brand?: string | null; barcode?: string | null; unit?: string | null; price: number; quantity?: number };
 
-function validateReceipt(body: any): { storeName: string | null; purchasedAt: number; lines: ReceiptLine[] } | null {
+function validateReceipt(body: any): { storeName: string | null; purchasedAt: number; currency: ShoppingCurrency; lines: ReceiptLine[] } | null {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
 	const storeName = typeof body.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
 	const purchasedAt = Number(body.purchasedAt);
 	const lines = body.items as ReceiptLine[];
+	const currency = body.currency == null ? 'EUR' : parseShoppingCurrency(body.currency);
+	if (!currency) return null;
 	if (!Number.isFinite(purchasedAt) || purchasedAt <= 0 || !Array.isArray(lines) || lines.length < 1 || lines.length > 100) return null;
 	for (const line of lines) {
 		if (!line || typeof line.name !== 'string' || !line.name.trim() || line.name.length > 160 ||
@@ -22,10 +25,10 @@ function validateReceipt(body: any): { storeName: string | null; purchasedAt: nu
 			(line.unit !== undefined && line.unit !== null && (typeof line.unit !== 'string' || line.unit.length > 80)) ||
 			(line.barcode !== undefined && line.barcode !== null && (typeof line.barcode !== 'string' || (line.barcode.trim() !== '' && !/^\d{8,14}$/.test(line.barcode.trim()))))) return null;
 	}
-	return { storeName, purchasedAt, lines };
+	return { storeName, purchasedAt, currency, lines };
 }
 
-function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeName: string | null, purchasedAt: number, lines: ReceiptLine[], createdAt: number) {
+function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeName: string | null, purchasedAt: number, currency: ShoppingCurrency, lines: ReceiptLine[], createdAt: number) {
 	// Keep the in-memory catalog current while processing this receipt so repeated
 	// lines for the same newly-created product do not create duplicate products.
 	const catalog = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
@@ -51,8 +54,8 @@ function upsertReceiptLines(tx: any, userId: string, receiptId: string, storeNam
 		if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId, productId: product.id, barcode, createdAt }).onConflictDoNothing().run();
 		tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId, productId: product.id, receiptId,
-			storeName, price: line.price, quantity: line.quantity ?? 1,
-			unit: line.unit?.trim() || product.unit, currency: 'EUR', purchasedAt, createdAt
+			storeName, price: roundMoney(line.price), quantity: line.quantity ?? 1,
+			unit: line.unit?.trim() || product.unit, currency, purchasedAt, createdAt
 		}).run();
 	}
 }
@@ -62,16 +65,17 @@ export const POST: RequestHandler = async (event) => {
 	if (error) return error;
 	const parsed = validateReceipt(await event.request.json().catch(() => null));
 	if (!parsed) return Response.json({ error: 'Invalid receipt data' }, { status: 400 });
-	const { storeName, purchasedAt, lines } = parsed;
+	const { storeName, purchasedAt, currency, lines } = parsed;
 	const receiptId = generateId(16);
 	const createdAt = Date.now();
-	const total = lines.reduce((sum, line) => sum + line.price, 0);
+	// Each line price is the amount paid for that line; the total is rounded to cents.
+	const total = sumMoney(lines.map(line => roundMoney(line.price)));
 	db.transaction(tx => {
 		tx.insert(shoppingReceipts).values({
 			id: receiptId, userId: user!.id, storeName, purchasedAt, total,
-			currency: 'EUR', source: 'manual', status: 'confirmed', createdAt
+			currency, source: 'manual', status: 'confirmed', createdAt
 		}).run();
-		upsertReceiptLines(tx, user!.id, receiptId, storeName, purchasedAt, lines, createdAt);
+		upsertReceiptLines(tx, user!.id, receiptId, storeName, purchasedAt, currency, lines, createdAt);
 	});
-	return Response.json({ ok: true, receiptId, itemCount: lines.length, total }, { status: 201 });
+	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency }, { status: 201 });
 };

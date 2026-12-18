@@ -1058,5 +1058,7 @@
   "voice_input_aborted": "Die Spracherkennung wurde abgebrochen.",
   "voice_input_device_busy": "Das Mikrofon wird bereits von einer anderen Anwendung verwendet.",
   "voice_input_error_prefix": "Fehler bei der Spracherkennung:",
-  "voice_input_listening": "Höre zu…"
+  "voice_input_listening": "Höre zu…",
+  "shopping_currency_label": "Währung",
+  "shopping_price_optional_placeholder": "Preis – leer lassen, wenn unbekannt"
 }

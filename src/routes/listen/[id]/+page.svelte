@@ -57,6 +57,8 @@
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
+	import { formatMoney, formatQuantity, roundMoney, sumMoney, unitPrice } from '#lib/shoppingMoney';
+	import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 
 	const LISTVIEW_HINT_KEY = 'groly_listview_hint_dismissed';
 	const LOCATION_HINT_KEY = 'groly_location_hint_dismissed';
@@ -87,7 +89,8 @@
 	let checklistResetError = $state(false);
 	let resettingChecklistId = $state<string | null>(null);
 	let items = $state<Item[]>([]);
-	let latestShoppingPrices = $state<Record<string, number>>({});
+	// Latest unit price per normalised product name, in the currency it was paid in.
+	let latestShoppingPrices = $state<Record<string, { price: number; currency: string }>>({});
 	let userPermission = $state<'owner' | 'write' | 'read'>('write');
 	let onlyOpen = $state(false);
 	const hasChecklistFooter = $derived(isChecklist && (userPermission !== 'read' || items.length > 0));
@@ -309,20 +312,27 @@
 		return match ? Number(match[1].replace(',', '.')) : null;
 	}
 
-	function priceForItem(item: Item): number | null {
-		return latestShoppingPrices[item.name.trim().toLocaleLowerCase()] ?? null;
+	function priceForItem(item: Item): { price: number; currency: string } | null {
+		return latestShoppingPrices[normalizeShoppingProductName(item.name)] ?? null;
 	}
 
 	function estimatedLineTotal(item: Item): number | null {
 		const price = priceForItem(item);
 		const quantity = quantityForEstimate(item);
-		return price === null || quantity === null ? null : price * quantity;
+		return price === null || quantity === null ? null : roundMoney(price.price * quantity);
 	}
+
+	const shoppingMoney = (value: number, currency: string) => formatMoney(value, currency, currentLang());
 
 	const estimatedCart = $derived.by(() => {
 		const priced = openItems.map(item => ({ price: priceForItem(item), total: estimatedLineTotal(item), quantity: quantityForEstimate(item) }));
+		// Amounts in different currencies are never added together.
+		const byCurrency = new Map<string, number[]>();
+		for (const entry of priced) {
+			if (entry.price && entry.total !== null) byCurrency.set(entry.price.currency, [...(byCurrency.get(entry.price.currency) ?? []), entry.total]);
+		}
 		return {
-			total: priced.reduce((sum, entry) => sum + (entry.total ?? 0), 0),
+			totals: [...byCurrency.entries()].map(([currency, values]) => ({ currency, total: sumMoney(values) })),
 			withoutPrice: priced.filter(entry => entry.price === null).length,
 			unknownQuantity: priced.filter(entry => entry.price !== null && entry.quantity === null).length,
 			pricedCount: priced.filter(entry => entry.total !== null).length
@@ -334,11 +344,10 @@
 			const response = await fetch('/api/shopping-hub', { cache: 'no-store' });
 			if (!response.ok) return;
 			const hub = await response.json();
-			const next: Record<string, number> = {};
+			const next: Record<string, { price: number; currency: string }> = {};
 			for (const product of hub.products ?? []) {
-				if (product.latestPrice && product.latestPrice.quantity > 0) {
-					next[String(product.name).trim().toLocaleLowerCase()] = Number(product.latestPrice.price) / Number(product.latestPrice.quantity);
-				}
+				const price = product.latestPrice ? unitPrice(Number(product.latestPrice.price), Number(product.latestPrice.quantity)) : null;
+				if (price !== null) next[normalizeShoppingProductName(String(product.name))] = { price, currency: String(product.latestPrice.currency ?? 'EUR') };
 			}
 			latestShoppingPrices = next;
 		} catch { /* Price estimates are optional; the shopping list remains usable. */ }
@@ -498,7 +507,7 @@
 		return Array.isArray(result.names) ? result.names.filter((value): value is string => typeof value === 'string') : [];
 	}
 
-	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null };
+	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null };
 	async function searchShoppingCatalog(query: string, signal: AbortSignal): Promise<ShoppingCatalogSuggestion[]> {
 		try {
 			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}&listId=${encodeURIComponent(listId ?? '')}`, { cache: 'no-store', signal });
@@ -1009,7 +1018,7 @@
 		{:else}
 			{#if !searchQuery.trim() && openItems.length > 0 && estimatedCart.pricedCount > 0}
 				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
-					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Szacunkowa suma koszyka' : 'Total estimé du panier'}</p><p class="text-xl font-bold tabular-nums">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedCart.total)}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{estimatedCart.pricedCount} {currentLang() === 'pl' ? 'wycenionych' : 'estimés'}</p>{#if estimatedCart.withoutPrice > 0}<p>{estimatedCart.withoutPrice} {currentLang() === 'pl' ? 'bez ceny' : 'sans prix'}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{estimatedCart.unknownQuantity} {currentLang() === 'pl' ? 'z nieznaną ilością' : 'quantité inconnue'}</p>{/if}</div></div>
+					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Szacunkowa suma koszyka' : 'Total estimé du panier'}</p><p class="text-xl font-bold tabular-nums">{estimatedCart.totals.map(entry => shoppingMoney(entry.total, entry.currency)).join(' + ')}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{estimatedCart.pricedCount} {currentLang() === 'pl' ? 'wycenionych' : 'estimés'}</p>{#if estimatedCart.withoutPrice > 0}<p>{estimatedCart.withoutPrice} {currentLang() === 'pl' ? 'bez ceny' : 'sans prix'}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{estimatedCart.unknownQuantity} {currentLang() === 'pl' ? 'z nieznaną ilością' : 'quantité inconnue'}</p>{/if}</div></div>
 				</section>
 			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
@@ -1040,7 +1049,7 @@
 									currentUsername={data.user?.username ?? null}
 									isFavorite={favoriteNames.has(item.name.toLowerCase())}
 								/>
-								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)} {currentLang() === 'pl' ? 'ostatnia cena' : 'dernier prix'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · {quantityForEstimate(item)} × {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}{/if}</p>{/if}
+								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)} {currentLang() === 'pl' ? 'ostatnia cena' : 'dernier prix'}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · ×{formatQuantity(quantityForEstimate(item)!, currentLang())} = {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}{/if}</p>{/if}
 							</div>
 						{/each}
 					</div>
@@ -1062,7 +1071,7 @@
 							currentUsername={data.user?.username ?? null}
 							isFavorite={favoriteNames.has(item.name.toLowerCase())}
 						/>
-						{#if priceForItem(item) !== null}<p class="mt-1 text-center text-[11px] font-semibold tabular-nums" style="color: var(--color-primary)">{new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(priceForItem(item)!)}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1}<span class="font-normal"> · {new Intl.NumberFormat(currentLang() === 'pl' ? 'pl-PL' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(estimatedLineTotal(item)!)}</span>{/if}</p>{/if}
+						{#if priceForItem(item) !== null}<p class="mt-1 text-center text-[11px] font-semibold tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1}<span class="font-normal"> · {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}</span>{/if}</p>{/if}
 						</div>
 					{/each}
 					{#if !reverseShoppingGrid}

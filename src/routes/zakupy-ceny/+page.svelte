@@ -3,6 +3,8 @@
 	import { currentLang } from '#lib/i18n.svelte';
 	import { shoppingHubText } from '#lib/shoppingHubI18n';
 	import { normalizeProductText } from '#lib/productText';
+	import { t } from '#lib/i18n.svelte';
+	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
@@ -53,13 +55,26 @@
 	let productBarcode = $state('');
 	let productUnit = $state('');
 	let storeName = $state('');
+	// Last currency used on a receipt or price, otherwise PLN for Polish and EUR for other languages.
+	const preferredCurrency = $derived<ShoppingCurrency>(
+		parseShoppingCurrency(data.receipts[0]?.currency) ??
+		parseShoppingCurrency([...data.products].flatMap(product => product.latestPrice ? [product.latestPrice] : []).sort((a, b) => b.createdAt - a.createdAt)[0]?.currency) ??
+		defaultShoppingCurrency(currentLang()));
+	let receiptCurrencyChoice = $state<ShoppingCurrency | null>(null);
+	let receiptEditCurrency = $state<ShoppingCurrency>('EUR');
+	let productEditCurrencyChoice = $state<ShoppingCurrency | null>(null);
+	const receiptCurrency = $derived(receiptCurrencyChoice ?? preferredCurrency);
+	const productEditCurrency = $derived(productEditCurrencyChoice ?? preferredCurrency);
 	const now = new Date();
 	const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 	const localTime = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 	let receiptDate = $state(localDate(now));
 	let receiptTime = $state(localTime(now));
 	let receiptLines = $state('');
-	const money = (value: number) => new Intl.NumberFormat(currentLang(), { style: 'currency', currency: 'EUR' }).format(value);
+	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
+	const qty = (value: number) => formatQuantity(value, currentLang());
+	// Price of one unit; falls back to the line price when the quantity is unknown.
+	const perUnit = (price: { price: number; quantity: number }) => unitPrice(price.price, price.quantity) ?? price.price;
 	const dateText = (value: number) => displayDate(new Date(value), { day: 'numeric', month: 'short', year: 'numeric' }, currentLang());
 	const dateTimeText = (value: number) => `${dateText(value)} · ${displayTime(value, currentLang())}`;
 	const dateInput = (value: number) => localDate(new Date(value));
@@ -91,7 +106,9 @@
 		(b.latestPrice?.purchasedAt ?? b.createdAt) - (a.latestPrice?.purchasedAt ?? a.createdAt) ||
 		a.name.localeCompare(b.name)
 	));
-	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
+	// The chart shows one currency: that of the product's latest price.
+	const chartCurrency = $derived(selectedProduct?.latestPrice?.currency ?? null);
+	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => (chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000) && price.currency === chartCurrency).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
 
 	// Compare only observations recorded in the same unit and currency.
 	const storeComparisons = $derived.by(() => {
@@ -108,13 +125,13 @@
 		return [...groups.entries()].map(([key, prices]) => {
 			const sorted = prices.slice().sort((a,b) => b.purchasedAt-a.purchasedAt || b.createdAt-a.createdAt);
 			const latest = sorted[0];
-			return { key, store: latest.storeName!, unit: unitKey(latest.unit), currency: latest.currency, latestPrice: latest.price/latest.quantity, date: latest.purchasedAt, observations: prices.length };
+			return { key, store: latest.storeName!, unit: unitKey(latest.unit), currency: latest.currency, latestPrice: perUnit(latest), date: latest.purchasedAt, observations: prices.length };
 		}).sort((a,b) => a.latestPrice-b.latestPrice);
 	});
 	const bestStorePrice = $derived(storeComparisons.length ? storeComparisons[0] : null);
 	const chartPoints = $derived.by(() => {
 		if (!chartHistory.length) return '';
-		const values = chartHistory.map(price => price.price / Math.max(price.quantity, 1));
+		const values = chartHistory.map(perUnit);
 		const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
 		return values.map((value, index) => {
 			const x = chartHistory.length === 1 ? 50 : 12 + index * 276 / (chartHistory.length - 1);
@@ -124,8 +141,8 @@
 	});
 	const priceChange = (product: Product) => {
 		const history = product.priceHistory;
-		if (history.length < 2) return null;
-		return (history[0].price / history[0].quantity) - (history[1].price / history[1].quantity);
+		if (history.length < 2 || history[0].currency !== history[1].currency) return null;
+		return perUnit(history[0]) - perUnit(history[1]);
 	};
 	const rangeLabel = (range: string) => range === 'all' ? (shoppingHubText('Cała historia', 'Tout')) : range === '7' ? (shoppingHubText('7 dni', '7 jours')) : range === '30' ? (shoppingHubText('30 dni', '30 jours')) : range === '90' ? (shoppingHubText('3 miesiące', '3 mois')) : range === '180' ? (shoppingHubText('6 miesięcy', '6 mois')) : (shoppingHubText('Rok', '1 an'));
 
@@ -157,7 +174,7 @@
 			if (!response.ok) throw new Error(result.error ?? 'Save failed');
 			const scannedPrice = productEditPrice.trim();
 			if (scannedPrice) {
-				const priceResponse = await fetch('/api/shopping-hub', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, name: result.name ?? productName, brand: result.brand ?? productBrand, unit: result.unit ?? productUnit, price: scannedPrice, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined }) });
+				const priceResponse = await fetch('/api/shopping-hub', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, name: result.name ?? productName, brand: result.brand ?? productBrand, unit: result.unit ?? productUnit, price: scannedPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined }) });
 				const priceResult = await priceResponse.json();
 				if (!priceResponse.ok) throw new Error(priceResult.error ?? 'Price save failed');
 			}
@@ -209,7 +226,7 @@
 		try {
 			const response = await fetch('/api/shopping-hub', {
 				method: 'PUT', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
+				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
 			});
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Update failed');
@@ -320,19 +337,20 @@
 	const receiptItems = $derived(parsedReceiptLines.flatMap(row => row.item ? [row.item] : []));
 	const receiptEditItems = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [row.item] : []));
 
-	function unusualPrice(item: ParsedReceiptItem) {
+	function unusualPrice(item: ParsedReceiptItem, currency: ShoppingCurrency) {
 		const key = normalizeProductText(item.name);
 		const product = key ? data.products.find(candidate => normalizeProductText(candidate.name) === key) : undefined;
-		if (!product || !product.priceHistory.length) return null;
-		const latest = [...product.priceHistory].sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt)[0];
-		const previousUnitPrice = latest.price / Math.max(latest.quantity, 1);
-		const currentUnitPrice = item.price / Math.max(item.quantity, 1);
+		const history = product?.priceHistory.filter(price => price.currency === currency) ?? [];
+		if (!history.length) return null;
+		const latest = [...history].sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt)[0];
+		const previousUnitPrice = perUnit(latest);
+		const currentUnitPrice = perUnit(item);
 		if (previousUnitPrice <= 0) return null;
 		const change = (currentUnitPrice - previousUnitPrice) / previousUnitPrice;
-		return Math.abs(change) >= 0.45 ? { change, previousUnitPrice, currentUnitPrice } : null;
+		return Math.abs(change) >= 0.45 ? { change, previousUnitPrice, currentUnitPrice, currency } : null;
 	}
-	const receiptPriceWarnings = $derived(parsedReceiptLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item) }] : []).filter(entry => entry.warning));
-	const receiptEditPriceWarnings = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item) }] : []).filter(entry => entry.warning));
+	const receiptPriceWarnings = $derived(parsedReceiptLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item, receiptCurrency) }] : []).filter(entry => entry.warning));
+	const receiptEditPriceWarnings = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [{ name: row.item.name, warning: unusualPrice(row.item, receiptEditCurrency) }] : []).filter(entry => entry.warning));
 
 
 	async function addReceipt(event: SubmitEvent) {
@@ -345,7 +363,7 @@
 		}
 		saving = true; error = ''; notice = '';
 		try {
-			const response = await fetch('/api/shopping-hub/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeName, purchasedAt: new Date(`${receiptDate}T${receiptTime}`).getTime(), items }) });
+			const response = await fetch('/api/shopping-hub/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeName, purchasedAt: new Date(`${receiptDate}T${receiptTime}`).getTime(), currency: receiptCurrency, items }) });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Import failed');
 			receiptLines = ''; storeName = '';
@@ -359,6 +377,7 @@
 	async function beginReceiptEdit(receipt: Receipt) {
 		editingReceiptId = receipt.id;
 		receiptEditStoreName = receipt.storeName ?? '';
+		receiptEditCurrency = parseShoppingCurrency(receipt.currency) ?? preferredCurrency;
 		const purchased = new Date(receipt.purchasedAt);
 		receiptEditDate = localDate(purchased);
 		receiptEditTime = localTime(purchased);
@@ -379,7 +398,7 @@
 		try {
 			const response = await fetch(`/api/shopping-hub/receipts/${editingReceiptId}`, {
 				method: 'PUT', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), items })
+				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), currency: receiptEditCurrency, items })
 			});
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Update failed');
@@ -424,7 +443,7 @@
 					</div>
 					<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
 						<h4 class="text-sm font-semibold">{shoppingHubText('Dodaj cenę (opcjonalnie)', 'Ajouter un prix (facultatif)')}</h4>
-						<div><label class="mb-1 block text-xs font-medium" for="edit-product-price">{shoppingHubText('Cena', 'Prix')} (€)</label><input id="edit-product-price" class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Pozostaw puste, jeśli nie znasz ceny', 'Laisser vide si le prix est inconnu')}/></div>
+						<div class="grid grid-cols-[1fr_6rem] gap-2"><div><label class="mb-1 block text-xs font-medium" for="edit-product-price">{shoppingHubText('Cena', 'Prix')}</label><input id="edit-product-price" class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Pozostaw puste, jeśli nie znasz ceny', 'Laisser vide si le prix est inconnu')}/></div><div><label class="mb-1 block text-xs font-medium" for="edit-product-currency">{t.shopping_currency_label}</label><select id="edit-product-currency" class="hub-input" aria-label={t.shopping_currency_label} value={productEditCurrency} onchange={(e) => productEditCurrencyChoice = e.currentTarget.value as ShoppingCurrency}>{#each SHOPPING_CURRENCIES as code}<option value={code}>{code}</option>{/each}</select></div></div>
 						<div class="grid grid-cols-2 gap-2">
 							<div><label class="mb-1 block text-xs font-medium" for="edit-product-store">{shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}</label><input id="edit-product-store" class="hub-input" bind:value={productEditStore} maxlength="100"/></div>
 							<div><label class="mb-1 block text-xs font-medium" for="edit-product-date">{shoppingHubText('Data (opcjonalnie)', 'Date (facultative)')}</label><input id="edit-product-date" class="hub-input" type="date" bind:value={productEditDate}/></div>
@@ -448,7 +467,7 @@
 								<span class="mt-1 block text-xs" style="color: var(--color-on-surface-variant)">{candidate.product.latestPrice?.storeName ?? (shoppingHubText('Cena bez sklepu', 'Prix sans magasin'))} · {candidate.product.latestPrice ? dateTimeText(candidate.product.latestPrice.purchasedAt) : (shoppingHubText('Brak historii cen', 'Aucun historique de prix'))} · {candidate.product.priceHistory.length} {shoppingHubText('cen', 'prix')}</span>
 							</span>
 							<span class="shrink-0 text-right">
-								<span class="block text-lg font-bold tabular-nums">{candidate.product.latestPrice ? money(candidate.product.latestPrice.price / Math.max(candidate.product.latestPrice.quantity, 1)) : '—'}</span>
+								<span class="block text-lg font-bold tabular-nums">{candidate.product.latestPrice ? money(perUnit(candidate.product.latestPrice), candidate.product.latestPrice.currency) : '—'}</span>
 								<span class="block text-[10px]" style="color: var(--color-on-surface-variant)">{shoppingHubText('ostatnia cena', 'dernier prix')}</span>
 							</span>
 						</button>
@@ -463,7 +482,7 @@
 							</div>
 							<div><p class="text-xs font-semibold mb-1">{shoppingHubText('Historia cen, która zostanie połączona', 'Historique des prix qui sera fusionné')}</p>
 								{#each [...selectedProduct.priceHistory.map(price => ({...price, sourceName: selectedProduct.name})), ...mergeTarget.priceHistory.map(price => ({...price, sourceName: mergeTarget.name}))].sort((a,b) => b.purchasedAt-a.purchasedAt) as price}
-									<div class="flex justify-between gap-2 border-t py-1.5 text-xs" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate">{price.sourceName} · {price.storeName ?? (shoppingHubText('Bez sklepu', 'Sans magasin'))} · {dateText(price.purchasedAt)}</span><strong class="shrink-0">{money(price.price / Math.max(price.quantity,1))}</strong></div>
+									<div class="flex justify-between gap-2 border-t py-1.5 text-xs" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate">{price.sourceName} · {price.storeName ?? (shoppingHubText('Bez sklepu', 'Sans magasin'))} · {dateText(price.purchasedAt)}</span><strong class="shrink-0">{money(perUnit(price), price.currency)}</strong></div>
 								{:else}<p class="text-xs">{shoppingHubText('Brak zapisanych cen.', 'Aucun prix enregistré.')}</p>{/each}
 							</div>
 							<div><p class="text-xs font-semibold">{shoppingHubText('Kody EAN po scaleniu', 'Codes EAN après fusion')}</p><p class="text-xs break-all">{[...new Set([...(selectedProduct.barcodes ?? []), ...(mergeTarget.barcodes ?? [])])].join(' · ') || '—'}</p></div>
@@ -484,8 +503,8 @@
 					<input class="hub-input min-w-0" placeholder={shoppingHubText('Dodaj kolejny kod kreskowy', 'Ajouter un autre code-barres')} bind:value={newProductBarcode} inputmode="numeric" maxlength="14"/>
 					<button class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving || !newProductBarcode.trim()}>{shoppingHubText('Dodaj kod', 'Ajouter')}</button>
 				</form>
-				<div class="mt-4 flex items-end justify-between"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Ostatnia cena jednostkowa', 'Dernier prix unitaire')}</p><p class="text-3xl font-bold tabular-nums">{selectedProduct.latestPrice ? money(selectedProduct.latestPrice.price / selectedProduct.latestPrice.quantity) : '—'}</p></div>
-					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!))}</span>{/if}
+				<div class="mt-4 flex items-end justify-between"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Ostatnia cena jednostkowa', 'Dernier prix unitaire')}</p><p class="text-3xl font-bold tabular-nums">{selectedProduct.latestPrice ? money(perUnit(selectedProduct.latestPrice), selectedProduct.latestPrice.currency) : '—'}</p></div>
+					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!), selectedProduct.priceHistory[0].currency)}</span>{/if}
 				</div>
 				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{selectedProduct.latestPrice?.storeName ?? '—'} · {selectedProduct.latestPrice ? dateTimeText(selectedProduct.latestPrice.purchasedAt) : '—'}</p>
 			</section>
@@ -494,14 +513,14 @@
 				{#if bestStorePrice}
 					<div class="mt-3 rounded-xl p-3" style="background: color-mix(in srgb, #16a34a 10%, var(--color-surface))">
 						<p class="text-xs font-semibold" style="color: #16a34a">{shoppingHubText('Najniższa znana cena', 'Meilleur prix connu')}</p>
-						<div class="mt-1 flex items-baseline justify-between gap-2"><strong class="text-2xl tabular-nums">{money(bestStorePrice.latestPrice)}</strong><span class="text-sm font-semibold">{bestStorePrice.store}</span></div>
+						<div class="mt-1 flex items-baseline justify-between gap-2"><strong class="text-2xl tabular-nums">{money(bestStorePrice.latestPrice, bestStorePrice.currency)}</strong><span class="text-sm font-semibold">{bestStorePrice.store}</span></div>
 						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{dateText(bestStorePrice.date)} · {bestStorePrice.observations} {shoppingHubText('zapisanych cen', 'prix enregistrés')} · / {bestStorePrice.unit}</p>
 					</div>
 					<div class="mt-2 space-y-1">
 						{#each storeComparisons as comparison}
 							<div class="flex items-center justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)">
 								<div class="min-w-0"><p class="truncate text-sm font-medium">{comparison.store}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateText(comparison.date)} · {comparison.observations} {shoppingHubText('cen', 'prix')}</p></div>
-								<strong class="shrink-0 tabular-nums">{money(comparison.latestPrice)} / {comparison.unit}</strong>
+								<strong class="shrink-0 tabular-nums">{money(comparison.latestPrice, comparison.currency)} / {comparison.unit}</strong>
 							</div>
 						{/each}
 					</div>
@@ -520,7 +539,7 @@
 							{#if chartHistory.length > 1}<polyline points={chartPoints} fill="none" stroke="var(--color-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>{/if}
 							{#each chartHistory as price, i}
 								{@const coords = chartPoints.split(' ')[i]?.split(',') ?? ['50','50']}
-								<circle cx={coords[0]} cy={coords[1]} r="4" fill="var(--color-primary)" stroke="var(--color-surface-container)" stroke-width="2"><title>{money(price.price / price.quantity)} · {price.storeName ?? '—'} · {dateTimeText(price.purchasedAt)}</title></circle>
+								<circle cx={coords[0]} cy={coords[1]} r="4" fill="var(--color-primary)" stroke="var(--color-surface-container)" stroke-width="2"><title>{money(perUnit(price), price.currency)} · {price.storeName ?? '—'} · {dateTimeText(price.purchasedAt)}</title></circle>
 							{/each}
 						</svg>
 						<div class="mt-2 flex justify-between text-[10px]" style="color: var(--color-on-surface-variant)"><span>{dateText(chartHistory[0].purchasedAt)}</span><span>{dateText(chartHistory[chartHistory.length - 1].purchasedAt)}</span></div>
@@ -531,7 +550,7 @@
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<h3 class="mb-2 font-semibold">{shoppingHubText('Poprzednie zakupy', 'Achats précédents')}</h3>
 				{#each selectedProduct.priceHistory as price}
-					<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div><p class="text-sm font-medium">{price.storeName ?? (shoppingHubText('Sklep nieznany', 'Magasin inconnu'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(price.purchasedAt)} · {price.quantity} {price.unit ?? selectedProduct.unit ?? ''}</p></div><p class="text-sm font-bold tabular-nums">{money(price.price / price.quantity)}</p></div>
+					<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div><p class="text-sm font-medium">{price.storeName ?? (shoppingHubText('Sklep nieznany', 'Magasin inconnu'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(price.purchasedAt)} · {qty(price.quantity)} {price.unit ?? selectedProduct.unit ?? ''}</p></div><p class="text-sm font-bold tabular-nums">{money(perUnit(price), price.currency)}</p></div>
 				{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak historii cen.', 'Aucun historique.')}</p>{/each}
 			</section>
 		{:else if selectedReceipt}
@@ -540,14 +559,14 @@
 			{#if notice}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</h2>
-				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {shoppingHubText('pozycji', 'articles')}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total)}</strong></div>
+				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {shoppingHubText('pozycji', 'articles')}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total, selectedReceipt.currency)}</strong></div>
 					<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => beginReceiptEdit(selectedReceipt)}>{shoppingHubText('Edytuj paragon', 'Modifier le ticket')}</button>
 				</div>
 			</section>
 			{#if editingReceiptId === selectedReceipt.id}
 				<form class="mt-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveReceiptEdit}>
 					<h3 class="font-semibold">{shoppingHubText('Popraw dane paragonu', 'Modifier le ticket')}</h3>
-					<input class="hub-input" aria-label={shoppingHubText('Sklep', 'Magasin')} placeholder={shoppingHubText('Sklep', 'Magasin')} bind:value={receiptEditStoreName}/>
+					<div class="grid grid-cols-[1fr_6rem] gap-2"><input class="hub-input" aria-label={shoppingHubText('Sklep', 'Magasin')} placeholder={shoppingHubText('Sklep', 'Magasin')} bind:value={receiptEditStoreName}/><select id="edit-receipt-currency" class="hub-input" aria-label={t.shopping_currency_label} bind:value={receiptEditCurrency}>{#each SHOPPING_CURRENCIES as code}<option value={code}>{code}</option>{/each}</select></div>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-date">{shoppingHubText('Data zakupów', 'Date des achats')}</label><input id="edit-receipt-date" class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-time">{shoppingHubText('Godzina', 'Heure')}</label><input id="edit-receipt-time" class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
 					<label class="block text-xs font-medium" for="edit-receipt-lines">{shoppingHubText('Pozycje — cena na końcu wiersza, bez średników', 'Articles — prix à la fin de chaque ligne, sans séparateurs')}</label>
 					<textarea id="edit-receipt-lines" class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
@@ -555,7 +574,7 @@
 						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
 							<p class="text-sm font-semibold">{shoppingHubText('Uwaga: nietypowa cena', 'Attention : prix inhabituel')}</p>
 							{#each receiptEditPriceWarnings as entry}
-								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice)} / {shoppingHubText('poprzednio', 'précédemment')} {money(entry.warning!.previousUnitPrice)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {shoppingHubText('Zapis jest nadal możliwy.', 'Vous pouvez toujours enregistrer.')}</p>
+								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice, entry.warning!.currency)} / {shoppingHubText('poprzednio', 'précédemment')} {money(entry.warning!.previousUnitPrice, entry.warning!.currency)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {shoppingHubText('Zapis jest nadal możliwy.', 'Vous pouvez toujours enregistrer.')}</p>
 							{/each}
 						</div>
 					{/if}
@@ -565,7 +584,7 @@
 				<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h3 class="mb-2 font-semibold">{shoppingHubText('Pozycje paragonu', 'Articles du ticket')}</h3>
 					{#each selectedReceipt.items as item}
-						<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{item.quantity} {item.unit ?? ''} × {money(item.price / item.quantity)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price)}</p></div>
+						<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{qty(item.quantity)} {item.unit ?? ''} × {money(perUnit(item), item.currency)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price, item.currency)}</p></div>
 					{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak zapisanych pozycji.', 'Aucun article enregistré.')}</p>{/each}
 				</section>
 			{/if}
@@ -596,21 +615,21 @@
 						{#if sharedData.prices.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępnione ostatnie ceny', 'Derniers prix partagés')} ({sharedData.prices.length})</h3>
 								{#each sharedData.prices as price}
-									<div class="flex justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{price.productName ?? (shoppingHubText('Produkt', 'Produit'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{price.sourceUsername ?? ''} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</p></div><strong class="shrink-0 text-sm">{money(price.price / Math.max(price.quantity, 1))}</strong></div>
+									<div class="flex justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{price.productName ?? (shoppingHubText('Produkt', 'Produit'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{price.sourceUsername ?? ''} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</p></div><strong class="shrink-0 text-sm">{money(perUnit(price), price.currency)}</strong></div>
 								{/each}
 							</div>
 						{/if}
 						{#if sharedData.receipts.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępnione paragony', 'Tickets partagés')} ({sharedData.receipts.length})</h3>
 								{#each sharedData.receipts as receipt}
-									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><div class="flex justify-between gap-2"><p class="text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))} · {receipt.sourceUsername ?? ''}</p><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong></div><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.items.length} {shoppingHubText('pozycji', 'articles')}</p>{#each receipt.items as item}<p class="ml-2 mt-1 text-xs">{item.productName} · {money(item.price / Math.max(item.quantity, 1))} × {item.quantity}</p>{/each}</div>
+									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><div class="flex justify-between gap-2"><p class="text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))} · {receipt.sourceUsername ?? ''}</p><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total, receipt.currency)}</strong></div><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.items.length} {shoppingHubText('pozycji', 'articles')}</p>{#each receipt.items as item}<p class="ml-2 mt-1 text-xs">{item.productName} · {money(perUnit(item), receipt.currency)} × {qty(item.quantity)}</p>{/each}</div>
 								{/each}
 							</div>
 						{/if}
 						{#if sharedData.history.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępniona historia zakupów', 'Historique partagé')} ({sharedData.history.length})</h3>
 								{#each sharedData.history.slice(0, 20) as entry}
-									<div class="flex justify-between gap-2 border-t py-1.5" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate text-xs">{entry.productName ?? '—'} · {entry.sourceUsername ?? ''} · {dateText(entry.purchasedAt)}</span><strong class="shrink-0 text-xs">{money(entry.price / Math.max(entry.quantity, 1))}</strong></div>
+									<div class="flex justify-between gap-2 border-t py-1.5" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate text-xs">{entry.productName ?? '—'} · {entry.sourceUsername ?? ''} · {dateText(entry.purchasedAt)}</span><strong class="shrink-0 text-xs">{money(perUnit(entry), entry.currency)}</strong></div>
 								{/each}
 							</div>
 						{/if}
@@ -621,7 +640,7 @@
 					<div class="mt-3 grid grid-cols-2 gap-2"><input class="hub-input" placeholder={shoppingHubText('Szukaj sklepu…', 'Rechercher un magasin…')} bind:value={receiptSearch}/><select class="hub-select" bind:value={receiptRange}><option value="all">{shoppingHubText('Wszystkie daty', 'Toutes les dates')}</option><option value="7">{shoppingHubText('7 dni', '7 jours')}</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois', currentLang(), 'months', 'Monate')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
 					{#if loading}<p class="py-5 text-center text-sm">{shoppingHubText('Ładowanie…', 'Chargement…', currentLang(), 'Loading…', 'Wird geladen…')}</p>{:else}
 						{#each filteredReceipts as receipt}
-							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.itemCount} {shoppingHubText('produktów', 'articles')}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
+							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedReceiptId = receipt.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.itemCount} {shoppingHubText('produktów', 'articles')}</p></div><div class="flex shrink-0 items-center gap-2"><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total, receipt.currency)}</strong><span style="color: var(--color-on-surface-variant)">›</span></div></button>
 						{:else}<p class="py-5 text-center text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak pasujących paragonów.', 'Aucun ticket correspondant.')}</p>{/each}
 					{/if}
 				</section>
@@ -637,7 +656,7 @@
 						</div>
 						<div class="border-t pt-3 space-y-3" style="border-color: var(--color-outline-variant)">
 							<h3 class="text-sm font-semibold">{shoppingHubText('Aktualna cena (opcjonalnie)', 'Prix actuel (facultatif)')}</h3>
-							<input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={shoppingHubText('Cena w € — pozostaw puste, jeśli nieznana', 'Prix en € — laisser vide si inconnu')}/>
+							<div class="grid grid-cols-[1fr_6rem] gap-2"><input class="hub-input" type="text" inputmode="decimal" bind:value={productEditPrice} placeholder={t.shopping_price_optional_placeholder}/><select id="new-product-currency" class="hub-input" aria-label={t.shopping_currency_label} value={productEditCurrency} onchange={(e) => productEditCurrencyChoice = e.currentTarget.value as ShoppingCurrency}>{#each SHOPPING_CURRENCIES as code}<option value={code}>{code}</option>{/each}</select></div>
 							<div class="grid grid-cols-2 gap-2"><input class="hub-input" bind:value={productEditStore} placeholder={shoppingHubText('Sklep (opcjonalnie)', 'Magasin (facultatif)')}/><input class="hub-input" type="date" bind:value={productEditDate} aria-label={shoppingHubText('Data ceny', 'Date du prix')}/></div>
 							<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Podanie ceny zapisze nową obserwację w historii. Bez ceny produkt zostanie tylko dodany do katalogu.', 'Un prix renseigné ajoute une nouvelle observation. Sans prix, seul le produit sera ajouté au catalogue.', currentLang(), 'Adding a price saves a new price observation. Without a price, only the product is added to the catalog.', 'Mit Preis wird eine neue Preisbeobachtung gespeichert. Ohne Preis wird nur das Produkt zum Katalog hinzugefügt.')}</p>
 						</div>
@@ -648,7 +667,7 @@
 					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{shoppingHubText('Katalog produktów', 'Catalogue de produits')} ({data.products.length})</h2><select aria-label={shoppingHubText('Zakres dat dodania produktów', 'Période des produits')} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{shoppingHubText('Wszystkie', 'Tout')}</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">3 {shoppingHubText('miesiące', 'mois', currentLang(), 'months', 'Monate')}</option><option value="180">6 {shoppingHubText('miesięcy', 'mois', currentLang(), 'months', 'Monate')}</option><option value="365">{shoppingHubText('Rok', '1 an')}</option></select></div>
 					<div class="hub-product-list" aria-label={shoppingHubText('Lista produktów w katalogu', 'Liste des produits du catalogue')}>
 						{#each recentProducts as product (product.id)}
-							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(product.latestPrice.price / product.latestPrice.quantity) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!))}</p>{/if}</div></button>
+							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(perUnit(product.latestPrice), product.latestPrice.currency) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>
 						{:else}<p class="py-4 text-sm">{shoppingHubText('Brak produktów w wybranym okresie.', 'Aucun produit sur cette période.')}</p>{/each}
 					</div>
 				</section>
@@ -656,14 +675,14 @@
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
 					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{shoppingHubText('Dodaj paragon', 'Ajouter un ticket')}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {shoppingHubText('Paragony', 'Tickets')}</button></div>
 					<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Wersja prototypowa: wprowadź pozycje ręcznie. Skanowanie dodamy później.', 'Prototype : saisissez les articles manuellement. La numérisation viendra plus tard.', currentLang(), 'Prototype version: enter items manually. Receipt scanning will be added later.', 'Prototypversion: Positionen manuell eingeben. Das Scannen von Belegen folgt später.')}</p>
-					<input class="hub-input" placeholder={shoppingHubText('Sklep (np. E.Leclerc)', 'Magasin (ex. E.Leclerc)')} bind:value={storeName}/>
+					<div class="grid grid-cols-[1fr_6rem] gap-2"><input class="hub-input" placeholder={shoppingHubText('Sklep (np. E.Leclerc)', 'Magasin (ex. E.Leclerc)')} bind:value={storeName}/><select id="receipt-currency" class="hub-input" aria-label={t.shopping_currency_label} value={receiptCurrency} onchange={(e) => receiptCurrencyChoice = e.currentTarget.value as ShoppingCurrency}>{#each SHOPPING_CURRENCIES as code}<option value={code}>{code}</option>{/each}</select></div>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="receipt-date">{shoppingHubText('Data zakupów', 'Date des achats')}</label><input id="receipt-date" class="hub-input" type="date" bind:value={receiptDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="receipt-time">{shoppingHubText('Godzina zakupu', 'Heure des achats')}</label><input id="receipt-time" class="hub-input" type="time" bind:value={receiptTime} required/></div></div>
 					<label class="block text-xs font-medium" for="receipt-lines">{shoppingHubText('Pozycje paragonu', 'Articles du ticket')}</label><textarea id="receipt-lines" class="hub-input min-h-36 resize-y" bind:value={receiptLines} placeholder={shoppingHubText('Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20', 'Lait demi-écrémé 1 l 1,15&#10;Beurre 250 g 2,15&#10;Pain 3,20', currentLang(), 'Semi-skimmed milk 1 l 1.15&#10;Butter 250 g 2.15&#10;Bread 3.20', 'H-Milch 1 l 1,15&#10;Butter 250 g 2,15&#10;Brot 3,20')} required></textarea>
 					{#if receiptPriceWarnings.length}
 						<div class="rounded-xl p-3 space-y-2" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent); color: var(--color-on-surface)">
 							<p class="text-sm font-semibold">{shoppingHubText('Uwaga: nietypowa cena', 'Attention : prix inhabituel')}</p>
 							{#each receiptPriceWarnings as entry}
-								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice)} / {shoppingHubText('poprzednio', 'précédemment')} {money(entry.warning!.previousUnitPrice)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {shoppingHubText('Zapis jest nadal możliwy.', 'Vous pouvez toujours enregistrer.')}</p>
+								<p class="text-xs">{entry.name}: {money(entry.warning!.currentUnitPrice, entry.warning!.currency)} / {shoppingHubText('poprzednio', 'précédemment')} {money(entry.warning!.previousUnitPrice, entry.warning!.currency)} ({entry.warning!.change > 0 ? '+' : ''}{Math.round(entry.warning!.change * 100)}%). {shoppingHubText('Zapis jest nadal możliwy.', 'Vous pouvez toujours enregistrer.')}</p>
 							{/each}
 						</div>
 					{/if}
