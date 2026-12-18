@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findExactCatalogProduct, normalizeShoppingProductName, parseShoppingInput, parseShoppingVoiceList } from './shoppingVoiceParser';
 
 const voice = (input: string, catalogNames: string[] = []) => parseShoppingInput(input, { source: 'voice', catalogNames });
-const typed = (input: string) => parseShoppingInput(input, { source: 'typed' });
+const typed = (input: string, catalogNames: string[] = []) => parseShoppingInput(input, { source: 'typed', catalogNames });
 const item = (name: string, quantityInfo = '') => ({ name, quantityInfo });
 
 describe('voice input', () => {
@@ -102,12 +102,35 @@ describe('voice input', () => {
 });
 
 describe('typed input', () => {
-	it.each(['Sól i pieprz', 'Fish and chips', 'Salz und Pfeffer', 'Sel et poivre'])('keeps "%s" as one item', input => {
-		expect(typed(input)).toEqual([item(input)]);
+	it.each([
+		['Sól i pieprz', ['Sól i pieprz']],
+		['Fish and chips', ['Fish and chips']],
+		['Salz und Pfeffer', ['Salz und Pfeffer']],
+		['Sel et poivre', ['Sel et poivre']]
+	])('keeps "%s" as one item when that product is in the catalog', (input, catalog) => {
+		expect(typed(input, catalog)).toEqual([item(input)]);
 	});
 
-	it('splits only at commas, semicolons and new lines', () => {
-		expect(typed('Sól i pieprz, mleko; chleb\nmasło')).toEqual([item('Sól i pieprz'), item('mleko'), item('chleb'), item('masło')]);
+	it('splits at conjunctions when the phrase is not a catalog product', () => {
+		expect(typed('Sól i pieprz')).toEqual([item('Sól'), item('pieprz')]);
+		expect(typed('Fish and chips', ['Fish'])).toEqual([item('Fish'), item('chips')]);
+		expect(typed('Brot und Butter')).toEqual([item('Brot'), item('Butter')]);
+		expect(typed('Pain et beurre, mleko oraz chleb')).toEqual([item('Pain'), item('beurre'), item('mleko'), item('chleb')]);
+	});
+
+	it('keeps a catalog phrase together inside a longer pasted list', () => {
+		expect(typed('2 kg ziemniaków, Sól i pieprz, ser i szynka', ['sól i pieprz'])).toEqual([
+			item('ziemniaków', '2 kg'), item('Sól i pieprz'), item('ser'), item('szynka')
+		]);
+	});
+
+	it('splits at commas, semicolons and new lines', () => {
+		expect(typed('mleko; chleb\nmasło')).toEqual([item('mleko'), item('chleb'), item('masło')]);
+	});
+
+	it('splits before a quantity with a unit in the middle of a phrase', () => {
+		expect(typed('mleko 2 l jajka')).toEqual([item('mleko'), item('jajka', '2 l')]);
+		expect(typed('chleb 0,5 kg sera')).toEqual([item('chleb'), item('sera', '0.5 kg')]);
 	});
 
 	it('reads digit quantities before or after the name', () => {
@@ -116,9 +139,10 @@ describe('typed input', () => {
 		expect(typed('0,35 kg sera')).toEqual([item('sera', '0.35 kg')]);
 	});
 
-	it('does not interpret number words or bare trailing numbers', () => {
+	it('does not interpret number words or bare numbers after a name', () => {
 		expect(typed('dwa mleka')).toEqual([item('dwa mleka')]);
 		expect(typed('Pampers 4')).toEqual([item('Pampers 4')]);
+		expect(typed('Pampers 4 Maxi')).toEqual([item('Pampers 4 Maxi')]);
 		expect(typed('Piec chleba')).toEqual([item('Piec chleba')]);
 		expect(typed('7up')).toEqual([item('7up')]);
 	});

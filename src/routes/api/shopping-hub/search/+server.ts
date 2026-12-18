@@ -27,7 +27,8 @@ export const GET: RequestHandler = async (event) => {
 	const rawQuery = (event.url.searchParams.get('q') ?? '').trim();
 	const listId = (event.url.searchParams.get('listId') ?? '').trim();
 	// names=1 returns only the names of products the user may see (own and shared
-	// with consent). Voice input uses them locally to split dictated phrases.
+	// with consent). The add-item bar uses them locally to keep catalog phrases
+	// such as "Sól i pieprz" together while splitting the rest.
 	const namesOnly = event.url.searchParams.get('names') === '1';
 	if (!namesOnly && (rawQuery.length < 1 || rawQuery.length > 100)) return Response.json({ products: [] });
 	const query = normalizeShoppingProductName(rawQuery);

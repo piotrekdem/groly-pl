@@ -7,11 +7,13 @@ import { foldProductText, normalizeProductText } from '#lib/productText';
 export interface ParsedShoppingItem { name: string; quantityInfo: string; }
 
 /**
- * - `voice`: text dictated through the microphone. Conjunctions ("i", "and", "et",
- *   "und") separate items, number words are understood and Polish names are
- *   reduced to their base form.
- * - `typed`: text typed by hand. Only commas, semicolons and new lines separate
- *   items ("Sól i pieprz" stays one item) and only digit quantities are read.
+ * - `voice`: text dictated through the microphone. Number words and spoken units
+ *   are understood, Polish names are reduced to their base form and a known
+ *   product noun may start a new item when commas are missing.
+ * - `typed`: text typed or pasted by hand. Only digit quantities are read.
+ * Both split at commas, semicolons, new lines, before a mid-phrase quantity with a
+ * unit, and at conjunctions ("i", "oraz", "et", "and", "und") unless the words
+ * form an existing catalog name ("Sól i pieprz", "Fish and chips").
  */
 export type ShoppingInputSource = 'voice' | 'typed';
 
@@ -234,17 +236,17 @@ function displayName(words: string[], voice: boolean): string {
 		: base;
 }
 
-function parseVoiceSegment(segment: string, catalog: string[][], catalogHeads: Set<string>): ParsedShoppingItem[] {
+function parseSegment(segment: string, catalog: string[][], catalogHeads: Set<string>, voice: boolean): ParsedShoppingItem[] {
 	const words = segment.split(/\s+/).filter(Boolean);
-	while (words.length && COMMANDS.has(fold(words[0]))) words.shift();
+	if (voice) while (words.length && COMMANDS.has(fold(words[0]))) words.shift();
 
 	// Split at conjunctions, except inside a catalog name such as "sól i pieprz"
-	// and inside quantities such as "dwa i pół kilo".
+	// or "Fish and chips", and inside quantities such as "dwa i pół kilo".
 	const parts: string[][] = [[]];
 	for (let index = 0; index < words.length;) {
 		const catalogLength = catalogMatchLength(words, index, catalog);
 		if (catalogLength > 1) { parts[parts.length - 1].push(...words.slice(index, index + catalogLength)); index += catalogLength; continue; }
-		const quantity = readQuantity(words, index, true);
+		const quantity = readQuantity(words, index, voice);
 		if (quantity) { parts[parts.length - 1].push(...words.slice(index, quantity.next)); index = quantity.next; continue; }
 		if (CONJUNCTIONS.has(fold(words[index]))) { parts.push([]); index++; continue; }
 		parts[parts.length - 1].push(words[index]);
@@ -261,15 +263,16 @@ function parseVoiceSegment(segment: string, catalog: string[][], catalogHeads: S
 			let finalName = name;
 			let quantityInfo = quantity ? formatQuantity(quantity.amount, quantity.unit) : '';
 			if (!quantity) {
-				const trailing = readTrailingQuantity(name, true);
+				const trailing = readTrailingQuantity(name, voice);
 				if (trailing) { finalName = name.slice(0, -trailing.length); quantityInfo = formatQuantity(trailing.amount, trailing.unit); }
 			}
-			const text = displayName(finalName, true);
+			const text = displayName(finalName, voice);
 			if (text) items.push({ name: text, quantityInfo });
 		};
 		for (let index = 0; index < part.length;) {
-			const read = readQuantity(part, index, true);
-			if (read) {
+			const read = readQuantity(part, index, voice);
+			// Typed text: a bare number after a name is part of the name ("Pampers 4 Maxi").
+			if (read && (voice || !name.length || read.unit)) {
 				const atEnd = read.next >= part.length;
 				if (name.length && !quantity && atEnd) {
 					// Quantity after the name at the end of a phrase: "ziemniaki 5 kilo".
@@ -283,15 +286,19 @@ function parseVoiceSegment(segment: string, catalog: string[][], catalogHeads: S
 				continue;
 			}
 			const catalogLength = catalogMatchLength(part, index, catalog);
-			const previous = fold(part[index - 1] ?? '');
-			const startsProduct = catalogLength > 0 || isKnownProduct(part[index], catalogHeads);
-			if (name.length && hasHead && startsProduct && !PREPOSITIONS.has(previous)) {
-				flush();
-				name = []; quantity = null; hasHead = false;
+			if (voice) {
+				// Dictated text often lacks commas: a known product noun after another
+				// product noun starts a new item ("ziemniaków makaron").
+				const previous = fold(part[index - 1] ?? '');
+				const startsProduct = catalogLength > 0 || isKnownProduct(part[index], catalogHeads);
+				if (name.length && hasHead && startsProduct && !PREPOSITIONS.has(previous)) {
+					flush();
+					name = []; quantity = null; hasHead = false;
+				}
+				if (startsProduct) hasHead = true;
 			}
 			const length = Math.max(catalogLength, 1);
 			name.push(...part.slice(index, index + length));
-			if (startsProduct) hasHead = true;
 			index += length;
 		}
 		flush();
@@ -299,30 +306,14 @@ function parseVoiceSegment(segment: string, catalog: string[][], catalogHeads: S
 	return items;
 }
 
-function parseTypedSegment(segment: string): ParsedShoppingItem[] {
-	const words = segment.split(/\s+/).filter(Boolean);
-	if (!words.length) return [];
-	const prefix = readQuantity(words, 0, false);
-	if (prefix && prefix.next < words.length) {
-		return [{ name: words.slice(prefix.next).join(' '), quantityInfo: formatQuantity(prefix.amount, prefix.unit) }];
-	}
-	const trailing = readTrailingQuantity(words, false);
-	if (trailing) {
-		return [{ name: words.slice(0, -trailing.length).join(' '), quantityInfo: formatQuantity(trailing.amount, trailing.unit) }];
-	}
-	return [{ name: words.join(' '), quantityInfo: '' }];
-}
-
 export function parseShoppingInput(input: string, options: ParseShoppingInputOptions): ParsedShoppingItem[] {
 	const voice = options.source === 'voice';
-	const catalog = voice
-		? (options.catalogNames ?? []).map(name => normalizeShoppingProductName(name).split(' ').filter(Boolean)).filter(tokens => tokens.length)
-		: [];
+	const catalog = (options.catalogNames ?? []).map(name => normalizeShoppingProductName(name).split(' ').filter(Boolean)).filter(tokens => tokens.length);
 	const catalogHeads = new Set(catalog.filter(tokens => tokens.length === 1).map(tokens => tokens[0]));
 	// A comma followed by a digit is a decimal separator ("1,5 kg").
 	const segments = input.split(/\s*(?:,(?!\d)|;|\n)\s*/).map(part => part.trim()).filter(Boolean);
 	return segments
-		.flatMap(segment => voice ? parseVoiceSegment(segment, catalog, catalogHeads) : parseTypedSegment(segment))
+		.flatMap(segment => parseSegment(segment, catalog, catalogHeads, voice))
 		.filter(item => item.name);
 }
 

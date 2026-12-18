@@ -110,11 +110,12 @@
 	let favScrollEl: HTMLElement | null = $state(null);
 	let submissionChain: Promise<void> = Promise.resolve();
 	let voiceRecording = $state(false);
-	// True while the field holds text dictated through the microphone; only such
-	// text is split at conjunctions ("i", "and", "et", "und").
+	// True while the field holds text dictated through the microphone; such text
+	// also understands number words and spoken units.
 	let inputFromVoice = $state(false);
-	let voiceCatalogNames = $state<string[]>([]);
-	let voiceCatalogNamesLoaded = false;
+	// Visible catalog names keep phrases such as "Sól i pieprz" together.
+	let catalogNames = $state<string[]>([]);
+	let catalogNamesLoaded = false;
 	let voiceError = $state('');
 	let voiceRecognition: SpeechRecognitionLike | null = null;
 
@@ -135,15 +136,16 @@
 	function speechLocale(): string {
 		return ({ pl: 'pl-PL', fr: 'fr-FR', en: 'en-US', de: 'de-DE' } as Record<string, string>)[currentLang()] ?? 'en-US';
 	}
-	async function loadVoiceCatalogNames() {
-		if (voiceCatalogNamesLoaded || !onLoadCatalogNames) return;
-		voiceCatalogNamesLoaded = true;
+	async function loadCatalogNames() {
+		if (catalogNamesLoaded || !onLoadCatalogNames) return;
+		catalogNamesLoaded = true;
 		try {
-			voiceCatalogNames = await onLoadCatalogNames(new AbortController().signal);
+			catalogNames = await onLoadCatalogNames(new AbortController().signal);
 		} catch {
-			voiceCatalogNamesLoaded = false;
+			catalogNamesLoaded = false;
 		}
 	}
+	onMount(() => { if (!checklist) void loadCatalogNames(); });
 	function voiceErrorMessage(code: string): string {
 		switch (code) {
 			case 'not-allowed': return t.voice_input_permission_denied;
@@ -164,7 +166,7 @@
 		const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
 		if (!Recognition || !navigator.mediaDevices?.getUserMedia) { voiceError = t.voice_input_unsupported; return; }
 
-		void loadVoiceCatalogNames();
+		void loadCatalogNames();
 		const recognition = new Recognition();
 		voiceRecognition = recognition;
 		recognition.lang = speechLocale();
@@ -396,7 +398,7 @@
 	// Parsing stays local in the browser; no external parsing service is used.
 
 	const parsedItems = $derived(!checklist && name.trim()
-		? parseShoppingInput(name, { source: inputFromVoice ? 'voice' : 'typed', catalogNames: inputFromVoice ? voiceCatalogNames : [] })
+		? parseShoppingInput(name, { source: inputFromVoice ? 'voice' : 'typed', catalogNames })
 		: []);
 	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
 
