@@ -16,6 +16,7 @@ on:
       - 'project.inlang/**'
       - 'scripts/**'
       - '.dockerignore'
+      - 'vite.config.ts'
       - '.github/workflows/build-shopping-hub-test-image.yml'
   workflow_dispatch:
 

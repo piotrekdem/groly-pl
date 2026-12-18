@@ -68,6 +68,17 @@ export default defineConfig({
 		// `ngrok http 5173`. Dev-only — has no effect on the production build.
 		allowedHosts: ['.ngrok-free.app', '.ngrok.app', '.ngrok.io', '.trycloudflare.com']
 	},
+	build: {
+		rolldownOptions: {
+			output: {
+				// The translation table (4 languages) is one large module group; split it
+				// into parts below the 500 kB warning limit instead of raising the limit.
+				codeSplitting: {
+					groups: [{ name: 'paraglide-messages', test: /paraglide/, maxSize: 400 * 1024 }]
+				}
+			}
+		}
+	},
 	plugins: [
 		paraglideVitePlugin({ project: './project.inlang', outdir: './src/lib/paraglide', strategy: ['globalVariable', 'baseLocale'] }),
 		tailwindcss(),
