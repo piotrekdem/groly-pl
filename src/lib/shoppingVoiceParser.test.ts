@@ -48,6 +48,24 @@ describe('parseShoppingVoiceList', () => {
 		]);
 	});
 
+	it('parses the complete Polish voice regression phrase', () => {
+		expect(parseShoppingVoiceList('dwa mleka 5 kg ziemniaków makaron, ciastka, woda mineralna, napoje, dwa mleka, pięć bułek')).toEqual([
+			{ name: 'mleka', quantityInfo: '2 szt.' },
+			{ name: 'ziemniaków makaron', quantityInfo: '5 kg' },
+			{ name: 'ciastka', quantityInfo: '' },
+			{ name: 'woda mineralna', quantityInfo: '' },
+			{ name: 'napoje', quantityInfo: '' },
+			{ name: 'mleka', quantityInfo: '2 szt.' },
+			{ name: 'bułek', quantityInfo: '5 szt.' }
+		]);
+	});
+	it('normalizes Polish inflections and protects compact brand names', async () => {
+		const { normalizeShoppingProductName } = await import('./shoppingVoiceParser');
+		expect(normalizeShoppingProductName('mleka')).toBe('mleko');
+		expect(normalizeShoppingProductName('ziemniaków')).toBe('ziemniaki');
+		expect(normalizeShoppingProductName('bułek')).toBe('bulki');
+		expect(parseShoppingVoiceList('7up, 3Bit')).toEqual([{ name: '7up', quantityInfo: '' }, { name: '3Bit', quantityInfo: '' }]);
+	});
 	it('returns an empty list for empty input', () => {
 		expect(parseShoppingVoiceList('  ')).toEqual([]);
 	});

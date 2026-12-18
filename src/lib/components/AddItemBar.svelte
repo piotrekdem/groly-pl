@@ -12,7 +12,7 @@
 	import AddItemModal from './AddItemModal.svelte';
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
-	import { parseShoppingVoiceList } from '#lib/shoppingVoiceParser';
+	import { normalizeShoppingProductName, parseShoppingVoiceList } from '#lib/shoppingVoiceParser';
 
 	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
@@ -389,8 +389,7 @@
 	};
 	let voiceCatalogMatches = $state<VoiceCatalogMatch[]>([]);
 	function normalizeCatalogName(value: string): string {
-		return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase()
-			.replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+		return normalizeShoppingProductName(value);
 	}
 	function matchCatalogProduct(query: string, products: typeof catalogProducts): (typeof catalogProducts)[number] | null {
 		const normalized = normalizeCatalogName(query);
