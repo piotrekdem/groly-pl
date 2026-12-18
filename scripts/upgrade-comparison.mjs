@@ -44,7 +44,7 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 		const newTableRows = {
 			checklist_favorites: [], checklist_reminders: [], recipe_categories: [...favoriteCategories.values()],
 			uploaded_image_access: [...uploadedImageAccess.values()],
-			shopping_products: [], shopping_receipts: [], shopping_price_observations: [], shopping_product_barcodes: [], shopping_receipt_item_snapshots: []
+			shopping_products: [], shopping_receipts: [], shopping_price_observations: [], shopping_product_barcodes: [], shopping_product_names: [], shopping_receipt_item_snapshots: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;
