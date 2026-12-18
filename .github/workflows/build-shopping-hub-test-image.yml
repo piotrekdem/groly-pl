@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/shopping-price-hub
+      - claude/shopping-price-hub
     paths:
       - 'Dockerfile'
       - 'entrypoint.sh'
@@ -56,13 +57,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Each branch gets its own tag prefix; feature/shopping-price-hub keeps the
+      # original shopping-hub-test-<sha> tags.
+      - name: Choose tag prefix
+        id: tag
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            claude/shopping-price-hub) echo "prefix=claude-shopping-hub-test" >> "$GITHUB_OUTPUT" ;;
+            *) echo "prefix=shopping-hub-test" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Build and push
         uses: docker/build-push-action@v7.1.0
         with:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/piotrekdem/groly-pl:shopping-hub-test-${{ github.sha }}
+          tags: ghcr.io/piotrekdem/groly-pl:${{ steps.tag.outputs.prefix }}-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/piotrekdem/groly-pl
             org.opencontainers.image.revision=${{ github.sha }}
