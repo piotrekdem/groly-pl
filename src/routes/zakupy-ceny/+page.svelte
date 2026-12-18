@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { currentLang } from '#lib/i18n.svelte';
 	import { normalizeProductText } from '#lib/productText';
-	import { t, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
+	import { allProductNames, localizedProductName } from '#lib/productNames/display';
+	import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
+	import { t, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
@@ -10,13 +12,14 @@
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
-	type Product = { id: string; name: string; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
+	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
+	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
 	type ReceiptItem = Price & { productName: string | null };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
 
 	let data = $state<HubData>({ products: [], receipts: [], stats: { productCount: 0, priceCount: 0, receiptCount: 0 } });
-	type SharedProduct = { name: string; brand: string | null; unit: string | null; sourceUsername: string | null; barcodes: string[] };
+	type SharedProduct = { name: string; nameLocale?: string | null; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername: string | null; barcodes: string[] };
 	// Exactly the fields /api/shopping-hub/shared returns for other users' prices.
 	type SharedPrice = { price: number; quantity: number; unit: string | null; storeName: string | null; currency: string; purchasedAt: number; productName: string | null; sourceUsername: string | null };
 	type SharedReceipt = { storeName: string | null; purchasedAt: number; total: number | null; currency: string; itemCount: number; sourceUsername: string | null; items: SharedPrice[] };
@@ -36,6 +39,7 @@
 	let newProductBarcode = $state('');
 	let editingProduct = $state(false);
 	let productEditName = $state('');
+	let productEditLocale = $state<ProductNameLocale>('pl');
 	let productEditBrand = $state('');
 	let productEditUnit = $state('');
 	let productEditPrice = $state('');
@@ -99,13 +103,18 @@
 	const dateTimeText = (value: number) => `${dateText(value)} · ${displayTime(value, currentLang())}`;
 	const dateInput = (value: number) => localDate(new Date(value));
 	const selectedProduct = $derived(data.products.find(product => product.id === selectedProductId) ?? null);
+	// Product name in the app language; the base name when there is no translation.
+	const shown = (product: { name: string; nameLocale?: string | null; names?: { locale: string; name: string }[] }) => localizedProductName(product, currentLang());
+	const localeName = (locale: string) => ({ pl: t.shopping_locale_name_pl, fr: t.shopping_locale_name_fr, en: t.shopping_locale_name_en, de: t.shopping_locale_name_de } as Record<string, string>)[locale] ?? locale;
+	const alternativeLocales = $derived(selectedProduct ? PRODUCT_NAME_LOCALES.filter(locale => locale !== selectedProduct.nameLocale) : []);
 	const mergeCandidates = $derived.by(() => {
 		if (!selectedProduct) return [];
-		const source = selectedProduct.name.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+		const source = allProductNames(selectedProduct).join(' ').toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+		const text = (product: Product) => allProductNames(product).join(' ').toLocaleLowerCase();
 		return data.products.filter(product => product.id !== selectedProduct.id)
-			.map(product => ({ product, score: source.filter(token => product.name.toLocaleLowerCase().includes(token)).length / Math.max(source.length, 1) }))
-			.sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name))
-			.filter(item => !mergeSearch || item.product.name.toLocaleLowerCase().includes(mergeSearch.toLocaleLowerCase()) || (item.product.brand ?? '').toLocaleLowerCase().includes(mergeSearch.toLocaleLowerCase()));
+			.map(product => ({ product, score: source.filter(token => text(product).includes(token)).length / Math.max(source.length, 1) }))
+			.sort((a, b) => b.score - a.score || shown(a.product).localeCompare(shown(b.product)))
+			.filter(item => !mergeSearch || text(item.product).includes(mergeSearch.toLocaleLowerCase()) || (item.product.brand ?? '').toLocaleLowerCase().includes(mergeSearch.toLocaleLowerCase()));
 	});
 	const mergeTarget = $derived(data.products.find(product => product.id === mergeTargetId) ?? null);
 	const selectedReceipt = $derived(data.receipts.find(receipt => receipt.id === selectedReceiptId) ?? null);
@@ -124,7 +133,7 @@
 			: product.createdAt >= cutoff;
 	}).sort((a, b) =>
 		(b.latestPrice?.purchasedAt ?? b.createdAt) - (a.latestPrice?.purchasedAt ?? a.createdAt) ||
-		a.name.localeCompare(b.name)
+		shown(a).localeCompare(shown(b))
 	));
 	// The chart shows one currency: that of the product's latest price.
 	const chartCurrency = $derived(selectedProduct?.latestPrice?.currency ?? null);
@@ -249,6 +258,8 @@
 	function beginProductEdit() {
 		if (!selectedProduct) return;
 		productEditName = selectedProduct.name;
+		const appLocale = currentLang();
+		productEditLocale = selectedProduct.nameLocale ?? ((PRODUCT_NAME_LOCALES as readonly string[]).includes(appLocale) ? appLocale as ProductNameLocale : 'en');
 		productEditBrand = selectedProduct.brand ?? '';
 		productEditUnit = selectedProduct.unit ?? '';
 		productEditPrice = '';
@@ -265,7 +276,7 @@
 		try {
 			const response = await fetch('/api/shopping-hub', {
 				method: 'PUT', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
+				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, nameLocale: productEditLocale, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
 			});
 			const result = await response.json();
 			if (!response.ok) throw apiFailure(result);
@@ -276,6 +287,35 @@
 		finally { saving = false; }
 	}
 
+
+	async function saveProductName(locale: ProductNameLocale, value: FormDataEntryValue | null) {
+		if (!selectedProduct) return;
+		const name = typeof value === 'string' ? value.trim() : '';
+		// An empty field gives the language back to the automatic name.
+		if (!name) return resetProductName(locale);
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/names', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, locale, name }) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			notice = t.shopping_names_saved;
+			await loadData();
+		} catch (e) { error = failureText(e); }
+		finally { saving = false; }
+	}
+
+	async function resetProductName(locale: ProductNameLocale) {
+		if (!selectedProduct) return;
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/names', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, locale }) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			notice = t.shopping_names_reset_done;
+			await loadData();
+		} catch (e) { error = failureText(e); }
+		finally { saving = false; }
+	}
 
 	async function handleShoppingBarcode(code: string) {
 		barcodeScannerOpen = false;
@@ -378,7 +418,8 @@
 
 	function unusualPrice(item: ParsedReceiptItem, currency: ShoppingCurrency) {
 		const key = normalizeProductText(item.name);
-		const product = key ? data.products.find(candidate => normalizeProductText(candidate.name) === key) : undefined;
+		// Any language name of the product counts ("Lait" on a receipt is the product "Mleko").
+		const product = key ? data.products.find(candidate => allProductNames(candidate).some(name => normalizeProductText(name) === key)) : undefined;
 		const history = product?.priceHistory.filter(price => price.currency === currency) ?? [];
 		if (!history.length) return null;
 		const latest = [...history].sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt)[0];
@@ -488,7 +529,7 @@
 			</div>
 			{#if confirmDeleteProductId === selectedProduct.id}
 				<div class="mt-3 rounded-xl p-3" role="alertdialog" aria-labelledby="product-delete-question" style="background: color-mix(in srgb, var(--color-error) 8%, transparent); border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent)">
-					<p id="product-delete-question" class="text-sm">{shoppingProductDeleteConfirm(selectedProduct.name)}</p>
+					<p id="product-delete-question" class="text-sm">{shoppingProductDeleteConfirm(shown(selectedProduct))}</p>
 					<div class="mt-3 flex justify-end gap-2">
 						<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={saving} onclick={() => confirmDeleteProductId = null}>{t.shopping_cancel}</button>
 						<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-error); color: var(--color-on-error, #fff)" disabled={saving} onclick={deleteProduct}>{saving ? '…' : t.shopping_product_delete_confirm_button}</button>
@@ -500,6 +541,8 @@
 					<h3 class="font-semibold">{t.shopping_hub_edit_product_details}</h3>
 					<label class="block text-xs font-medium" for="edit-product-name">{t.shopping_hub_product_name}</label>
 					<input id="edit-product-name" class="hub-input" bind:value={productEditName} maxlength="160" required/>
+					<label class="block text-xs font-medium" for="edit-product-locale">{t.shopping_names_base_locale}</label>
+					<select id="edit-product-locale" class="hub-input" bind:value={productEditLocale}>{#each PRODUCT_NAME_LOCALES as locale}<option value={locale}>{localeName(locale)}</option>{/each}</select>
 					<div class="grid grid-cols-2 gap-2">
 						<div><label class="mb-1 block text-xs font-medium" for="edit-product-brand">{t.shopping_hub_brand}</label><input id="edit-product-brand" class="hub-input" bind:value={productEditBrand} maxlength="120"/></div>
 						<div><label class="mb-1 block text-xs font-medium" for="edit-product-unit">{t.shopping_hub_unit_package}</label><input id="edit-product-unit" class="hub-input" bind:value={productEditUnit} maxlength="80"/></div>
@@ -525,7 +568,7 @@
 					{#each (showAllMergeTargets || mergeSearch ? mergeCandidates : mergeCandidates.slice(0,3)) as candidate}
 						<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => mergeTargetId = candidate.product.id} disabled={saving}>
 							<span class="min-w-0 flex-1">
-								<span class="block truncate text-sm font-semibold">{candidate.product.name}</span>
+								<span class="block truncate text-sm font-semibold">{shown(candidate.product)}</span>
 								<span class="block truncate text-xs" style="color: var(--color-on-surface-variant)">{[candidate.product.brand, candidate.product.unit].filter(Boolean).join(' · ') || (t.shopping_hub_no_brand_or_unit)}</span>
 								<span class="mt-1 block text-xs" style="color: var(--color-on-surface-variant)">{candidate.product.latestPrice?.storeName ?? (t.shopping_hub_price_without_a_store)} · {candidate.product.latestPrice ? dateTimeText(candidate.product.latestPrice.purchasedAt) : (t.shopping_hub_no_price_history)} · {candidate.product.priceHistory.length} {t.shopping_hub_prices}</span>
 							</span>
@@ -540,11 +583,11 @@
 						<div class="mt-3 rounded-xl border p-3 space-y-3" style="border-color: var(--color-primary)">
 							<div><p class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-primary)">{t.shopping_hub_merge_preview}</p><p class="mt-1 text-sm">{t.shopping_hub_the_source_product_will_be_deleted}</p></div>
 							<div class="grid grid-cols-2 gap-2">
-								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{t.shopping_hub_source}</p><p class="text-sm font-bold">{selectedProduct.name}</p><p class="text-xs">{selectedProduct.brand ?? '—'} · {selectedProduct.unit ?? '—'}</p><p class="mt-1 text-xs">{selectedProduct.priceHistory.length} {t.shopping_hub_prices} · {(selectedProduct.barcodes ?? []).length} EAN</p></div>
-								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{t.shopping_hub_target}</p><p class="text-sm font-bold">{mergeTarget.name}</p><p class="text-xs">{mergeTarget.brand ?? '—'} · {mergeTarget.unit ?? '—'}</p><p class="mt-1 text-xs">{mergeTarget.priceHistory.length} {t.shopping_hub_prices} · {(mergeTarget.barcodes ?? []).length} EAN</p></div>
+								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{t.shopping_hub_source}</p><p class="text-sm font-bold">{shown(selectedProduct)}</p><p class="text-xs">{selectedProduct.brand ?? '—'} · {selectedProduct.unit ?? '—'}</p><p class="mt-1 text-xs">{selectedProduct.priceHistory.length} {t.shopping_hub_prices} · {(selectedProduct.barcodes ?? []).length} EAN</p></div>
+								<div class="rounded-lg p-2" style="background: var(--color-surface)"><p class="text-xs font-semibold">{t.shopping_hub_target}</p><p class="text-sm font-bold">{shown(mergeTarget)}</p><p class="text-xs">{mergeTarget.brand ?? '—'} · {mergeTarget.unit ?? '—'}</p><p class="mt-1 text-xs">{mergeTarget.priceHistory.length} {t.shopping_hub_prices} · {(mergeTarget.barcodes ?? []).length} EAN</p></div>
 							</div>
 							<div><p class="text-xs font-semibold mb-1">{t.shopping_hub_price_history_to_be_merged}</p>
-								{#each [...selectedProduct.priceHistory.map(price => ({...price, sourceName: selectedProduct.name})), ...mergeTarget.priceHistory.map(price => ({...price, sourceName: mergeTarget.name}))].sort((a,b) => b.purchasedAt-a.purchasedAt) as price}
+								{#each [...selectedProduct.priceHistory.map(price => ({...price, sourceName: shown(selectedProduct)})), ...mergeTarget.priceHistory.map(price => ({...price, sourceName: shown(mergeTarget)}))].sort((a,b) => b.purchasedAt-a.purchasedAt) as price}
 									<div class="flex justify-between gap-2 border-t py-1.5 text-xs" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate">{price.sourceName} · {price.storeName ?? (t.shopping_hub_no_store)} · {dateText(price.purchasedAt)}</span><strong class="shrink-0">{money(perUnit(price), price.currency)}</strong></div>
 								{:else}<p class="text-xs">{t.shopping_hub_no_saved_prices}</p>{/each}
 							</div>
@@ -557,7 +600,8 @@
 				</section>
 			{/if}
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_product_details}</p><h2 class="mt-1 text-xl font-bold">{selectedProduct.name}</h2>
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_product_details}</p><h2 class="mt-1 text-xl font-bold">{shown(selectedProduct)}</h2>
+				{#if shown(selectedProduct) !== selectedProduct.name}<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingBaseName(selectedProduct.name, localeName(selectedProduct.nameLocale ?? ''))}</p>{/if}
 				{#if selectedProduct.brand}<p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedProduct.brand}</p>{/if}
 				{#if selectedProduct.barcodes?.length}
 					<div class="mt-2"><p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_barcodes_assigned_to_the_product}</p><div class="mt-1 flex flex-wrap gap-1">{#each selectedProduct.barcodes as code}<span class="rounded-lg px-2 py-1 text-xs" style="background: var(--color-surface)">{code}</span>{/each}</div></div>
@@ -570,6 +614,24 @@
 					{#if priceChange(selectedProduct) !== null}<span class="rounded-full px-3 py-1 text-sm font-semibold" style="background: {priceChange(selectedProduct)! > 0 ? 'color-mix(in srgb, var(--color-error) 12%, transparent)' : priceChange(selectedProduct)! < 0 ? 'color-mix(in srgb, #16a34a 12%, transparent)' : 'var(--color-surface)'}; color: {priceChange(selectedProduct)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(selectedProduct)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(selectedProduct)!), selectedProduct.priceHistory[0].currency)}</span>{/if}
 				</div>
 				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{selectedProduct.latestPrice?.storeName ?? '—'} · {selectedProduct.latestPrice ? dateTimeText(selectedProduct.latestPrice.purchasedAt) : '—'}</p>
+			</section>
+			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="product-names-title">
+				<h3 id="product-names-title" class="font-semibold">{t.shopping_names_title}</h3>
+				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_names_hint}</p>
+				{#each alternativeLocales as locale (`${selectedProduct.id}-${locale}`)}
+					{@const entry = selectedProduct.names.find(item => item.locale === locale)}
+					<form class="mt-3" onsubmit={(event) => { event.preventDefault(); void saveProductName(locale, new FormData(event.currentTarget).get('name')); }}>
+						<div class="mb-1 flex items-center justify-between gap-2">
+							<label class="text-xs font-medium" for={`product-name-${locale}`}>{localeName(locale)}</label>
+							<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: var(--color-surface)">{entry ? (entry.source === 'manual' ? t.shopping_names_manual : t.shopping_names_auto) : t.shopping_names_missing}</span>
+						</div>
+						<div class="flex gap-2">
+							<input id={`product-name-${locale}`} name="name" class="hub-input min-w-0" value={entry?.name ?? ''} placeholder={selectedProduct.name} maxlength="160"/>
+							<button class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{t.shopping_names_save}</button>
+							{#if entry?.source === 'manual'}<button type="button" class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={saving} onclick={() => resetProductName(locale)}>{t.shopping_names_reset}</button>{/if}
+						</div>
+					</form>
+				{/each}
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<h3 class="font-semibold">{t.shopping_hub_compare_prices_by_store}</h3>
@@ -689,7 +751,7 @@
 						{#if sharedData.products.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{t.shopping_hub_shared_catalog} ({sharedData.products.length})</h3>
 								{#each sharedData.products as product}
-									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><p class="text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit, product.sourceUsername].filter(Boolean).join(' · ')}</p></div>
+									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><p class="text-sm font-medium">{shown(product)}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit, product.sourceUsername].filter(Boolean).join(' · ')}</p></div>
 								{/each}
 							</div>
 						{/if}
@@ -748,7 +810,7 @@
 					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_product_catalog} ({data.products.length})</h2><select aria-label={t.shopping_hub_product_date_range} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{t.shopping_hub_all}</option><option value="7">{t.shopping_hub_7_days}</option><option value="30">{t.shopping_hub_30_days}</option><option value="90">{t.shopping_hub_3_months}</option><option value="180">{t.shopping_hub_6_months}</option><option value="365">{t.shopping_hub_1_year}</option></select></div>
 					<div class="hub-product-list" aria-label={t.shopping_hub_product_catalog_list}>
 						{#each recentProducts as product (product.id)}
-							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{product.name}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(perUnit(product.latestPrice), product.latestPrice.currency) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>
+							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="min-w-0"><p class="truncate text-sm font-medium">{shown(product)}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit].filter(Boolean).join(' · ')}</p></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? money(perUnit(product.latestPrice), product.latestPrice.currency) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>
 						{:else}<p class="py-4 text-sm">{t.shopping_hub_no_products_in_the_selected_period}</p>{/each}
 					</div>
 				</section>

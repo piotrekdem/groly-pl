@@ -232,3 +232,8 @@ export function checklistDeleteLabel(count: number): string {
 export function checklistProgress(done: number, total: number): string {
 	return m.checklist_progress({ done, total }, { locale: currentLang() });
 }
+
+export function shoppingBaseName(name: string, language: string): string {
+	void _lang;
+	return m.shopping_names_base_name({ name, language }, { locale: currentLang() });
+}

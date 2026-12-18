@@ -323,12 +323,13 @@ export function parseShoppingVoiceList(input: string, catalogNames: string[] = [
 }
 
 /**
- * Finds a catalog product only when its normalised name is the same as the item's
- * (word order and Polish inflection ignored). Prefixes never match: "mleko" is not
- * "mleko kokosowe".
+ * Finds a catalog product only when its normalised name (or one of its alternative
+ * names in PL/FR/EN/DE) is the same as the item's (word order and Polish inflection
+ * ignored). Prefixes never match: "mleko" is not "mleko kokosowe".
  */
-export function findExactCatalogProduct<T extends { name: string }>(itemName: string, products: T[]): T | null {
-	const key = normalizeShoppingProductName(itemName).split(' ').filter(Boolean).sort().join(' ');
+export function findExactCatalogProduct<T extends { name: string; names?: { name: string }[] }>(itemName: string, products: T[]): T | null {
+	const keyOf = (value: string) => normalizeShoppingProductName(value).split(' ').filter(Boolean).sort().join(' ');
+	const key = keyOf(itemName);
 	if (!key) return null;
-	return products.find(product => normalizeShoppingProductName(product.name).split(' ').filter(Boolean).sort().join(' ') === key) ?? null;
+	return products.find(product => [product.name, ...(product.names ?? []).map(alt => alt.name)].some(name => keyOf(name) === key)) ?? null;
 }

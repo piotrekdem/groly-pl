@@ -1238,5 +1238,20 @@
   "shopping_product_delete_confirm": "„{name}“ aus dem Katalog löschen? Die Preise werden nicht mehr im Produktverlauf angezeigt, aber Belegpositionen und Beträge bleiben erhalten.",
   "shopping_product_delete_confirm_button": "Ja, löschen",
   "shopping_receipt_saved": "Beleg gespeichert. Hinzugefügte Positionen: {count}.",
-  "shopping_error_invalid_name_locale": "Wähle die Sprache des Namens: Polnisch, Französisch, Englisch oder Deutsch."
+  "shopping_error_invalid_name_locale": "Wähle die Sprache des Namens: Polnisch, Französisch, Englisch oder Deutsch.",
+  "shopping_names_title": "Namen in anderen Sprachen",
+  "shopping_names_hint": "Automatische Namen stammen aus einem lokalen Wörterbuch und folgen dem Basisnamen. Selbst eingegebene Namen bleiben erhalten. Ein leeres Feld stellt den automatischen Namen wieder her.",
+  "shopping_names_auto": "automatisch",
+  "shopping_names_manual": "manuell",
+  "shopping_names_missing": "keine Übersetzung",
+  "shopping_names_save": "Speichern",
+  "shopping_names_reset": "Automatisch wiederherstellen",
+  "shopping_names_saved": "Name gespeichert.",
+  "shopping_names_reset_done": "Automatischer Name wiederhergestellt.",
+  "shopping_names_base_locale": "Sprache des Basisnamens",
+  "shopping_names_base_name": "Basisname ({language}): {name}",
+  "shopping_locale_name_pl": "Polnisch",
+  "shopping_locale_name_fr": "Französisch",
+  "shopping_locale_name_en": "Englisch",
+  "shopping_locale_name_de": "Deutsch"
 }

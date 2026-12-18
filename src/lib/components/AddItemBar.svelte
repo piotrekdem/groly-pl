@@ -85,7 +85,8 @@
 	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
 	let destroyed = false;
 	let remoteSuggestions = $state<string[]>([]);
-	let catalogProducts = $state<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>([]);
+	// displayName: the product's name in the app language (base name when there is no translation).
+	let catalogProducts = $state<Array<{ id: string; name: string; displayName?: string; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>([]);
 	let bottomOffset = $state(0);
 	let checklistViewport = $state<{ top: number; height: number; keyboardOpen: boolean } | null>(null);
 	let checklistFocusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -540,8 +541,9 @@
 		const entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null }> = isMultiItem
 			? parsedItems.filter((item) => item.name).map((item, index) => ({
 				...item,
-				// Use the canonical catalog name when a voice item matched an existing product.
-				name: voiceCatalogMatches[index]?.product?.name ?? item.name
+				// A voice item that matched a product (by any of its PL/FR/EN/DE names) is
+				// added under the product's name in the app language.
+				name: catalogItemName(voiceCatalogMatches[index]?.product) ?? item.name
 			}))
 			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
 		const enteredByVoice = inputFromVoice;
@@ -567,8 +569,12 @@
 		}
 	}
 
+	function catalogItemName(product: (typeof catalogProducts)[number] | null | undefined): string | null {
+		return product ? product.displayName || product.name : null;
+	}
+
 	async function pickCatalogProduct(product: (typeof catalogProducts)[number]) {
-		await pickSuggestion(product.name);
+		await pickSuggestion(catalogItemName(product)!);
 	}
 
 	async function pickSuggestion(s: string) {
@@ -937,7 +943,7 @@
 								<button type="button" onpointerdown={(e) => e.preventDefault()} onclick={() => pickCatalogProduct(product)}
 									class="suggestion-chip flex-col !h-auto !max-w-full !items-start !rounded-xl !py-2 !px-3">
 									<span class="flex w-full items-center justify-between gap-3">
-										<span class="min-w-0 truncate font-semibold">{product.name}{#if product.brand} · {product.brand}{/if}</span>
+										<span class="min-w-0 truncate font-semibold">{catalogItemName(product)}{#if product.brand} · {product.brand}{/if}</span>
 										<strong class="shrink-0 tabular-nums">{product.latestPrice ? formatMoney(unitPrice(product.latestPrice.price, product.latestPrice.quantity) ?? product.latestPrice.price, product.latestPrice.currency ?? 'EUR', currentLang()) : '—'}</strong>
 									</span>
 									<span class="text-[10px] opacity-70">{product.latestPrice?.storeName ?? (product.unit ?? '')}{#if product.sourceUsername && !product.isOwn} · {product.sourceUsername}{/if}</span>
@@ -1059,7 +1065,7 @@
 								<div class="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
 									style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
 									<span class="min-w-0 truncate" style="color: var(--color-on-surface)">
-										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{match?.product?.name ?? item.name}
+										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{catalogItemName(match?.product) ?? item.name}
 									</span>
 									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : match?.status === 'missing' ? 'var(--color-on-surface-variant)' : 'var(--color-on-surface-variant)'}">
 										{match?.status === 'matched' ? t.shopping_catalog_status_matched : match?.status === 'missing' ? t.shopping_catalog_status_new : t.shopping_catalog_status_searching}

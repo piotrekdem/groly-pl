@@ -373,7 +373,10 @@
 			const next: Record<string, { price: number; currency: string }> = {};
 			for (const product of hub.products ?? []) {
 				const price = product.latestPrice ? unitPrice(Number(product.latestPrice.price), Number(product.latestPrice.quantity)) : null;
-				if (price !== null) next[normalizeShoppingProductName(String(product.name))] = { price, currency: String(product.latestPrice.currency ?? 'EUR') };
+				if (price === null) continue;
+				// Every language name of the product points at the same last price.
+				const names = [String(product.name), ...(Array.isArray(product.names) ? product.names.map((alt: { name: unknown }) => String(alt.name)) : [])];
+				for (const productName of names) next[normalizeShoppingProductName(productName)] ??= { price, currency: String(product.latestPrice.currency ?? 'EUR') };
 			}
 			latestShoppingPrices = next;
 		} catch { /* Price estimates are optional; the shopping list remains usable. */ }
@@ -533,10 +536,10 @@
 		return Array.isArray(result.names) ? result.names.filter((value): value is string => typeof value === 'string') : [];
 	}
 
-	type ShoppingCatalogSuggestion = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null };
+	type ShoppingCatalogSuggestion = { id: string; name: string; displayName?: string; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null };
 	async function searchShoppingCatalog(query: string, signal: AbortSignal): Promise<ShoppingCatalogSuggestion[]> {
 		try {
-			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}&listId=${encodeURIComponent(listId ?? '')}`, { cache: 'no-store', signal });
+			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}&listId=${encodeURIComponent(listId ?? '')}&lang=${currentLang()}`, { cache: 'no-store', signal });
 			if (!response.ok) return [];
 			const result = await response.json() as { products?: ShoppingCatalogSuggestion[] };
 			return result.products ?? [];

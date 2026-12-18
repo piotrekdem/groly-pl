@@ -177,3 +177,23 @@ describe('normalizeShoppingProductName', () => {
 		expect(normalizeShoppingProductName('jajek')).toBe('jajka');
 	});
 });
+
+describe('alternative product names (PL/FR/EN/DE)', () => {
+	const products = [{
+		id: '1', name: 'Mleko', displayName: 'Lait',
+		names: [{ locale: 'fr', name: 'Lait' }, { locale: 'en', name: 'Milk' }, { locale: 'de', name: 'Milch' }]
+	}, { id: '2', name: 'Sól i pieprz', names: [{ locale: 'fr', name: 'Sel et poivre' }] }];
+
+	it('matches a product by any of its language names, never by prefix', () => {
+		expect(findExactCatalogProduct('milch', products)?.id).toBe('1');
+		expect(findExactCatalogProduct('LAIT', products)?.id).toBe('1');
+		expect(findExactCatalogProduct('mleka', products)?.id).toBe('1');
+		expect(findExactCatalogProduct('lait de coco', products)).toBeNull();
+	});
+
+	it('keeps an alternative catalog name together when typed or spoken', () => {
+		const catalogNames = products.flatMap(product => [product.name, ...product.names.map(alt => alt.name)]);
+		expect(typed('sel et poivre', catalogNames)).toEqual([item('sel et poivre')]);
+		expect(findExactCatalogProduct('sel et poivre', products)?.id).toBe('2');
+	});
+});

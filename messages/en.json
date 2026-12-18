@@ -1238,5 +1238,20 @@
   "shopping_product_delete_confirm": "Delete “{name}” from the catalog? Its prices will no longer appear in the product history, but receipt items and amounts will be preserved.",
   "shopping_product_delete_confirm_button": "Yes, delete",
   "shopping_receipt_saved": "Receipt saved. Items added: {count}.",
-  "shopping_error_invalid_name_locale": "Choose the name language: Polish, French, English or German."
+  "shopping_error_invalid_name_locale": "Choose the name language: Polish, French, English or German.",
+  "shopping_names_title": "Names in other languages",
+  "shopping_names_hint": "Automatic names come from a local dictionary and follow the base name. Names you type are kept. An empty field brings the automatic name back.",
+  "shopping_names_auto": "automatic",
+  "shopping_names_manual": "manual",
+  "shopping_names_missing": "no translation",
+  "shopping_names_save": "Save",
+  "shopping_names_reset": "Restore automatic",
+  "shopping_names_saved": "Name saved.",
+  "shopping_names_reset_done": "Automatic name restored.",
+  "shopping_names_base_locale": "Base name language",
+  "shopping_names_base_name": "Base name ({language}): {name}",
+  "shopping_locale_name_pl": "Polish",
+  "shopping_locale_name_fr": "French",
+  "shopping_locale_name_en": "English",
+  "shopping_locale_name_de": "German"
 }

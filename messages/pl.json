@@ -1238,5 +1238,20 @@
   "shopping_product_delete_confirm": "Usunąć produkt „{name}” z katalogu? Jego ceny nie będą już w historii produktu, ale pozycje i kwoty na paragonach zostaną zachowane.",
   "shopping_product_delete_confirm_button": "Tak, usuń",
   "shopping_receipt_saved": "Paragon zapisany. Liczba dodanych pozycji: {count}.",
-  "shopping_error_invalid_name_locale": "Wybierz język nazwy: polski, francuski, angielski lub niemiecki."
+  "shopping_error_invalid_name_locale": "Wybierz język nazwy: polski, francuski, angielski lub niemiecki.",
+  "shopping_names_title": "Nazwy w innych językach",
+  "shopping_names_hint": "Automatyczne nazwy tworzy lokalny słownik i zmieniają się razem z nazwą bazową. Nazwy wpisane ręcznie zostają. Puste pole przywraca nazwę automatyczną.",
+  "shopping_names_auto": "automatyczna",
+  "shopping_names_manual": "ręczna",
+  "shopping_names_missing": "brak tłumaczenia",
+  "shopping_names_save": "Zapisz",
+  "shopping_names_reset": "Przywróć automatyczną",
+  "shopping_names_saved": "Nazwa zapisana.",
+  "shopping_names_reset_done": "Przywrócono nazwę automatyczną.",
+  "shopping_names_base_locale": "Język nazwy bazowej",
+  "shopping_names_base_name": "Nazwa bazowa ({language}): {name}",
+  "shopping_locale_name_pl": "polski",
+  "shopping_locale_name_fr": "francuski",
+  "shopping_locale_name_en": "angielski",
+  "shopping_locale_name_de": "niemiecki"
 }
