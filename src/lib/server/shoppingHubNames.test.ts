@@ -21,6 +21,10 @@ import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
 import * as searchRoute from '../../routes/api/shopping-hub/search/+server';
 import * as mergeRoute from '../../routes/api/shopping-hub/merge/+server';
+import * as displayNamesRoute from '../../routes/api/shopping-hub/display-names/+server';
+import { listMembers, lists } from '#lib/db/schema';
+import { buildDisplayNameIndex, resolveItemDisplayName } from '#lib/productNames/display';
+import { catalogNameKey } from '#lib/shoppingVoiceParser';
 
 function event(session: string, path: string, method = 'GET', body?: unknown) {
 	const url = new URL(path, 'http://localhost');
@@ -215,5 +219,46 @@ describe('lazy fill on GET /api/shopping-hub', () => {
 		const writes = countWrites();
 		await hub(alice);
 		expect(writes()).toBe(0);
+	});
+});
+
+describe('GET /api/shopping-hub/display-names (shared list in PL and FR)', () => {
+	const entries = async (who: Account, listId: string) => call(displayNamesRoute.GET(event(who.session, `/api/shopping-hub/display-names?listId=${listId}`)));
+	const shownTo = async (who: Account, listId: string, itemName: string, locale: string) => {
+		const { body } = await entries(who, listId);
+		return resolveItemDisplayName(buildDisplayNameIndex(body.entries, catalogNameKey), itemName, locale, catalogNameKey);
+	};
+
+	beforeEach(async () => {
+		db.update(users).set({ settings: JSON.stringify({ lang: 'pl' }) }).where(eq(users.id, alice.id)).run();
+		db.update(users).set({ settings: JSON.stringify({ lang: 'fr' }) }).where(eq(users.id, bob.id)).run();
+		db.insert(lists).values({ id: 'list-home', name: 'Dom', ownerId: alice.id, kind: 'shopping', createdAt: 1, updatedAt: 1 }).run();
+		db.insert(listMembers).values({ listId: 'list-home', userId: bob.id, status: 'accepted' }).run();
+		await create(alice, { name: 'Mleko' });
+	});
+
+	it('shows "Lait" as "Mleko" to the Polish owner from her own catalog', async () => {
+		expect(await shownTo(alice, 'list-home', 'Lait', 'pl')).toBe('Mleko');
+	});
+
+	it('shows "Mleko" as "Lait" to the French member once the owner shares her catalog with participants', async () => {
+		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Mleko'); // no consent: stored text
+		db.update(users).set({ settings: JSON.stringify({ lang: 'pl', shoppingSharing: { catalog: { participants: true } } }) }).where(eq(users.id, alice.id)).run();
+		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Lait');
+		// Consent for prices also allows product names, as everywhere else.
+		db.update(users).set({ settings: JSON.stringify({ lang: 'pl', shoppingSharing: { prices: { participants: true } } }) }).where(eq(users.id, alice.id)).run();
+		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Lait');
+	});
+
+	it('returns names only and refuses people outside the list', async () => {
+		db.update(users).set({ settings: JSON.stringify({ shoppingSharing: { catalog: { participants: true } } }) }).where(eq(users.id, alice.id)).run();
+		const { body } = await entries(bob, 'list-home');
+		expect(body.entries).toEqual([{ name: 'Mleko', nameLocale: 'pl', names: [
+			{ locale: 'fr', name: 'Lait' }, { locale: 'en', name: 'Milk' }, { locale: 'de', name: 'Milch' }
+		] }]);
+		const carol = await account('carol');
+		expect((await entries(carol, 'list-home')).status).toBe(403);
+		db.update(listMembers).set({ status: 'pending' }).where(eq(listMembers.userId, bob.id)).run();
+		expect((await entries(bob, 'list-home')).status).toBe(403);
 	});
 });

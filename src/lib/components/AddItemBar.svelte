@@ -13,6 +13,7 @@
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { findExactCatalogProduct, parseShoppingInput } from '#lib/shoppingVoiceParser';
+	import { localizedProductName } from '#lib/productNames/display';
 	import { formatMoney, unitPrice } from '#lib/shoppingMoney';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 
@@ -86,7 +87,7 @@
 	let destroyed = false;
 	let remoteSuggestions = $state<string[]>([]);
 	// displayName: the product's name in the app language (base name when there is no translation).
-	let catalogProducts = $state<Array<{ id: string; name: string; displayName?: string; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>([]);
+	let catalogProducts = $state<Array<{ id: string; name: string; displayName?: string; nameLocale?: string | null; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>([]);
 	let bottomOffset = $state(0);
 	let checklistViewport = $state<{ top: number; height: number; keyboardOpen: boolean } | null>(null);
 	let checklistFocusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -569,8 +570,12 @@
 		}
 	}
 
+	// Label of a matched catalog product in the current app language ("Lait" for FR),
+	// worked out locally from its language names; base name when that language has none.
 	function catalogItemName(product: (typeof catalogProducts)[number] | null | undefined): string | null {
-		return product ? product.displayName || product.name : null;
+		if (!product) return null;
+		if (product.names?.length || product.nameLocale) return localizedProductName(product, currentLang());
+		return product.displayName || product.name;
 	}
 
 	async function pickCatalogProduct(product: (typeof catalogProducts)[number]) {

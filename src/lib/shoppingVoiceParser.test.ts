@@ -197,3 +197,20 @@ describe('alternative product names (PL/FR/EN/DE)', () => {
 		expect(findExactCatalogProduct('sel et poivre', products)?.id).toBe('2');
 	});
 });
+
+describe('dictated list without commas', () => {
+	it('reads butter variants by the block, bread, baguettes and potatoes', () => {
+		expect(voice('masło kostka zwykła kostka solonego chleb trzy bagietki 5 kg ziemniaków')).toEqual([
+			item('masło zwykłe', '1 kostka'),
+			item('masło solone', '1 kostka'),
+			item('chleb'),
+			item('bagietki', '3 szt.'),
+			item('ziemniaki', '5 kg')
+		]);
+	});
+
+	it('does not borrow the previous product when the unit names its own', () => {
+		expect(voice('mleko kostka masła')).toEqual([item('mleko'), item('masło', '1 kostka')]);
+		expect(voice('kostka masła')).toEqual([item('masło', '1 kostka')]);
+	});
+});

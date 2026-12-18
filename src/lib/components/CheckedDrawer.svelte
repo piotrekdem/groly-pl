@@ -6,11 +6,13 @@
 
 	type Item = { id: string; listId: string; name: string; quantityInfo: string | null; isChecked: boolean; checkedAt: number | null; categoryOverride: string | null; createdByUsername: string | null; updatedAt: number };
 
-	let { checkedItems, totalChecked, onUncheck, layout = 'grid' }: {
+	let { checkedItems, totalChecked, onUncheck, layout = 'grid', nameFor = null }: {
 		checkedItems: Item[];
 		totalChecked: number;
 		onUncheck: (item: Item) => void;
 		layout?: 'grid' | 'list';
+		/** Name to show for an item (viewer's language); defaults to the stored name. */
+		nameFor?: ((item: Item) => string) | null;
 	} = $props();
 
 	let expanded = $state(false);
@@ -48,7 +50,7 @@
 			<div id={contentId}>
 				{#each dedupedItems as { item } (item.id)}
 					<div class="inset-row-divider">
-						<ItemRow {item} onTap={() => onUncheck(item)} checked />
+						<ItemRow {item} displayName={nameFor?.(item) ?? null} onTap={() => onUncheck(item)} checked />
 					</div>
 				{/each}
 			</div>
@@ -77,7 +79,7 @@
 						</div>
 						<div class="absolute bottom-0 left-0 right-0 px-3 pb-2 flex flex-col items-center justify-end" style="height: 2.8rem">
 							<span class="block text-sm font-bold leading-tight line-clamp-2 text-center line-through w-full"
-							      style="color: var(--color-on-surface-variant)">{item.name}</span>
+							      style="color: var(--color-on-surface-variant)">{nameFor?.(item) ?? item.name}</span>
 							<span class="block text-[10px] leading-tight text-center mt-0.5 truncate line-through w-full"
 							      style="color: var(--color-on-surface-variant); visibility: {item.quantityInfo ? 'visible' : 'hidden'}">
 								{item.quantityInfo || '\u00a0'}

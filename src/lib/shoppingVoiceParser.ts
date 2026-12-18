@@ -3,6 +3,7 @@
 // some browsers (e.g. Chrome) is processed by the browser vendor's cloud service.
 // Only this text parser is guaranteed to run locally; it calls no external service.
 import { foldProductText, normalizeProductText } from '#lib/productText';
+import { NOUNS } from '#lib/productNames/dictionary';
 
 export interface ParsedShoppingItem { name: string; quantityInfo: string; }
 
@@ -106,6 +107,31 @@ const COMMON_PRODUCTS = new Set([
 	'milch', 'brot', 'brotchen', 'butter', 'kase', 'eier', 'joghurt', 'nudeln', 'reis', 'mehl', 'zucker', 'salz', 'kaffee', 'tee',
 	'wasser', 'saft', 'bier', 'wein', 'kartoffeln', 'tomaten', 'zwiebeln', 'karotten', 'apfel', 'bananen', 'hahnchen', 'schinken', 'kekse'
 ]);
+
+// Grammatical gender of Polish product nouns (folded forms) from the local
+// product-name dictionary, used to agree a spoken adjective with its noun.
+type PolishGender = 'm' | 'f' | 'n' | 'p';
+const POLISH_NOUN_GENDER = new Map<string, PolishGender>();
+for (const line of NOUNS.split('\n')) {
+	const polish = line.split('|')[0]?.trim();
+	if (!polish) continue;
+	const [main, ...aliases] = polish.split(',').map(form => form.trim());
+	const [text, gender] = main.split(':');
+	if (text.includes(' ') || !gender) continue;
+	for (const form of [text, ...aliases]) if (!form.includes(' ')) POLISH_NOUN_GENDER.set(foldProductText(form), gender as PolishGender);
+}
+
+// Polish adjectives that describe a variant of a product ("kostka zwykła",
+// "kostka solonego"). Every case form maps to the nominative m/f/n/plural forms.
+const POLISH_ADJECTIVES = new Map<string, Record<PolishGender, string>>();
+for (const stem of ['zwykł', 'solon', 'niesolon', 'śwież', 'chud', 'tłust', 'jasn', 'ciemn', 'duż', 'mał', 'pełnoziarnist', 'wiejsk', 'słodk']) {
+	const soft = /[kg]$/.test(stem); // wiejski, słodki: -i/-ie/-iego
+	const forms: Record<PolishGender, string> = soft
+		? { m: `${stem}i`, f: `${stem}a`, n: `${stem}ie`, p: `${stem}ie` }
+		: { m: `${stem}y`, f: `${stem}a`, n: `${stem}e`, p: `${stem}e` };
+	const endings = soft ? ['i', 'a', 'ie', 'iego', 'iej', 'ich', 'ą', 'im', 'iemu', 'imi'] : ['y', 'a', 'e', 'ego', 'ej', 'ych', 'ą', 'ym', 'emu', 'ymi'];
+	for (const ending of endings) POLISH_ADJECTIVES.set(foldProductText(`${stem}${ending}`), forms);
+}
 
 function fold(value: string): string {
 	return foldProductText(value).replace(/^[.,;:!?]+|[.,;:!?]+$/g, '');
@@ -254,10 +280,13 @@ function parseSegment(segment: string, catalog: string[][], catalogHeads: Set<st
 	}
 
 	const items: ParsedShoppingItem[] = [];
+	// Head noun of the last dictated product, for "kostka solonego" (= of butter).
+	let lastHead: { word: string; gender: PolishGender } | null = null;
 	for (const part of parts) {
 		let name: string[] = [];
 		let quantity: Quantity | null = null;
 		let hasHead = false;
+		let head: { word: string; gender: PolishGender } | null = null;
 		const flush = () => {
 			if (!name.length) return;
 			let finalName = name;
@@ -274,16 +303,36 @@ function parseSegment(segment: string, catalog: string[][], catalogHeads: Set<st
 			// Typed text: a bare number after a name is part of the name ("Pampers 4 Maxi").
 			if (read && (voice || !name.length || read.unit)) {
 				const atEnd = read.next >= part.length;
-				if (name.length && !quantity && atEnd) {
-					// Quantity after the name at the end of a phrase: "ziemniaki 5 kilo".
+				// A unit word without a number ("kostka", "karton").
+				const bareUnit = voice && !!read.unit && read.next === index + 1 && !!UNIT_ALIASES[fold(part[index])];
+				const describes = (position: number) => POLISH_ADJECTIVES.has(fold(part[position] ?? ''));
+				if (name.length && !quantity && (atEnd || (bareUnit && hasHead && describes(read.next)))) {
+					// Quantity after the name: "ziemniaki 5 kilo", "masło kostka zwykła".
 					quantity = read;
 					index = read.next;
 					continue;
 				}
 				if (name.length) flush();
-				name = []; quantity = read; hasHead = false;
+				name = []; quantity = read; hasHead = false; head = null;
 				index = read.next;
+				// "kostka solonego" right after butter: the same product, another variant.
+				// "kostka solonego masła" names its own noun (inflected form), so no inheritance;
+				// a noun in its base form ("... solonego chleb") already starts the next item.
+				const following = part[read.next + 1] ?? '';
+				const namesOwnNoun = !!POLISH_FORMS[fold(following)] && isKnownProduct(following, catalogHeads);
+				if (bareUnit && lastHead && describes(read.next) && !namesOwnNoun) {
+					name = [lastHead.word]; hasHead = true; head = lastHead;
+				}
 				continue;
+			}
+			if (voice && head) {
+				const adjective = POLISH_ADJECTIVES.get(fold(part[index]));
+				if (adjective) {
+					// Agree with the product noun: "masło" + "zwykła"/"solonego" -> "masło zwykłe".
+					name.push(adjective[head.gender]);
+					index++;
+					continue;
+				}
 			}
 			const catalogLength = catalogMatchLength(part, index, catalog);
 			if (voice) {
@@ -293,7 +342,12 @@ function parseSegment(segment: string, catalog: string[][], catalogHeads: Set<st
 				const startsProduct = catalogLength > 0 || isKnownProduct(part[index], catalogHeads);
 				if (name.length && hasHead && startsProduct && !PREPOSITIONS.has(previous)) {
 					flush();
-					name = []; quantity = null; hasHead = false;
+					name = []; quantity = null; hasHead = false; head = null;
+				}
+				if (startsProduct && !hasHead && catalogLength <= 1) {
+					const word = displayName([part[index]], true);
+					const gender = POLISH_NOUN_GENDER.get(fold(word));
+					if (gender) { head = { word, gender }; lastHead = head; }
 				}
 				if (startsProduct) hasHead = true;
 			}
@@ -322,13 +376,18 @@ export function parseShoppingVoiceList(input: string, catalogNames: string[] = [
 	return parseShoppingInput(input, { source: 'voice', catalogNames });
 }
 
+/** Comparison key of a product or item name: folded, Polish base forms, word order ignored. */
+export function catalogNameKey(value: string): string {
+	return normalizeShoppingProductName(value).split(' ').filter(Boolean).sort().join(' ');
+}
+
 /**
  * Finds a catalog product only when its normalised name (or one of its alternative
  * names in PL/FR/EN/DE) is the same as the item's (word order and Polish inflection
  * ignored). Prefixes never match: "mleko" is not "mleko kokosowe".
  */
 export function findExactCatalogProduct<T extends { name: string; names?: { name: string }[] }>(itemName: string, products: T[]): T | null {
-	const keyOf = (value: string) => normalizeShoppingProductName(value).split(' ').filter(Boolean).sort().join(' ');
+	const keyOf = catalogNameKey;
 	const key = keyOf(itemName);
 	if (!key) return null;
 	return products.find(product => [product.name, ...(product.names ?? []).map(alt => alt.name)].some(name => keyOf(name) === key)) ?? null;

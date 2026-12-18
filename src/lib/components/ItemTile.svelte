@@ -3,13 +3,15 @@
 	import { onMount } from 'svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 
-	let { item, onTap, onLongPress, createdByUsername = null, currentUsername = null, isFavorite = false }: {
+	let { item, onTap, onLongPress, createdByUsername = null, currentUsername = null, isFavorite = false, displayName = null }: {
 		item: { id: string; name: string; quantityInfo: string | null; categoryOverride?: string | null };
 		onTap: () => void;
 		onLongPress: () => void;
 		createdByUsername?: string | null;
 		currentUsername?: string | null;
 		isFavorite?: boolean;
+		/** Name to show (e.g. in the viewer's language); the stored item.name is unchanged. */
+		displayName?: string | null;
 	} = $props();
 
 	const showCreator = $derived(!!createdByUsername && createdByUsername !== currentUsername);
@@ -130,7 +132,7 @@
 		<div class="absolute bottom-0 left-0 right-0 px-2.5 pb-2 flex flex-col items-center justify-end h-[3.6rem] max-[374px]:h-[2.6rem]">
 			<span bind:this={nameEl}
 			      class="text-xs font-bold leading-snug line-clamp-2 max-[374px]:line-clamp-1 text-center w-full"
-			      style="color: var(--color-on-surface)">{item.name}</span>
+			      style="color: var(--color-on-surface)">{displayName ?? item.name}</span>
 			<span class="text-[10px] leading-tight text-center mt-0.5 truncate w-full"
 			      style="color: {category.color}; visibility: {item.quantityInfo ? 'visible' : 'hidden'}">
 				{item.quantityInfo || '\u00a0'}
@@ -151,7 +153,7 @@
 		<div class="absolute inset-0 bg-black/60 backdrop-blur-[2px]"></div>
 		<div class="relative rounded-2xl px-6 py-5 mx-6 text-center shadow-2xl"
 		     style="background-color: var(--color-surface-card); max-width: 80vw">
-			<p class="text-sm font-bold leading-snug" style="color: var(--color-on-surface)">{item.name}</p>
+			<p class="text-sm font-bold leading-snug" style="color: var(--color-on-surface)">{displayName ?? item.name}</p>
 			{#if item.quantityInfo}
 				<p class="text-xs mt-1.5 font-medium" style="color: {category.color}">{item.quantityInfo}</p>
 			{/if}

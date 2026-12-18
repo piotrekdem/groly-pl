@@ -2,7 +2,7 @@
 	import { getCategoryForItem } from '#lib/categories';
 	import { userSettings } from '#lib/userSettings.svelte';
 
-	let { item, onTap, onLongPress = null, createdByUsername = null, currentUsername = null, isFavorite = false, checked = false, alreadyOnList = false, added = false }: {
+	let { item, onTap, onLongPress = null, createdByUsername = null, currentUsername = null, isFavorite = false, checked = false, alreadyOnList = false, added = false, displayName = null }: {
 		item: { id: string; name: string; quantityInfo: string | null; categoryOverride?: string | null };
 		onTap: () => void;
 		onLongPress?: (() => void) | null;
@@ -12,6 +12,8 @@
 		checked?: boolean;
 		alreadyOnList?: boolean;
 		added?: boolean;
+		/** Name to show (e.g. in the viewer's language); the stored item.name is unchanged. */
+		displayName?: string | null;
 	} = $props();
 
 	const category = $derived(getCategoryForItem(item.name, item.categoryOverride));
@@ -64,7 +66,7 @@
 	</div>
 
 	<div class="item-main">
-		<span class="item-name">{item.name}</span>
+		<span class="item-name">{displayName ?? item.name}</span>
 		{#if showCreator}
 			<span class="item-creator">{displayCreator}</span>
 		{/if}

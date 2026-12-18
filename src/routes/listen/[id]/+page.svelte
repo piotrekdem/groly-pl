@@ -59,7 +59,8 @@
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
 	import { formatMoney, formatQuantity, roundMoney, sumMoney, unitPrice } from '#lib/shoppingMoney';
-	import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+	import { catalogNameKey, normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+	import { buildDisplayNameIndex, resolveItemDisplayName, type DisplayNameEntry } from '#lib/productNames/display';
 
 	const LISTVIEW_HINT_KEY = 'groly_listview_hint_dismissed';
 	const LOCATION_HINT_KEY = 'groly_location_hint_dismissed';
@@ -92,6 +93,10 @@
 	let items = $state<Item[]>([]);
 	// Latest unit price per normalised product name, in the currency it was paid in.
 	let latestShoppingPrices = $state<Record<string, { price: number; currency: string }>>({});
+	// Catalog names in every language (own catalog first, then shared ones). Items
+	// keep their stored text; only the shown name follows the viewer's language.
+	let displayNameIndex = $state<Map<string, DisplayNameEntry>>(new Map());
+	const itemDisplayName = (item: { name: string }) => resolveItemDisplayName(displayNameIndex, item.name, currentLang(), catalogNameKey);
 	let userPermission = $state<'owner' | 'write' | 'read'>('write');
 	let onlyOpen = $state(false);
 	const hasChecklistFooter = $derived(isChecklist && (userPermission !== 'read' || items.length > 0));
@@ -163,13 +168,13 @@
 	const showSearch = $derived(openItems.length >= 5 || items.some(i => i.isChecked));
 	const displayItems = $derived(
 		searchQuery.trim()
-			? openItems.filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase()))
+			? openItems.filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase()) || itemDisplayName(i).toLowerCase().includes(searchQuery.toLowerCase()))
 			: openItems
 	);
 	const displayCheckedItems = $derived(
 		searchQuery.trim()
 			? items.filter(i => i.isChecked).sort((a, b) => (b.checkedAt ?? 0) - (a.checkedAt ?? 0))
-			       .filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase()))
+			       .filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase()) || itemDisplayName(i).toLowerCase().includes(searchQuery.toLowerCase()))
 			: checkedItems
 	);
 	// Empty prefix slots so the grid fills bottom-up (empty slots at top-left)
@@ -271,7 +276,7 @@
 			if (!stillCurrent()) return;
 			items = merged;
 			loading = false;
-			if (listData.kind === 'shopping') void loadLatestShoppingPrices();
+			if (listData.kind === 'shopping') { void loadLatestShoppingPrices(); void loadDisplayNames(); }
 			if (userId) {
 				const { pushAvailable: _pushAvailable, ...metadata } = listData;
 				const countItems = listData.kind === 'checklist' ? merged : serverItems;
@@ -357,12 +362,21 @@
 			const response = await fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listId }) });
 			const result = await response.json();
 			sharedImportMessage = response.ok ? shoppingImportDone(result.synced, result.matched) : shoppingErrorText(result, t as Record<string, string>);
-			if (response.ok) { sharedImportAvailable = 0; void loadLatestShoppingPrices(); }
+			if (response.ok) { sharedImportAvailable = 0; void loadLatestShoppingPrices(); void loadDisplayNames(); }
 		} catch {
 			sharedImportMessage = t.shopping_error_generic;
 		} finally {
 			sharedImportBusy = false;
 		}
+	}
+
+	async function loadDisplayNames() {
+		try {
+			const response = await fetch(`/api/shopping-hub/display-names?listId=${encodeURIComponent(listId ?? '')}`, { cache: 'no-store' });
+			if (!response.ok) return;
+			const result = await response.json() as { entries?: DisplayNameEntry[] };
+			displayNameIndex = buildDisplayNameIndex(Array.isArray(result.entries) ? result.entries : [], catalogNameKey);
+		} catch { /* Optional: items then show the text they were added with. */ }
 	}
 
 	async function loadLatestShoppingPrices() {
@@ -536,7 +550,7 @@
 		return Array.isArray(result.names) ? result.names.filter((value): value is string => typeof value === 'string') : [];
 	}
 
-	type ShoppingCatalogSuggestion = { id: string; name: string; displayName?: string; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null };
+	type ShoppingCatalogSuggestion = { id: string; name: string; displayName?: string; nameLocale?: string | null; names?: { locale: string; name: string }[]; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null };
 	async function searchShoppingCatalog(query: string, signal: AbortSignal): Promise<ShoppingCatalogSuggestion[]> {
 		try {
 			const response = await fetch(`/api/shopping-hub/search?q=${encodeURIComponent(query)}&listId=${encodeURIComponent(listId ?? '')}&lang=${currentLang()}`, { cache: 'no-store', signal });
@@ -1062,7 +1076,7 @@
 			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
 			{#if checkedItems.length > 0}
-				<CheckedDrawer checkedItems={displayCheckedItems} totalChecked={items.filter(i => i.isChecked).length} onUncheck={toggleItem} layout={userSettings.itemLayout} />
+				<CheckedDrawer nameFor={isChecklist ? null : itemDisplayName} checkedItems={displayCheckedItems} totalChecked={items.filter(i => i.isChecked).length} onUncheck={toggleItem} layout={userSettings.itemLayout} />
 			{/if}
 
 			{#if openItems.length === 0 && checkedItems.length === 0}
@@ -1082,6 +1096,7 @@
 							<div class:inset-row-divider={index < displayItems.length - 1}>
 								<ItemRow
 									{item}
+									displayName={itemDisplayName(item)}
 									onTap={() => toggleItem(item)}
 									onLongPress={userPermission !== 'read' ? () => openShoppingEditor(item) : () => {}}
 									createdByUsername={item.createdByUsername}
@@ -1104,6 +1119,7 @@
 						<div class="min-w-0">
 						<ItemTile
 							{item}
+							displayName={itemDisplayName(item)}
 							onTap={() => toggleItem(item)}
 							onLongPress={userPermission !== 'read' ? () => openShoppingEditor(item) : () => {}}
 							createdByUsername={item.createdByUsername}
