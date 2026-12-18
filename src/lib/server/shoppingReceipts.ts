@@ -1,8 +1,11 @@
 // Shared validation and line storage for POST/PUT /api/shopping-hub/receipts.
 import { generateId } from '#lib/auth';
-import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProducts, shoppingReceiptItemSnapshots } from '#lib/db/schema';
+import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProductNames, shoppingProducts, shoppingReceiptItemSnapshots } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { catalogEntries, entriesFor, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
+import { detectProductNameLocale } from '#lib/productNames/translate';
+import type { ProductNameLocale } from '#lib/productNames/dictionary';
 import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
@@ -124,10 +127,12 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 	const { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt } = args;
 	// Keep the in-memory catalog current so repeated lines for a product created
 	// earlier in this receipt do not create duplicates.
-	const catalog: Product[] = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
+	// Alternative names count: a "Lait" line goes to the product "Mleko".
+	const catalog: CatalogEntry[] = catalogEntries(tx, userId);
+	let fallbackLocale: ProductNameLocale | null = null;
 	for (const [index, line] of lines.entries()) {
 		const byBarcode = line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
-		const byName = byBarcode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null });
+		const byName = byBarcode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null })?.product;
 		if (line.barcode && !byBarcode && byName) {
 			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byName.id, productName: byName.name });
 		}
@@ -141,13 +146,15 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 		}
 		if (!product) {
 			const productId = generateId(16);
+			fallbackLocale ??= userProductLocale(tx, userId);
 			tx.insert(shoppingProducts).values({
-				id: productId, userId, name: line.name, brand: line.brand, barcode: null,
-				unit: line.unit, createdAt, updatedAt: createdAt
+				id: productId, userId, name: line.name, nameLocale: detectProductNameLocale(line.name, fallbackLocale),
+				brand: line.brand, barcode: null, unit: line.unit, createdAt, updatedAt: createdAt
 			}).run();
 			if (line.barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId, productId, barcode: line.barcode, createdAt }).run();
 			product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get() as Product;
-			catalog.push(product);
+			syncAutomaticNames(tx, userId, product, { rows: [], entries: catalog, now: createdAt });
+			catalog.push(...entriesFor(product, tx.select().from(shoppingProductNames).where(and(eq(shoppingProductNames.productId, productId), eq(shoppingProductNames.userId, userId))).all()));
 		}
 		tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId, productId: product.id, receiptId,

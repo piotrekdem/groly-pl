@@ -7,6 +7,7 @@ import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { shoppingError } from '#lib/shoppingErrors';
 import { toSharedPrice } from '#lib/shoppingSharing';
 import { loadSharingAccess } from '#lib/server/shoppingSharingAccess';
+import { isProductNameLocale, namesByProduct, userProductLocale, localizedProductName } from '#lib/server/shoppingProductNames';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
@@ -27,24 +28,30 @@ export const GET: RequestHandler = async (event) => {
 	const { access } = loaded;
 	const catalogOwnerIds = [user!.id, ...access.owners('catalog')];
 
+	// Alternative names (PL/FR/EN/DE) of the same products are searched as well.
+	const altNames = namesByProduct(db, catalogOwnerIds);
 	if (namesOnly) {
 		const names = db.select({ name: shoppingProducts.name }).from(shoppingProducts)
 			.where(inArray(shoppingProducts.userId, catalogOwnerIds)).limit(5000).all();
-		return Response.json({ names: [...new Set(names.map(row => row.name))] });
+		const alternative = [...altNames.values()].flat().map(row => row.name);
+		return Response.json({ names: [...new Set([...names.map(row => row.name), ...alternative])] });
 	}
+	const requestedLang = event.url.searchParams.get('lang');
+	const lang = isProductNameLocale(requestedLang) ? requestedLang : userProductLocale(db, user!.id);
 
 	const keyOf = (value: string | null) => normalizeShoppingProductName(value ?? '');
+	const productKeys = (product: { id: string; name: string }) => [keyOf(product.name), ...(altNames.get(product.id) ?? []).map(row => row.normalizedName)];
 	const products = db.select({
-		id: shoppingProducts.id, userId: shoppingProducts.userId, name: shoppingProducts.name,
+		id: shoppingProducts.id, userId: shoppingProducts.userId, name: shoppingProducts.name, nameLocale: shoppingProducts.nameLocale,
 		brand: shoppingProducts.brand, unit: shoppingProducts.unit
 	}).from(shoppingProducts)
 		.where(inArray(shoppingProducts.userId, catalogOwnerIds))
 		.orderBy(shoppingProducts.name).all()
-		.filter(product => keyOf(product.name).includes(query) || keyOf(product.brand).includes(query));
+		.filter(product => productKeys(product).some(key => key.includes(query)) || keyOf(product.brand).includes(query));
 
 	const rank = (product: typeof products[number]) => {
-		const name = keyOf(product.name);
-		return name === query ? 0 : name.startsWith(query) ? 1 : keyOf(product.brand).startsWith(query) ? 2 : 3;
+		const keys = productKeys(product);
+		return keys.includes(query) ? 0 : keys.some(key => key.startsWith(query)) ? 1 : keyOf(product.brand).startsWith(query) ? 2 : 3;
 	};
 	const results = products.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 12);
 
@@ -71,6 +78,10 @@ export const GET: RequestHandler = async (event) => {
 			// Other users' internal ids never leave the server.
 			id: isOwn ? product.id : `shared:${sharedIndex++}`,
 			name: product.name,
+			// Name in the app language, or the base name when there is none.
+			displayName: localizedProductName(product, lang, altNames.get(product.id)),
+			nameLocale: product.nameLocale,
+			names: (altNames.get(product.id) ?? []).map(row => ({ locale: row.locale, name: row.name })),
 			brand: product.brand,
 			unit: product.unit,
 			sourceUsername,

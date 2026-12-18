@@ -1237,5 +1237,6 @@
   "shopping_scanned_product_name": "Product {code}",
   "shopping_product_delete_confirm": "Delete “{name}” from the catalog? Its prices will no longer appear in the product history, but receipt items and amounts will be preserved.",
   "shopping_product_delete_confirm_button": "Yes, delete",
-  "shopping_receipt_saved": "Receipt saved. Items added: {count}."
+  "shopping_receipt_saved": "Receipt saved. Items added: {count}.",
+  "shopping_error_invalid_name_locale": "Choose the name language: Polish, French, English or German."
 }

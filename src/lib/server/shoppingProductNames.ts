@@ -1,0 +1,183 @@
+// Alternative product names (PL, FR, EN, DE). One catalog product keeps its EAN
+// codes and price history; only its names differ per language. Every query is
+// limited to the given userId.
+import { generateId } from '#lib/auth';
+import { shoppingProductNames, shoppingProducts, users } from '#lib/db/schema';
+import { and, eq, inArray } from 'drizzle-orm';
+import { DICTIONARY_VERSION, PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
+import { automaticProductNames, detectProductNameLocale } from '#lib/productNames/translate';
+import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+
+type Tx = any;
+type Product = typeof shoppingProducts.$inferSelect;
+export type ProductNameRow = typeof shoppingProductNames.$inferSelect;
+export type ProductNameDto = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
+
+export function isProductNameLocale(value: unknown): value is ProductNameLocale {
+	return typeof value === 'string' && (PRODUCT_NAME_LOCALES as readonly string[]).includes(value);
+}
+
+/** The user's app language when it is one of the product-name languages, otherwise English. */
+export function userProductLocale(tx: Tx, userId: string): ProductNameLocale {
+	const row = tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).get();
+	try {
+		const lang = row?.settings ? JSON.parse(row.settings)?.lang : undefined;
+		return isProductNameLocale(lang) ? lang : 'en';
+	} catch {
+		return 'en';
+	}
+}
+
+export function namesByProduct(tx: Tx, userIds: string[], productIds?: string[]): Map<string, ProductNameRow[]> {
+	const result = new Map<string, ProductNameRow[]>();
+	if (!userIds.length || (productIds && !productIds.length)) return result;
+	const rows: ProductNameRow[] = tx.select().from(shoppingProductNames)
+		.where(productIds
+			? and(inArray(shoppingProductNames.userId, userIds), inArray(shoppingProductNames.productId, productIds))
+			: inArray(shoppingProductNames.userId, userIds)).all();
+	for (const row of rows) result.set(row.productId, [...(result.get(row.productId) ?? []), row]);
+	return result;
+}
+
+export function toNameDtos(rows: ProductNameRow[] | undefined): ProductNameDto[] {
+	return (rows ?? []).map(row => ({ locale: row.locale, name: row.name, source: row.source }))
+		.sort((a, b) => PRODUCT_NAME_LOCALES.indexOf(a.locale) - PRODUCT_NAME_LOCALES.indexOf(b.locale));
+}
+
+/** One matcher entry per name (base and alternative), all pointing at the same product. */
+export type CatalogEntry = { id: string; name: string; brand: string | null; unit: string | null; barcode: null; product: Product };
+
+export function catalogEntries(tx: Tx, userId: string, exceptProductId?: string): CatalogEntry[] {
+	const products: Product[] = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all()
+		.filter((product: Product) => product.id !== exceptProductId);
+	const names = namesByProduct(tx, [userId]);
+	return products.flatMap(product => entriesFor(product, names.get(product.id)));
+}
+
+export function entriesFor(product: Product, rows: { name: string }[] | undefined): CatalogEntry[] {
+	const base = { id: product.id, brand: product.brand, unit: product.unit, barcode: null, product } as const;
+	return [{ ...base, name: product.name }, ...(rows ?? []).map(row => ({ ...base, name: row.name }))];
+}
+
+/**
+ * Same conflict rule as for adding or editing a product (brand, package size and
+ * unit are compared too), applied to base and alternative names of the user's
+ * other products.
+ */
+export function findNameConflict(entries: CatalogEntry[], name: string, product: { id: string; brand: string | null; unit: string | null }): Product | undefined {
+	return findMatchingShoppingProduct(entries.filter(entry => entry.id !== product.id), { name, brand: product.brand, unit: product.unit, barcode: null })?.product;
+}
+
+/**
+ * Brings the automatic names of one product in line with its base name:
+ * - manual names are never touched;
+ * - an automatic name is rewritten in place (no duplicate rows) or removed when the
+ *   dictionary does not know the new base name;
+ * - the row for the base language is removed (the base name covers it);
+ * - a translation that would clash with another product of the user is skipped.
+ * Writes only what changed; returns the number of written rows.
+ */
+export function syncAutomaticNames(tx: Tx, userId: string, product: Product, options: { rows?: ProductNameRow[]; entries?: CatalogEntry[]; now?: number } = {}): number {
+	const locale = product.nameLocale;
+	if (!locale) return 0;
+	const rows: ProductNameRow[] = options.rows ?? namesByProduct(tx, [userId], [product.id]).get(product.id) ?? [];
+	const entries = options.entries ?? catalogEntries(tx, userId, product.id);
+	const wanted = automaticProductNames(product.name, locale);
+	const now = options.now ?? Date.now();
+	let writes = 0;
+	for (const target of PRODUCT_NAME_LOCALES) {
+		const row = rows.find(item => item.locale === target);
+		if (target === locale) {
+			if (row) {
+				tx.delete(shoppingProductNames).where(and(eq(shoppingProductNames.id, row.id), eq(shoppingProductNames.userId, userId))).run();
+				writes++;
+			}
+			continue;
+		}
+		if (row?.source === 'manual') continue;
+		let name = wanted[target] ?? null;
+		if (name && findNameConflict(entries, name, product)) name = null;
+		if (!name) {
+			if (row) {
+				tx.delete(shoppingProductNames).where(and(eq(shoppingProductNames.id, row.id), eq(shoppingProductNames.userId, userId))).run();
+				writes++;
+			}
+			continue;
+		}
+		if (row && row.name === name && row.dictionaryVersion === DICTIONARY_VERSION) continue;
+		tx.insert(shoppingProductNames).values({
+			id: row?.id ?? generateId(16), userId, productId: product.id, locale: target, name,
+			normalizedName: normalizeShoppingProductName(name), source: 'auto',
+			dictionaryVersion: DICTIONARY_VERSION, createdAt: row?.createdAt ?? now, updatedAt: now
+		}).onConflictDoUpdate({
+			target: [shoppingProductNames.productId, shoppingProductNames.locale],
+			set: { name, normalizedName: normalizeShoppingProductName(name), source: 'auto', dictionaryVersion: DICTIONARY_VERSION, updatedAt: now }
+		}).run();
+		writes++;
+	}
+	return writes;
+}
+
+/** Stores a name typed by the user; it survives base-name edits. */
+export function setManualName(tx: Tx, userId: string, productId: string, locale: ProductNameLocale, name: string, now = Date.now()) {
+	tx.insert(shoppingProductNames).values({
+		id: generateId(16), userId, productId, locale, name, normalizedName: normalizeShoppingProductName(name),
+		source: 'manual', dictionaryVersion: DICTIONARY_VERSION, createdAt: now, updatedAt: now
+	}).onConflictDoUpdate({
+		target: [shoppingProductNames.productId, shoppingProductNames.locale],
+		set: { name, normalizedName: normalizeShoppingProductName(name), source: 'manual', updatedAt: now }
+	}).run();
+}
+
+/**
+ * Lazy fill for GET /api/shopping-hub: only products without a base language,
+ * without any alternative name, or with automatic names from an older dictionary
+ * are looked at, and only changed rows are written. Returns true when anything was written.
+ */
+export function ensureAutomaticNames(tx: Tx, userId: string): boolean {
+	const products: Product[] = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
+	const names = namesByProduct(tx, [userId]);
+	const pending = products.filter(product => {
+		const rows = names.get(product.id);
+		return !product.nameLocale || !rows?.length || rows.some(row => row.source === 'auto' && row.dictionaryVersion < DICTIONARY_VERSION);
+	});
+	if (!pending.length) return false;
+	let writes = 0;
+	let fallback: ProductNameLocale | null = null;
+	const entries = products.flatMap(product => entriesFor(product, names.get(product.id)));
+	for (const product of pending) {
+		let current = product;
+		if (!product.nameLocale) {
+			fallback ??= userProductLocale(tx, userId);
+			const nameLocale = detectProductNameLocale(product.name, fallback);
+			// The language is metadata: updatedAt of the product stays as it was.
+			tx.update(shoppingProducts).set({ nameLocale }).where(and(eq(shoppingProducts.id, product.id), eq(shoppingProducts.userId, userId))).run();
+			current = { ...product, nameLocale };
+			writes++;
+		}
+		writes += syncAutomaticNames(tx, userId, current, { rows: names.get(product.id) ?? [], entries: entries.filter(entry => entry.id !== product.id) });
+	}
+	return writes > 0;
+}
+
+/**
+ * Merging products: names typed by the user on the target win; manual names of the
+ * source fill free languages, and the source's base name becomes a manual name in
+ * its language when that language is free. Automatic names are rebuilt afterwards.
+ */
+export function mergeProductNames(tx: Tx, userId: string, source: Product, target: Product, now = Date.now()) {
+	const rows = namesByProduct(tx, [userId], [source.id, target.id]);
+	const targetManual = new Set((rows.get(target.id) ?? []).filter(row => row.source === 'manual').map(row => row.locale));
+	const carried = (rows.get(source.id) ?? []).filter(row => row.source === 'manual').map(row => ({ locale: row.locale, name: row.name }));
+	if (source.nameLocale) carried.push({ locale: source.nameLocale, name: source.name });
+	tx.delete(shoppingProductNames).where(and(eq(shoppingProductNames.productId, source.id), eq(shoppingProductNames.userId, userId))).run();
+	for (const item of carried) {
+		if (item.locale === target.nameLocale || targetManual.has(item.locale)) continue;
+		setManualName(tx, userId, target.id, item.locale, item.name, now);
+		targetManual.add(item.locale);
+	}
+	syncAutomaticNames(tx, userId, target, { now });
+}
+
+export { localizedProductName } from '#lib/productNames/display';

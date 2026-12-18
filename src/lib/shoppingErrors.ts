@@ -16,7 +16,8 @@ export const SHOPPING_ERROR_CODES = [
 	'duplicate_product_name',
 	'barcode_conflict',
 	'barcode_name_conflict',
-	'merge_same_product'
+	'merge_same_product',
+	'invalid_name_locale'
 ] as const;
 
 export type ShoppingErrorCode = typeof SHOPPING_ERROR_CODES[number];

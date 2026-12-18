@@ -68,6 +68,7 @@ describe('GET /api/shopping-hub/search', () => {
 		await add(bob.session, 'Chleb żytni');
 		expect(await names(alice.session)).toEqual(['Sól i pieprz']);
 		db.update(users).set({ settings: JSON.stringify({ shoppingSharing: { catalog: { global: true } } }) }).where(eq(users.id, bob.id)).run();
-		expect((await names(alice.session)).sort()).toEqual(['Chleb żytni', 'Sól i pieprz']);
+		// Bob's product brings its automatic alternative names along.
+		expect((await names(alice.session)).sort()).toEqual(['Chleb żytni', 'Pain de seigle', 'Roggenbrot', 'Rye bread', 'Sól i pieprz']);
 	});
 });

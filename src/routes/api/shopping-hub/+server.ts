@@ -2,9 +2,10 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
-import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots } from '#lib/db/schema';
+import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots, shoppingProductNames } from '#lib/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
-import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { detectProductNameLocale } from '#lib/productNames/translate';
+import { catalogEntries, ensureAutomaticNames, findNameConflict, isProductNameLocale, namesByProduct, syncAutomaticNames, toNameDtos, userProductLocale } from '#lib/server/shoppingProductNames';
 import { parseShoppingCurrency, roundMoney } from '#lib/shoppingMoney';
 import { shoppingError } from '#lib/shoppingErrors';
 import { BARCODE_PATTERN, findProductByBarcode, validatePurchasedAt } from '#lib/server/shoppingReceipts';
@@ -12,6 +13,9 @@ import { BARCODE_PATTERN, findProductByBarcode, validatePurchasedAt } from '#lib
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
+	// Fills missing automatic names; writes nothing when everything is up to date.
+	db.transaction(tx => { ensureAutomaticNames(tx, user!.id); });
+	const names = namesByProduct(db, [user!.id]);
 	const products = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).orderBy(shoppingProducts.name).all();
 	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all();
 	const barcodes = db.select().from(shoppingProductBarcodes).where(eq(shoppingProductBarcodes.userId, user!.id)).all();
@@ -33,7 +37,7 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json({
 		products: products.map(product => {
 			const history = pricesByProduct.get(product.id) ?? [];
-			return { ...product, barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
+			return { ...product, names: toNameDtos(names.get(product.id)), barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
 		}),
 		receipts: receipts.map(receipt => ({
 			...receipt,
@@ -57,9 +61,10 @@ function textField(value: unknown, max: number): { ok: boolean; value: string | 
 	return { ok: true, value: value.trim() || null };
 }
 
-function otherOwnProducts(userId: string, exceptId?: string) {
-	return db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all()
-		.filter(product => product.id !== exceptId);
+/** Optional base-name language from the request body; undefined = not sent. */
+function nameLocaleField(value: unknown): { ok: boolean; value: ReturnType<typeof userProductLocale> | undefined } {
+	if (value === undefined || value === null || value === '') return { ok: true, value: undefined };
+	return isProductNameLocale(value) ? { ok: true, value } : { ok: false, value: undefined };
 }
 
 export const POST: RequestHandler = async (event) => {
@@ -71,6 +76,8 @@ export const POST: RequestHandler = async (event) => {
 	const brand = textField(body.brand, 120);
 	const unit = textField(body.unit, 80);
 	if (!name || name.length > 160 || !brand.ok || !unit.ok) return shoppingError('invalid_product', 400);
+	const requestedLocale = nameLocaleField(body.nameLocale);
+	if (!requestedLocale.ok) return shoppingError('invalid_name_locale', 400);
 	if (body.barcode != null && typeof body.barcode !== 'string') return shoppingError('invalid_barcode', 400);
 	const barcode = typeof body.barcode === 'string' ? body.barcode.trim() || null : null;
 	if (barcode && !BARCODE_PATTERN.test(barcode)) return shoppingError('invalid_barcode', 400);
@@ -81,23 +88,29 @@ export const POST: RequestHandler = async (event) => {
 
 	// Same (or near-identical) name: never create a duplicate and never attach a new
 	// EAN to a product that matched only by name. The client decides what to do.
-	const nameMatch = findMatchingShoppingProduct(otherOwnProducts(user!.id), { name, brand: brand.value, unit: unit.value, barcode: null });
+	// Alternative names (PL/FR/EN/DE) count too: "Lait" finds the product "Mleko".
+	const entries = catalogEntries(db, user!.id);
+	const nameMatch = findNameConflict(entries, name, { id: '', brand: brand.value, unit: unit.value });
 	if (nameMatch) {
 		return shoppingError(barcode ? 'barcode_name_conflict' : 'duplicate_product_name', 409, { productId: nameMatch.id, productName: nameMatch.name });
 	}
 
 	const ts = Date.now();
 	const id = generateId(16);
+	const nameLocale = requestedLocale.value ?? detectProductNameLocale(name, userProductLocale(db, user!.id));
+	const product = { id, userId: user!.id, name, nameLocale, brand: brand.value, barcode: null, unit: unit.value, createdAt: ts, updatedAt: ts };
 	try {
 		db.transaction(tx => {
-			tx.insert(shoppingProducts).values({ id, userId: user!.id, name, brand: brand.value, barcode: null, unit: unit.value, createdAt: ts, updatedAt: ts }).run();
+			tx.insert(shoppingProducts).values(product).run();
 			if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: id, barcode, createdAt: ts }).run();
+			syncAutomaticNames(tx, user!.id, product, { rows: [], entries, now: ts });
 		});
 	} catch {
 		// Unique (user_id, barcode) index: another request registered the code first.
 		return shoppingError('barcode_conflict', 409);
 	}
-	return Response.json({ id, name, brand: brand.value, barcode, barcodes: barcode ? [barcode] : [], unit: unit.value, createdAt: ts, updatedAt: ts }, { status: 201 });
+	const names = toNameDtos(namesByProduct(db, [user!.id], [id]).get(id));
+	return Response.json({ id, name, nameLocale, names, brand: brand.value, barcode, barcodes: barcode ? [barcode] : [], unit: unit.value, createdAt: ts, updatedAt: ts }, { status: 201 });
 };
 
 export const PUT: RequestHandler = async (event) => {
@@ -110,6 +123,8 @@ export const PUT: RequestHandler = async (event) => {
 	const brand = textField(body.brand, 120);
 	const unit = textField(body.unit, 80);
 	if (!id || !name || name.length > 160 || !brand.ok || !unit.ok) return shoppingError('invalid_product', 400);
+	const requestedLocale = nameLocaleField(body.nameLocale);
+	if (!requestedLocale.ok) return shoppingError('invalid_name_locale', 400);
 	const rawPrice = body.price;
 	const hasPrice = rawPrice !== undefined && rawPrice !== null && String(rawPrice).trim() !== '';
 	const price = hasPrice ? roundMoney(Number(String(rawPrice).trim().replace(',', '.'))) : null;
@@ -124,19 +139,24 @@ export const PUT: RequestHandler = async (event) => {
 	const product = db.select().from(shoppingProducts)
 		.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
 	if (!product) return shoppingError('product_not_found', 404);
-	const duplicate = findMatchingShoppingProduct(otherOwnProducts(user!.id, id), { name, brand: brand.value, unit: unit.value, barcode: null });
+	const entries = catalogEntries(db, user!.id, id);
+	const duplicate = findNameConflict(entries, name, { id, brand: brand.value, unit: unit.value });
 	if (duplicate) return shoppingError('duplicate_product_name', 409, { productId: duplicate.id, productName: duplicate.name });
 
 	const ts = Date.now();
+	const nameLocale = requestedLocale.value ?? product.nameLocale ?? detectProductNameLocale(name, userProductLocale(db, user!.id));
 	db.transaction(tx => {
-		tx.update(shoppingProducts).set({ name, brand: brand.value, unit: unit.value, updatedAt: ts })
+		// Same row, same id: EAN codes and price history stay attached.
+		tx.update(shoppingProducts).set({ name, nameLocale, brand: brand.value, unit: unit.value, updatedAt: ts })
 			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
+		syncAutomaticNames(tx, user!.id, { ...product, name, nameLocale, brand: brand.value, unit: unit.value, updatedAt: ts }, { entries, now: ts });
 		if (hasPrice) tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId: user!.id, productId: id, receiptId: null,
 			storeName, price: price!, quantity: 1, unit: unit.value, currency, purchasedAt, createdAt: ts
 		}).run();
 	});
-	return Response.json({ ok: true, id, name, brand: brand.value, unit: unit.value, priceAdded: hasPrice });
+	const names = toNameDtos(namesByProduct(db, [user!.id], [id]).get(id));
+	return Response.json({ ok: true, id, name, nameLocale, names, brand: brand.value, unit: unit.value, priceAdded: hasPrice });
 };
 
 export const DELETE: RequestHandler = async (event) => {
@@ -155,6 +175,7 @@ export const DELETE: RequestHandler = async (event) => {
 			storeName: item.storeName, price: item.price, quantity: item.quantity, unit: item.unit,
 			currency: item.currency, purchasedAt: item.purchasedAt, createdAt: item.createdAt
 		}).run();
+		tx.delete(shoppingProductNames).where(and(eq(shoppingProductNames.productId, id), eq(shoppingProductNames.userId, user!.id))).run();
 		tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
 		return true;
 	});

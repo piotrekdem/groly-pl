@@ -698,6 +698,8 @@ export const shoppingProducts = sqliteTable('shopping_products', {
 	id: text('id').primaryKey(),
 	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
 	name: text('name').notNull(),
+	/** Language of `name` (pl/fr/en/de); null for products created before alternative names. */
+	nameLocale: text('name_locale', { enum: ['pl', 'fr', 'en', 'de'] }),
 	brand: text('brand'),
 	barcode: text('barcode'),
 	unit: text('unit'),
@@ -749,6 +751,26 @@ export const shoppingProductBarcodes = sqliteTable('shopping_product_barcodes', 
 }, (t) => [
 	uniqueIndex('shopping_product_barcodes_user_barcode_unique').on(t.userId, t.barcode),
 	index('shopping_product_barcodes_product_idx').on(t.productId)
+]);
+
+// Alternative names of one catalog product in the other app languages. EAN codes and
+// price history stay on the single product row, whatever the language.
+export const shoppingProductNames = sqliteTable('shopping_product_names', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	productId: text('product_id').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	locale: text('locale', { enum: ['pl', 'fr', 'en', 'de'] }).notNull(),
+	name: text('name').notNull(),
+	normalizedName: text('normalized_name').notNull(),
+	/** 'auto': local dictionary translation, rewritten on base-name edits; 'manual': kept. */
+	source: text('source', { enum: ['auto', 'manual'] }).notNull(),
+	dictionaryVersion: integer('dictionary_version').notNull().default(0),
+	createdAt: integer('created_at').notNull(),
+	updatedAt: integer('updated_at').notNull()
+}, (t) => [
+	uniqueIndex('shopping_product_names_product_locale_unique').on(t.productId, t.locale),
+	index('shopping_product_names_user_normalized_idx').on(t.userId, t.normalizedName),
+	index('shopping_product_names_user_product_idx').on(t.userId, t.productId)
 ]);
 
 export const shoppingReceiptItemSnapshots = sqliteTable('shopping_receipt_item_snapshots', {

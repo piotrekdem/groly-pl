@@ -5,6 +5,7 @@ import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingProductBarcodes } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { shoppingError } from '#lib/shoppingErrors';
+import { mergeProductNames } from '#lib/server/shoppingProductNames';
 
 export const POST: RequestHandler = async (event) => {
  const { error, user } = authGuard(event);
@@ -32,6 +33,7 @@ export const POST: RequestHandler = async (event) => {
   }
   tx.update(shoppingPriceObservations).set({ productId: targetId }).where(and(eq(shoppingPriceObservations.productId, sourceId), eq(shoppingPriceObservations.userId, user!.id))).run();
   tx.delete(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.productId, sourceId), eq(shoppingProductBarcodes.userId, user!.id))).run();
+  mergeProductNames(tx, user!.id, source, target);
   tx.update(shoppingProducts).set({ barcode: null, updatedAt: Date.now() }).where(eq(shoppingProducts.id, sourceId)).run();
   tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, sourceId), eq(shoppingProducts.userId, user!.id))).run();
   return { id: targetId, name: target.name, movedBarcodes: codes.length };

@@ -84,7 +84,10 @@ describe('GET /api/shopping-hub/shared', () => {
 		expect(Object.keys(data.receipts[0]).sort()).toEqual(['currency', 'itemCount', 'items', 'purchasedAt', 'sourceUsername', 'storeName', 'total']);
 		expect(data.receipts[0].items.map((item: object) => Object.keys(item).sort())).toEqual([PRICE_KEYS, PRICE_KEYS]);
 		expect(data.prices[0]).toMatchObject({ productName: 'Masło', price: 7.99, currency: 'PLN', sourceUsername: 'bob' });
-		expect(data.products).toEqual([{ name: 'Masło', brand: null, unit: null, sourceUsername: 'bob', barcodes: [] }]);
+		expect(data.products).toEqual([{
+			name: 'Masło', nameLocale: 'pl', brand: null, unit: null, sourceUsername: 'bob', barcodes: [],
+			names: [{ locale: 'fr', name: 'Beurre' }, { locale: 'en', name: 'Butter' }, { locale: 'de', name: 'Butter' }]
+		}]);
 	});
 
 	it('hides product names next to history and receipts without catalog or prices consent', async () => {

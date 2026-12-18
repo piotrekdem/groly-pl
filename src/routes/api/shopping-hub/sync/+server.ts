@@ -7,6 +7,8 @@ import { eq, inArray } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { shoppingError } from '#lib/shoppingErrors';
 import { loadSharingAccess } from '#lib/server/shoppingSharingAccess';
+import { catalogEntries, entriesFor, namesByProduct, setManualName, syncAutomaticNames, userProductLocale } from '#lib/server/shoppingProductNames';
+import { detectProductNameLocale } from '#lib/productNames/translate';
 
 type ImportResult = { ok: true; synced: number; matched: number; skippedBarcodes: number };
 
@@ -26,6 +28,10 @@ function importSharedCatalog(userId: string, listId: string, dryRun: boolean): I
 	const codes = db.select().from(shoppingProductBarcodes).where(inArray(shoppingProductBarcodes.userId, owners)).all();
 	const ownProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
 	const ownCodes = db.select().from(shoppingProductBarcodes).where(eq(shoppingProductBarcodes.userId, userId)).all();
+	// Own base and alternative names: "Lait" from a shared catalog matches the own "Mleko".
+	const ownEntries = catalogEntries(db, userId);
+	const sourceNames = namesByProduct(db, owners, products.map(product => product.id));
+	const fallbackLocale = userProductLocale(db, userId);
 	const now = Date.now();
 	db.transaction(tx => {
 		for (const source of products) {
@@ -38,15 +44,25 @@ function importSharedCatalog(userId: string, listId: string, dryRun: boolean): I
 			));
 			let nameOnly = false;
 			if (!target) {
-				target = findMatchingShoppingProduct(ownProducts, { name: source.name, brand: source.brand, unit: source.unit, barcode: null });
+				target = findMatchingShoppingProduct(ownEntries, { name: source.name, brand: source.brand, unit: source.unit, barcode: null })?.product;
 				nameOnly = !!target;
 			}
 			if (target) result.matched++;
 			else {
 				const id = generateId(16);
-				target = { id, userId, name: source.name, brand: source.brand, unit: source.unit, barcode: null, createdAt: now, updatedAt: now };
-				if (!dryRun) tx.insert(shoppingProducts).values(target).run();
-				ownProducts.push(target);
+				const nameLocale = source.nameLocale ?? detectProductNameLocale(source.name, fallbackLocale);
+				target = { id, userId, name: source.name, nameLocale, brand: source.brand, unit: source.unit, barcode: null, createdAt: now, updatedAt: now };
+				const created = target;
+				// Names the owner typed by hand are copied as the user's own manual names;
+				// automatic ones are rebuilt from the local dictionary.
+				const copied = (sourceNames.get(source.id) ?? []).filter(row => row.source === 'manual' && row.locale !== nameLocale);
+				if (!dryRun) {
+					tx.insert(shoppingProducts).values(created).run();
+					for (const row of copied) setManualName(tx, userId, id, row.locale, row.name, now);
+					syncAutomaticNames(tx, userId, created, { entries: ownEntries, now });
+				}
+				ownProducts.push(created);
+				ownEntries.push(...entriesFor(created, copied));
 				result.synced++;
 			}
 			for (const barcode of sourceBarcodes) {

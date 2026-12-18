@@ -1237,5 +1237,6 @@
   "shopping_scanned_product_name": "Produit {code}",
   "shopping_product_delete_confirm": "Supprimer « {name} » du catalogue ? Son historique de prix ne sera plus associé au produit, mais les lignes et montants des tickets seront conservés.",
   "shopping_product_delete_confirm_button": "Oui, supprimer",
-  "shopping_receipt_saved": "Ticket enregistré : {count} articles."
+  "shopping_receipt_saved": "Ticket enregistré : {count} articles.",
+  "shopping_error_invalid_name_locale": "Choisissez la langue du nom : polonais, français, anglais ou allemand."
 }

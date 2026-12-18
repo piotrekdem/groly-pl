@@ -1237,5 +1237,6 @@
   "shopping_scanned_product_name": "Produkt {code}",
   "shopping_product_delete_confirm": "Usunąć produkt „{name}” z katalogu? Jego ceny nie będą już w historii produktu, ale pozycje i kwoty na paragonach zostaną zachowane.",
   "shopping_product_delete_confirm_button": "Tak, usuń",
-  "shopping_receipt_saved": "Paragon zapisany. Liczba dodanych pozycji: {count}."
+  "shopping_receipt_saved": "Paragon zapisany. Liczba dodanych pozycji: {count}.",
+  "shopping_error_invalid_name_locale": "Wybierz język nazwy: polski, francuski, angielski lub niemiecki."
 }

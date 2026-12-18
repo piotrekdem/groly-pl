@@ -6,6 +6,7 @@ import { desc, inArray } from 'drizzle-orm';
 import { shoppingError } from '#lib/shoppingErrors';
 import { toSharedPrice } from '#lib/shoppingSharing';
 import { loadSharingAccess } from '#lib/server/shoppingSharingAccess';
+import { namesByProduct } from '#lib/server/shoppingProductNames';
 
 // Shopping data other users chose to share with the requester. Only an explicit
 // whitelist of fields is returned: no user, receipt or product ids of other users.
@@ -27,8 +28,10 @@ export const GET: RequestHandler = async (event) => {
 		? db.select().from(shoppingProducts).where(inArray(shoppingProducts.userId, catalogOwnerIds)).orderBy(shoppingProducts.name).all() : [];
 	const barcodes = catalogOwnerIds.length
 		? db.select().from(shoppingProductBarcodes).where(inArray(shoppingProductBarcodes.userId, catalogOwnerIds)).all() : [];
+	const altNames = namesByProduct(db, catalogOwnerIds, products.map(product => product.id));
 	const sharedProducts = products.map(product => ({
-		name: product.name, brand: product.brand, unit: product.unit,
+		name: product.name, nameLocale: product.nameLocale, brand: product.brand, unit: product.unit,
+		names: (altNames.get(product.id) ?? []).map(row => ({ locale: row.locale, name: row.name })),
 		sourceUsername: username(product.userId),
 		barcodes: [...new Set([
 			...barcodes.filter(code => code.productId === product.id).map(code => code.barcode),
