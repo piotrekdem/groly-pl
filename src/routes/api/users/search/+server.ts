@@ -2,7 +2,8 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { users } from '#lib/db/schema';
-import { and, eq, like, ne, sql } from 'drizzle-orm';
+import { and, ne, sql } from 'drizzle-orm';
+import { escapeLike } from '#lib/server/sqlLike';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
@@ -16,7 +17,8 @@ export const GET: RequestHandler = async (event) => {
 		.from(users)
 		.where(and(
 			ne(users.id, user!.id),
-			sql`lower(${users.username}) like ${'%' + query.toLocaleLowerCase() + '%'}`
+			// % and _ are LIKE wildcards: escape them so "%%" finds a literal "%%", not everyone.
+			sql`lower(${users.username}) like ${'%' + escapeLike(query.toLocaleLowerCase()) + '%'} escape '\\'`
 		))
 		.orderBy(users.username)
 		.limit(10)

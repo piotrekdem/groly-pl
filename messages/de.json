@@ -1085,5 +1085,8 @@
   "shopping_receipt_deleted": "Beleg gelöscht. Die Produkte bleiben im Katalog.",
   "shopping_existing_product_price_added": "Dieses Produkt war bereits im Katalog, daher wurde ihm der neue Preis hinzugefügt.",
   "shopping_existing_product_opened": "Dieses Produkt ist bereits im Katalog. Es wurde geöffnet, statt ein Duplikat anzulegen.",
-  "shopping_unknown_product": "Unbekanntes Produkt"
+  "shopping_unknown_product": "Unbekanntes Produkt",
+  "shopping_import_shared_button": "Geteilte Produkte importieren",
+  "shopping_import_shared_available": "Neue Produkte in geteilten Katalogen: {count}",
+  "shopping_import_shared_done": "Importierte Produkte: {created}. Bereits im Katalog: {matched}."
 }

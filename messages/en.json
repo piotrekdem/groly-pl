@@ -1085,5 +1085,8 @@
   "shopping_receipt_deleted": "Receipt deleted. The products stay in the catalog.",
   "shopping_existing_product_price_added": "This product was already in the catalog, so the new price was added to it.",
   "shopping_existing_product_opened": "This product is already in the catalog. It was opened instead of creating a duplicate.",
-  "shopping_unknown_product": "Unknown product"
+  "shopping_unknown_product": "Unknown product",
+  "shopping_import_shared_button": "Import shared products",
+  "shopping_import_shared_available": "New products in shared catalogs: {count}",
+  "shopping_import_shared_done": "Imported products: {created}. Already in the catalog: {matched}."
 }

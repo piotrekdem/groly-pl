@@ -1085,5 +1085,8 @@
   "shopping_receipt_deleted": "Paragon usunięto. Produkty zostały w katalogu.",
   "shopping_existing_product_price_added": "Ten produkt był już w katalogu, więc dodano do niego nową cenę.",
   "shopping_existing_product_opened": "Ten produkt jest już w katalogu, więc otwarto go zamiast tworzyć duplikat.",
-  "shopping_unknown_product": "Nieznany produkt"
+  "shopping_unknown_product": "Nieznany produkt",
+  "shopping_import_shared_button": "Importuj udostępnione produkty",
+  "shopping_import_shared_available": "Nowe produkty w udostępnionych katalogach: {count}",
+  "shopping_import_shared_done": "Zaimportowano nowe produkty: {created}. Już w katalogu: {matched}."
 }

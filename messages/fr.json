@@ -1085,5 +1085,8 @@
   "shopping_receipt_deleted": "Ticket supprimé. Les produits restent dans le catalogue.",
   "shopping_existing_product_price_added": "Ce produit était déjà dans le catalogue : le nouveau prix lui a été ajouté.",
   "shopping_existing_product_opened": "Ce produit est déjà dans le catalogue. Il a été ouvert au lieu de créer un doublon.",
-  "shopping_unknown_product": "Produit inconnu"
+  "shopping_unknown_product": "Produit inconnu",
+  "shopping_import_shared_button": "Importer les produits partagés",
+  "shopping_import_shared_available": "Nouveaux produits dans les catalogues partagés : {count}",
+  "shopping_import_shared_done": "Produits importés : {created}. Déjà dans le catalogue : {matched}."
 }

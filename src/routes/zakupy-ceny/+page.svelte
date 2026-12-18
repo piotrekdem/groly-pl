@@ -3,7 +3,7 @@
 	import { currentLang } from '#lib/i18n.svelte';
 	import { shoppingHubText } from '#lib/shoppingHubI18n';
 	import { normalizeProductText } from '#lib/productText';
-	import { t } from '#lib/i18n.svelte';
+	import { t, shoppingImportAvailable, shoppingImportDone } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
@@ -17,9 +17,10 @@
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
 
 	let data = $state<HubData>({ products: [], receipts: [], stats: { productCount: 0, priceCount: 0, receiptCount: 0 } });
-	type SharedProduct = { id: string; name: string; brand: string | null; unit: string | null; sourceUsername: string | null; barcodes: string[] };
-	type SharedPrice = Price & { productName: string | null; sourceUsername: string | null };
-	type SharedReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; itemCount?: number; sourceUsername: string | null; items: Array<{ productName: string; price: number; quantity: number; unit: string | null }> };
+	type SharedProduct = { name: string; brand: string | null; unit: string | null; sourceUsername: string | null; barcodes: string[] };
+	// Exactly the fields /api/shopping-hub/shared returns for other users' prices.
+	type SharedPrice = { price: number; quantity: number; unit: string | null; storeName: string | null; currency: string; purchasedAt: number; productName: string | null; sourceUsername: string | null };
+	type SharedReceipt = { storeName: string | null; purchasedAt: number; total: number | null; currency: string; itemCount: number; sourceUsername: string | null; items: SharedPrice[] };
 	let sharedData = $state<{ products: SharedProduct[]; prices: SharedPrice[]; receipts: SharedReceipt[]; history: SharedPrice[] }>({ products: [], prices: [], receipts: [], history: [] });
 	let loading = $state(true);
 	let saving = $state(false);
@@ -77,6 +78,19 @@
 	const apiFailure = (body: unknown) => new ApiMessage(shoppingErrorText(body, t as Record<string, string>));
 	const failureText = (failure: unknown) => failure instanceof ApiMessage ? failure.message : t.shopping_error_generic;
 	let confirmDeleteReceiptId = $state<string | null>(null);
+	let importAvailable = $state(0);
+
+	async function importSharedProducts() {
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			notice = shoppingImportDone(result.synced, result.matched);
+			await loadData();
+		} catch (e) { error = failureText(e); }
+		finally { saving = false; }
+	}
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
 	const qty = (value: number) => formatQuantity(value, currentLang());
 	// Price of one unit; falls back to the line price when the quantity is unknown.
@@ -155,16 +169,16 @@
 	async function loadData() {
 		loading = true;
 		try {
-			const [response, syncResponse] = await Promise.all([
+			// Shared catalogs are only previewed here; importing them is an explicit action.
+			const [response, sharedResponse, previewResponse] = await Promise.all([
 				fetch('/api/shopping-hub'),
-				fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+				fetch('/api/shopping-hub/shared'),
+				fetch('/api/shopping-hub/sync')
 			]);
 			if (!response.ok) throw new Error();
 			data = await response.json();
-			if (syncResponse.ok) {
-				const sharedResponse = await fetch('/api/shopping-hub/shared');
-				if (sharedResponse.ok) sharedData = await sharedResponse.json();
-			}
+			if (sharedResponse.ok) sharedData = await sharedResponse.json();
+			importAvailable = previewResponse.ok ? Number((await previewResponse.json()).synced) || 0 : 0;
 		} catch { error = shoppingHubText('Nie udało się pobrać danych.', 'Impossible de charger les données.'); }
 		finally { loading = false; }
 	}
@@ -659,6 +673,12 @@
 					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 						<h2 class="font-semibold">{shoppingHubText('Udostępnione przez innych użytkowników', 'Partagé par les autres utilisateurs', currentLang(), 'Shared by other users', 'Von anderen Nutzern geteilt')}</h2>
 						<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{shoppingHubText('Widoczne są wyłącznie dane, których właściciele zgodzili się udostępnić. Ceny, paragony i historia pozostają oddzielnymi uprawnieniami.', 'Seules les données autorisées par leurs propriétaires sont visibles. Prix, tickets et historique ont des autorisations distinctes.', currentLang(), 'Only data that owners have agreed to share is visible. Prices, receipts, and history have separate sharing permissions.', 'Sichtbar sind nur Daten, deren Eigentümer der Freigabe zugestimmt haben. Preise, Belege und Verlauf haben getrennte Freigabeberechtigungen.')}</p>
+						{#if importAvailable > 0}
+							<div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl p-3" style="background: color-mix(in srgb, var(--color-primary) 8%, transparent)">
+								<p class="text-sm">{shoppingImportAvailable(importAvailable)}</p>
+								<button type="button" class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} onclick={importSharedProducts}>{t.shopping_import_shared_button}</button>
+							</div>
+						{/if}
 						{#if sharedData.products.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępniony katalog', 'Catalogue partagé')} ({sharedData.products.length})</h3>
 								{#each sharedData.products as product}
@@ -669,21 +689,21 @@
 						{#if sharedData.prices.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępnione ostatnie ceny', 'Derniers prix partagés')} ({sharedData.prices.length})</h3>
 								{#each sharedData.prices as price}
-									<div class="flex justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{price.productName ?? (shoppingHubText('Produkt', 'Produit'))}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{price.sourceUsername ?? ''} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</p></div><strong class="shrink-0 text-sm">{money(perUnit(price), price.currency)}</strong></div>
+									<div class="flex justify-between gap-3 border-t py-2" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{price.productName ?? t.shopping_unknown_product}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{price.sourceUsername ?? ''} · {price.storeName ?? '—'} · {dateText(price.purchasedAt)}</p></div><strong class="shrink-0 text-sm">{money(perUnit(price), price.currency)}</strong></div>
 								{/each}
 							</div>
 						{/if}
 						{#if sharedData.receipts.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępnione paragony', 'Tickets partagés')} ({sharedData.receipts.length})</h3>
 								{#each sharedData.receipts as receipt}
-									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><div class="flex justify-between gap-2"><p class="text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))} · {receipt.sourceUsername ?? ''}</p><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total, receipt.currency)}</strong></div><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.items.length} {shoppingHubText('pozycji', 'articles')}</p>{#each receipt.items as item}<p class="ml-2 mt-1 text-xs">{item.productName} · {money(perUnit(item), receipt.currency)} × {qty(item.quantity)}</p>{/each}</div>
+									<div class="border-t py-2" style="border-color: var(--color-outline-variant)"><div class="flex justify-between gap-2"><p class="text-sm font-medium">{receipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))} · {receipt.sourceUsername ?? ''}</p><strong class="text-sm">{receipt.total === null ? '—' : money(receipt.total, receipt.currency)}</strong></div><p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(receipt.purchasedAt)} · {receipt.items.length} {shoppingHubText('pozycji', 'articles')}</p>{#each receipt.items as item}<p class="ml-2 mt-1 text-xs">{item.productName ?? t.shopping_unknown_product} · {money(perUnit(item), receipt.currency)} × {qty(item.quantity)}</p>{/each}</div>
 								{/each}
 							</div>
 						{/if}
 						{#if sharedData.history.length}
 							<div class="mt-3"><h3 class="text-sm font-semibold">{shoppingHubText('Udostępniona historia zakupów', 'Historique partagé')} ({sharedData.history.length})</h3>
 								{#each sharedData.history.slice(0, 20) as entry}
-									<div class="flex justify-between gap-2 border-t py-1.5" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate text-xs">{entry.productName ?? '—'} · {entry.sourceUsername ?? ''} · {dateText(entry.purchasedAt)}</span><strong class="shrink-0 text-xs">{money(perUnit(entry), entry.currency)}</strong></div>
+									<div class="flex justify-between gap-2 border-t py-1.5" style="border-color: var(--color-outline-variant)"><span class="min-w-0 truncate text-xs">{entry.productName ?? t.shopping_unknown_product} · {entry.sourceUsername ?? ''} · {dateText(entry.purchasedAt)}</span><strong class="shrink-0 text-xs">{money(perUnit(entry), entry.currency)}</strong></div>
 								{/each}
 							</div>
 						{/if}

@@ -112,6 +112,14 @@ export function list_items_open(count: number): string {
 	if (currentLang() === 'pl') return `${count} ${polishPlural(count) === 'one' ? 'pozycja' : polishPlural(count) === 'few' ? 'pozycje' : 'pozycji'}`;
 	return `${count} ${count === 1 ? 'Artikel' : 'Artikel'}`;
 }
+export function shoppingImportAvailable(count: number): string {
+	void _lang;
+	return m.shopping_import_shared_available({ count }, { locale: currentLang() });
+}
+export function shoppingImportDone(created: number, matched: number): string {
+	void _lang;
+	return m.shopping_import_shared_done({ created, matched }, { locale: currentLang() });
+}
 export function recipeLimitReached(limit: number): string {
 	void _lang;
 	return m.recipe_limit_reached({ limit }, { locale: currentLang() });

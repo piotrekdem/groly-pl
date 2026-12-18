@@ -52,7 +52,8 @@
 	import { acquireWakeLock, releaseWakeLock } from '#lib/wakeLock';
 
 	let wakeLockHeld = false;
-	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open } from '#lib/i18n.svelte';
+	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone } from '#lib/i18n.svelte';
+	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { getCategoryKey } from '#lib/categories';
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
@@ -255,9 +256,8 @@
 				throw new Error();
 			}
 			const listData: OfflineList & { pushAvailable?: boolean } = await listRes.json();
-			if (listData.kind !== 'checklist') {
-				void fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listId: targetListId }) }).catch(() => {});
-			}
+			// Shared catalogs are imported only when the user presses the import button.
+			if (listData.kind === 'shopping') void previewSharedImport(targetListId);
 			const serverItems: Item[] = await itemsRes.json();
 			if (!stillCurrent()) return;
 			if (!userId) applyList(listData);
@@ -338,6 +338,32 @@
 			pricedCount: priced.filter(entry => entry.total !== null).length
 		};
 	});
+
+	let sharedImportAvailable = $state(0);
+	let sharedImportMessage = $state('');
+	let sharedImportBusy = $state(false);
+
+	async function previewSharedImport(targetListId: string) {
+		try {
+			const response = await fetch(`/api/shopping-hub/sync?listId=${encodeURIComponent(targetListId)}`, { cache: 'no-store' });
+			sharedImportAvailable = response.ok ? Number((await response.json()).synced) || 0 : 0;
+		} catch { sharedImportAvailable = 0; }
+	}
+
+	async function importSharedProducts() {
+		if (!listId || sharedImportBusy) return;
+		sharedImportBusy = true;
+		try {
+			const response = await fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listId }) });
+			const result = await response.json();
+			sharedImportMessage = response.ok ? shoppingImportDone(result.synced, result.matched) : shoppingErrorText(result, t as Record<string, string>);
+			if (response.ok) { sharedImportAvailable = 0; void loadLatestShoppingPrices(); }
+		} catch {
+			sharedImportMessage = t.shopping_error_generic;
+		} finally {
+			sharedImportBusy = false;
+		}
+	}
 
 	async function loadLatestShoppingPrices() {
 		try {
@@ -1016,6 +1042,16 @@
 				onselect={selectEntry} onorder={reorderChecklist} ondelete={id => removeChecklistEntries([id], true)} />
 			{#if checklistResetError && !manageMenuOpen}<p role="alert" class="text-sm text-center" style="color: var(--color-error)">{t.checklist_edit_error}</p>{/if}
 		{:else}
+			{#if !isChecklist && !searchQuery.trim() && (sharedImportAvailable > 0 || sharedImportMessage)}
+				<section class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)" aria-live="polite">
+					<p class="text-xs" style="color: var(--color-on-surface-variant)">{sharedImportMessage || shoppingImportAvailable(sharedImportAvailable)}</p>
+					{#if sharedImportAvailable > 0}
+						<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={sharedImportBusy} onclick={importSharedProducts}>{t.shopping_import_shared_button}</button>
+					{:else}
+						<button type="button" class="rounded-xl px-2 py-1 text-xs" style="color: var(--color-on-surface-variant)" aria-label={t.shopping_cancel} onclick={() => sharedImportMessage = ''}>✕</button>
+					{/if}
+				</section>
+			{/if}
 			{#if !searchQuery.trim() && openItems.length > 0 && estimatedCart.pricedCount > 0}
 				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
 					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{currentLang() === 'pl' ? 'Szacunkowa suma koszyka' : 'Total estimé du panier'}</p><p class="text-xl font-bold tabular-nums">{estimatedCart.totals.map(entry => shoppingMoney(entry.total, entry.currency)).join(' + ')}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{estimatedCart.pricedCount} {currentLang() === 'pl' ? 'wycenionych' : 'estimés'}</p>{#if estimatedCart.withoutPrice > 0}<p>{estimatedCart.withoutPrice} {currentLang() === 'pl' ? 'bez ceny' : 'sans prix'}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{estimatedCart.unknownQuantity} {currentLang() === 'pl' ? 'z nieznaną ilością' : 'quantité inconnue'}</p>{/if}</div></div>

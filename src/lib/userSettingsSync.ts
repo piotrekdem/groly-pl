@@ -1,6 +1,7 @@
 import { normalizeShortcuts } from '#lib/shortcutActions';
 import { isDateFormat, isTimeFormat, type DateFormat, type TimeFormat } from '#lib/dates';
 import type { ListCategorySettings, UserSettings } from '#lib/userSettingsTypes';
+import { sanitizeShoppingSharing } from '#lib/shoppingSharing';
 
 export type UserSettingsPatch = Partial<Omit<UserSettings, 'listCategorySettings'>> & {
 	listCategorySettings?: Record<string, ListCategorySettings | null>;
@@ -41,6 +42,11 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 	if (plainValue.shortcuts !== undefined) {
 		if (!Array.isArray(plainValue.shortcuts)) return null;
 		patch.shortcuts = normalizeShortcuts(plainValue.shortcuts);
+	}
+	if (plainValue.shoppingSharing !== undefined) {
+		const sharing = sanitizeShoppingSharing(plainValue.shoppingSharing);
+		if (!sharing) return null;
+		patch.shoppingSharing = sharing;
 	}
 	if (plainValue.customRecipeSources !== undefined) {
 		if (!isRecord(plainValue.customRecipeSources)) return null;
