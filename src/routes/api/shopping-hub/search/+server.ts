@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { lists, listMembers, users, shoppingProducts, shoppingPriceObservations } from '#lib/db/schema';
+import { shoppingError } from '#lib/shoppingErrors';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 
@@ -38,12 +39,12 @@ export const GET: RequestHandler = async (event) => {
 	if (listId) {
 		const list = db.select({ id: lists.id, ownerId: lists.ownerId, kind: lists.kind })
 			.from(lists).where(eq(lists.id, listId)).get();
-		if (!list || list.kind !== 'shopping') return Response.json({ error: 'List not found' }, { status: 404 });
+		if (!list || list.kind !== 'shopping') return shoppingError('list_not_found', 404);
 		const membership = db.select({ userId: listMembers.userId })
 			.from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.userId, user!.id), eq(listMembers.status, 'accepted')))
 			.get();
-		if (list.ownerId !== user!.id && !membership) return Response.json({ error: 'Forbidden' }, { status: 403 });
+		if (list.ownerId !== user!.id && !membership) return shoppingError('forbidden', 403);
 		participantIds.add(list.ownerId);
 		const acceptedMembers = db.select({ userId: listMembers.userId })
 			.from(listMembers)

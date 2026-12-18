@@ -4,6 +4,7 @@ import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { shoppingProducts, shoppingPriceObservations, shoppingProductBarcodes } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
+import { shoppingError } from '#lib/shoppingErrors';
 
 export const POST: RequestHandler = async (event) => {
  const { error, user } = authGuard(event);
@@ -11,7 +12,8 @@ export const POST: RequestHandler = async (event) => {
  const body = await event.request.json().catch(() => null);
  const sourceId = typeof body?.sourceId === 'string' ? body.sourceId : '';
  const targetId = typeof body?.targetId === 'string' ? body.targetId : '';
- if (!sourceId || !targetId || sourceId === targetId) return Response.json({ error: 'Choose two different products' }, { status: 400 });
+ if (!sourceId || !targetId) return shoppingError('invalid_request', 400);
+ if (sourceId === targetId) return shoppingError('merge_same_product', 400);
  let result: { id: string; name: string; movedBarcodes: number } | null;
  try {
   result = db.transaction(tx => {
@@ -36,10 +38,10 @@ export const POST: RequestHandler = async (event) => {
   });
  } catch (error) {
   if (error instanceof Error && error.message === 'BARCODE_CONFLICT') {
-   return Response.json({ error: 'A barcode belongs to a different product; merge was cancelled' }, { status: 409 });
+   return shoppingError('barcode_conflict', 409);
   }
   throw error;
  }
- if (!result) return Response.json({ error: 'Product not found' }, { status: 404 });
+ if (!result) return shoppingError('product_not_found', 404);
  return Response.json({ ok: true, ...result });
 };

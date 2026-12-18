@@ -84,3 +84,70 @@ describe('receipt totals and currency', () => {
 		expect((await hubRoute.PUT(event(session, 'PUT', { id: product.id, name: 'Kawa', price: '5', currency: 'CHF' }))).status).toBe(400);
 	});
 });
+
+describe('receipt validation, edit and delete', () => {
+	const body = async (response: Response) => ({ status: response.status, ...(await response.json()) });
+	const del = (id: string, s = session) => receiptRoute.DELETE(event(s, 'DELETE', undefined, { id }));
+	const put = (id: string, payload: Record<string, unknown>) => receiptRoute.PUT(event(session, 'PUT', { storeName: 'Lidl', purchasedAt, ...payload }, { id }));
+
+	it('accepts free lines (price 0) but not negative prices or quantities', async () => {
+		expect((await createReceipt({ items: [{ name: 'Torba gratis', price: 0 }] })).status).toBe(201);
+		expect(await body(await createReceipt({ items: [{ name: 'Chleb', price: 2 }, { name: 'Zwrot', price: -1 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', line: 1 });
+		expect(await body(await createReceipt({ items: [{ name: 'Chleb', price: 2, quantity: 0 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', line: 0 });
+		expect(await body(await createReceipt({ items: [{ name: 'Chleb', price: '2' }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line' });
+	});
+
+	it('bounds the purchase date', async () => {
+		expect(await body(await createReceipt({ purchasedAt: Date.now() + 2 * 86400000, items: [{ name: 'Chleb', price: 2 }] }))).toMatchObject({ status: 400, error: 'invalid_date' });
+		expect(await body(await createReceipt({ purchasedAt: Date.UTC(1999, 11, 31), items: [{ name: 'Chleb', price: 2 }] }))).toMatchObject({ status: 400, error: 'invalid_date' });
+		expect((await createReceipt({ purchasedAt: Date.now() + 3600000, items: [{ name: 'Chleb', price: 2 }] })).status).toBe(201);
+	});
+
+	it('validates the number of items and EAN codes', async () => {
+		expect(await body(await createReceipt({ items: [] }))).toMatchObject({ status: 400, error: 'invalid_receipt' });
+		expect(await body(await createReceipt({ items: Array.from({ length: 101 }, (_, i) => ({ name: `P${i}`, price: 1 })) }))).toMatchObject({ status: 400, error: 'invalid_receipt' });
+		expect(await body(await createReceipt({ items: [{ name: 'Chleb', price: 2, barcode: '12ab' }] }))).toMatchObject({ status: 400, error: 'invalid_barcode', line: 0 });
+	});
+
+	it('rejects a line whose new EAN would be attached to a product matched only by name', async () => {
+		await createReceipt({ items: [{ name: 'Masło', price: 7 }] });
+		expect(await body(await createReceipt({ items: [{ name: 'Masło', price: 7, barcode: '5901234567890' }] }))).toMatchObject({ status: 409, error: 'barcode_name_conflict', line: 0 });
+		const { products, receipts } = await hub();
+		expect(products[0].barcodes).toEqual([]);
+		expect(receipts).toHaveLength(1);
+	});
+
+	it('does not resurrect a deleted product when the receipt is edited', async () => {
+		const { receiptId } = await (await createReceipt({ items: [{ name: 'Jogurt', price: 2.5 }, { name: 'Chleb', price: 4 }] })).json();
+		const jogurt = (await hub()).products.find((product: { name: string }) => product.name === 'Jogurt');
+		await hubRoute.DELETE(event(session, 'DELETE', { id: jogurt.id }));
+		expect((await put(receiptId, { items: [{ name: 'Jogurt', price: 3 }, { name: 'Chleb', price: 4 }] })).status).toBe(200);
+		const { products, receipts } = await hub();
+		expect(products.map((product: { name: string }) => product.name)).toEqual(['Chleb']);
+		expect(receipts[0].items).toEqual(expect.arrayContaining([expect.objectContaining({ productName: 'Jogurt', price: 3, productId: null })]));
+		expect(receipts[0].total).toBe(7);
+	});
+
+	it('returns receipt_not_found for missing or foreign receipts', async () => {
+		const { receiptId } = await (await createReceipt({ items: [{ name: 'Chleb', price: 4 }] })).json();
+		await createUser('bob', 'Password123');
+		const bob = (await login('bob', 'Password123'))!.sessionId;
+		expect(await body(await receiptRoute.PUT(event(bob, 'PUT', { purchasedAt, items: [{ name: 'X', price: 1 }] }, { id: receiptId })))).toMatchObject({ status: 404, error: 'receipt_not_found' });
+		expect(await body(await del(receiptId, bob))).toMatchObject({ status: 404, error: 'receipt_not_found' });
+		expect((await hub()).receipts).toHaveLength(1);
+	});
+
+	it('deletes a receipt with its prices and snapshots but keeps catalog products', async () => {
+		const first = await (await createReceipt({ items: [{ name: 'Chleb', price: 4 }, { name: 'Jogurt', price: 2.5 }] })).json();
+		const second = await (await createReceipt({ items: [{ name: 'Chleb', price: 4.2 }] })).json();
+		const jogurt = (await hub()).products.find((product: { name: string }) => product.name === 'Jogurt');
+		await hubRoute.DELETE(event(session, 'DELETE', { id: jogurt.id }));
+		expect(await body(await del(first.receiptId))).toMatchObject({ status: 200, ok: true, removedPrices: 1, removedSnapshots: 1 });
+		const { products, receipts } = await hub();
+		expect(receipts.map((receipt: { id: string }) => receipt.id)).toEqual([second.receiptId]);
+		expect(products.map((product: { name: string }) => product.name)).toEqual(['Chleb']);
+		expect(products[0].priceHistory.map((price: { price: number }) => price.price)).toEqual([4.2]);
+		expect(sqlite.prepare('SELECT COUNT(*) AS n FROM shopping_receipt_item_snapshots').get()).toEqual({ n: 0 });
+		expect((await del(first.receiptId)).status).toBe(404);
+	});
+});

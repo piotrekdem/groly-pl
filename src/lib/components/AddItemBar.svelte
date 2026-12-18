@@ -14,6 +14,7 @@
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { findExactCatalogProduct, parseShoppingInput } from '#lib/shoppingVoiceParser';
 	import { formatMoney, unitPrice } from '#lib/shoppingMoney';
+	import { shoppingErrorText } from '#lib/shoppingErrors';
 
 	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, onLoadCatalogNames = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
@@ -608,6 +609,7 @@
 		if (e.key === 'Escape') onClose();
 	}
 
+	class ScanFailure extends Error {}
 	async function handleBarcodeFound(codeOrName: string) {
 		// Shopping lists use raw EAN mode so the scan can also register the product
 		// in the user's own catalog. Checklists keep the scanner's normal name mode.
@@ -618,7 +620,7 @@
 		try {
 			const lookup = await fetch(`/api/barcode/${encodeURIComponent(codeOrName)}`);
 			const found = await lookup.json();
-			if (!lookup.ok) throw new Error(found.error ?? 'Barcode lookup failed');
+			if (!lookup.ok) throw new ScanFailure(shoppingErrorText(found, t as Record<string, string>));
 			const productName = typeof found.name === 'string' && found.name.trim()
 				? found.name.trim()
 				: `Produkt ${codeOrName}`;
@@ -627,13 +629,20 @@
 				body: JSON.stringify({ name: productName, barcode: codeOrName })
 			});
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Catalog save failed');
+			if (response.status === 409 && typeof result.productName === 'string') {
+				// A product with this name already exists: add it to the list, but leave the
+				// EAN unassigned; the user can attach it explicitly in the price hub.
+				await onAdd(result.productName, '');
+				announcement = `${result.productName}: ${t.item_suggestion_added}. ${shoppingErrorText(result, t as Record<string, string>)}`;
+				return;
+			}
+			if (!response.ok) throw new ScanFailure(shoppingErrorText(result, t as Record<string, string>));
 			await onAdd(result.name ?? productName, '');
 			announcement = `${result.name ?? productName}: ${t.item_suggestion_added}`;
 		} catch (error) {
 			console.error('Could not register scanned shopping product:', error);
 			addError = true;
-			announcement = error instanceof Error ? error.message : 'Could not save scanned product';
+			announcement = error instanceof ScanFailure ? error.message : t.shopping_error_generic;
 		}
 		// Scanner bleibt offen für weitere Scans
 	}

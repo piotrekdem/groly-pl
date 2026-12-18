@@ -3,6 +3,7 @@ import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
 import { lists, listMembers, users, shoppingProducts, shoppingProductBarcodes } from '#lib/db/schema';
+import { shoppingError } from '#lib/shoppingErrors';
 import { and, eq, inArray } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 
@@ -22,10 +23,10 @@ export const POST: RequestHandler = async (event) => {
 	const participantIds = new Set<string>();
 	if (listId) {
 		const list = db.select({ id: lists.id, ownerId: lists.ownerId, kind: lists.kind }).from(lists).where(eq(lists.id, listId)).get();
-		if (!list || list.kind !== 'shopping') return Response.json({ error: 'List not found' }, { status: 404 });
+		if (!list || list.kind !== 'shopping') return shoppingError('list_not_found', 404);
 		const member = db.select({ userId: listMembers.userId }).from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.userId, user!.id), eq(listMembers.status, 'accepted'))).get();
-		if (list.ownerId !== user!.id && !member) return Response.json({ error: 'Forbidden' }, { status: 403 });
+		if (list.ownerId !== user!.id && !member) return shoppingError('forbidden', 403);
 		participantIds.add(list.ownerId);
 		for (const row of db.select({ userId: listMembers.userId }).from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.status, 'accepted'))).all()) participantIds.add(row.userId);

@@ -5,6 +5,7 @@ import {
 	lists, listMembers, users, shoppingProducts, shoppingPriceObservations,
 	shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots
 } from '#lib/db/schema';
+import { shoppingError } from '#lib/shoppingErrors';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 
 type Consent = { participants?: boolean; global?: boolean };
@@ -29,10 +30,10 @@ export const GET: RequestHandler = async (event) => {
 	if (listId) {
 		const list = db.select({ id: lists.id, ownerId: lists.ownerId, kind: lists.kind })
 			.from(lists).where(eq(lists.id, listId)).get();
-		if (!list || list.kind !== 'shopping') return Response.json({ error: 'List not found' }, { status: 404 });
+		if (!list || list.kind !== 'shopping') return shoppingError('list_not_found', 404);
 		const membership = db.select({ userId: listMembers.userId }).from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.userId, user!.id), eq(listMembers.status, 'accepted'))).get();
-		if (list.ownerId !== user!.id && !membership) return Response.json({ error: 'Forbidden' }, { status: 403 });
+		if (list.ownerId !== user!.id && !membership) return shoppingError('forbidden', 403);
 		participantIds.add(list.ownerId);
 		const members = db.select({ userId: listMembers.userId }).from(listMembers)
 			.where(and(eq(listMembers.listId, listId), eq(listMembers.status, 'accepted'))).all();
@@ -102,7 +103,7 @@ export const GET: RequestHandler = async (event) => {
 		sourceUsername: accountById.get(receipt.userId)?.username ?? null,
 		items: [
 			...receiptLines.filter(line => line.receiptId === receipt.id).map(line => ({
-				...line, productName: productById.get(line.productId)?.name ?? 'Unknown product'
+				...line, productName: productById.get(line.productId)?.name ?? null
 			})),
 			...snapshots.filter(snapshot => snapshot.receiptId === receipt.id).map(snapshot => ({
 				...snapshot, productId: null, productName: snapshot.productName

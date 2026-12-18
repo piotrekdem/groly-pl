@@ -6,6 +6,8 @@ import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shopping
 import { and, desc, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { parseShoppingCurrency, roundMoney } from '#lib/shoppingMoney';
+import { shoppingError } from '#lib/shoppingErrors';
+import { BARCODE_PATTERN, findProductByBarcode, validatePurchasedAt } from '#lib/server/shoppingReceipts';
 
 export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
@@ -38,7 +40,7 @@ export const GET: RequestHandler = async (event) => {
 			itemCount: (pricesByReceipt.get(receipt.id) ?? []).length + snapshots.filter(item => item.receiptId === receipt.id).length,
 			items: [...(pricesByReceipt.get(receipt.id) ?? []).map(price => ({
 				...price,
-				productName: productById.get(price.productId)?.name ?? 'Unknown product'
+				productName: productById.get(price.productId)?.name ?? null
 			})), ...snapshots.filter(item => item.receiptId === receipt.id).map(item => ({ ...item, productName: item.productName, productId: null }))]
 		})),
 		stats: {
@@ -49,85 +51,92 @@ export const GET: RequestHandler = async (event) => {
 	});
 };
 
+function textField(value: unknown, max: number): { ok: boolean; value: string | null } {
+	if (value === undefined || value === null) return { ok: true, value: null };
+	if (typeof value !== 'string' || value.trim().length > max) return { ok: false, value: null };
+	return { ok: true, value: value.trim() || null };
+}
+
+function otherOwnProducts(userId: string, exceptId?: string) {
+	return db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all()
+		.filter(product => product.id !== exceptId);
+}
+
 export const POST: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const body = await event.request.json().catch(() => null);
-	if (!body || typeof body !== 'object' || Array.isArray(body)) {
-		return Response.json({ error: 'Invalid product details' }, { status: 400 });
-	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return shoppingError('invalid_request', 400);
 	const name = typeof body.name === 'string' ? body.name.trim() : '';
-	const brand = typeof body.brand === 'string' ? body.brand.trim() || null : null;
+	const brand = textField(body.brand, 120);
+	const unit = textField(body.unit, 80);
+	if (!name || name.length > 160 || !brand.ok || !unit.ok) return shoppingError('invalid_product', 400);
+	if (body.barcode != null && typeof body.barcode !== 'string') return shoppingError('invalid_barcode', 400);
 	const barcode = typeof body.barcode === 'string' ? body.barcode.trim() || null : null;
-	const unit = typeof body.unit === 'string' ? body.unit.trim() || null : null;
-	if (!name || name.length > 160 ||
-		(body.brand != null && (typeof body.brand !== 'string' || body.brand.trim().length > 120)) ||
-		(body.unit != null && (typeof body.unit !== 'string' || body.unit.trim().length > 80)) ||
-		(body.barcode != null && typeof body.barcode !== 'string') ||
-		(barcode && !/^\d{8,14}$/.test(barcode))) {
-		return Response.json({ error: 'Invalid product details' }, { status: 400 });
+	if (barcode && !BARCODE_PATTERN.test(barcode)) return shoppingError('invalid_barcode', 400);
+
+	// A known EAN identifies the product: return it instead of creating a duplicate.
+	const barcodeMatch = barcode ? findProductByBarcode(db, user!.id, barcode) : undefined;
+	if (barcodeMatch) return Response.json({ ...barcodeMatch, matched: true }, { status: 200 });
+
+	// Same (or near-identical) name: never create a duplicate and never attach a new
+	// EAN to a product that matched only by name. The client decides what to do.
+	const nameMatch = findMatchingShoppingProduct(otherOwnProducts(user!.id), { name, brand: brand.value, unit: unit.value, barcode: null });
+	if (nameMatch) {
+		return shoppingError(barcode ? 'barcode_name_conflict' : 'duplicate_product_name', 409, { productId: nameMatch.id, productName: nameMatch.name });
 	}
-	const existingProducts = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).all();
-	const barcodeMatch = barcode
-		? db.select({ product: shoppingProducts }).from(shoppingProductBarcodes).innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id)).where(and(eq(shoppingProductBarcodes.userId, user!.id), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product
-			?? db.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, user!.id), eq(shoppingProducts.barcode, barcode))).get()
-		: undefined;
-	const match = barcodeMatch ?? findMatchingShoppingProduct(existingProducts, { name, brand, barcode, unit });
-	if (match) {
-		if (barcode) db.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: match.id, barcode, createdAt: Date.now() }).onConflictDoNothing().run();
-		return Response.json({ ...match, matched: true }, { status: 200 });
-	}
+
 	const ts = Date.now();
 	const id = generateId(16);
-	const created = db.insert(shoppingProducts).values({
-		id, userId: user!.id, name, brand, barcode, unit, createdAt: ts, updatedAt: ts
-	}).onConflictDoNothing().run();
-	if (!created.changes) return Response.json({ error: 'Product could not be created' }, { status: 409 });
-	if (barcode) db.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: id, barcode, createdAt: ts }).onConflictDoNothing().run();
-	return Response.json({ id, name, brand, barcode, barcodes: barcode ? [barcode] : [], unit, createdAt: ts, updatedAt: ts }, { status: 201 });
+	try {
+		db.transaction(tx => {
+			tx.insert(shoppingProducts).values({ id, userId: user!.id, name, brand: brand.value, barcode: null, unit: unit.value, createdAt: ts, updatedAt: ts }).run();
+			if (barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: id, barcode, createdAt: ts }).run();
+		});
+	} catch {
+		// Unique (user_id, barcode) index: another request registered the code first.
+		return shoppingError('barcode_conflict', 409);
+	}
+	return Response.json({ id, name, brand: brand.value, barcode, barcodes: barcode ? [barcode] : [], unit: unit.value, createdAt: ts, updatedAt: ts }, { status: 201 });
 };
-
-
 
 export const PUT: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const body = await event.request.json().catch(() => null);
-	if (!body || typeof body !== 'object' || Array.isArray(body)) {
-		return Response.json({ error: 'Invalid product details' }, { status: 400 });
-	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return shoppingError('invalid_request', 400);
 	const id = typeof body.id === 'string' ? body.id.trim() : '';
-	const name = typeof body?.name === 'string' ? body.name.trim() : '';
-	const brand = typeof body?.brand === 'string' ? body.brand.trim() || null : null;
-	const unit = typeof body?.unit === 'string' ? body.unit.trim() || null : null;
-	const rawPrice = body?.price;
+	const name = typeof body.name === 'string' ? body.name.trim() : '';
+	const brand = textField(body.brand, 120);
+	const unit = textField(body.unit, 80);
+	if (!id || !name || name.length > 160 || !brand.ok || !unit.ok) return shoppingError('invalid_product', 400);
+	const rawPrice = body.price;
 	const hasPrice = rawPrice !== undefined && rawPrice !== null && String(rawPrice).trim() !== '';
-	const price = hasPrice ? Number(String(rawPrice).replace(',', '.')) : null;
-	const storeName = typeof body?.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
-	const purchasedAt = body?.purchasedAt == null || body.purchasedAt === '' ? Date.now() : Number(body.purchasedAt);
+	const price = hasPrice ? roundMoney(Number(String(rawPrice).trim().replace(',', '.'))) : null;
+	// A manually added product price must be greater than zero.
+	if (hasPrice && (!Number.isFinite(Number(String(rawPrice).trim().replace(',', '.'))) || price! <= 0 || price! > 1000000)) return shoppingError('invalid_price', 400);
 	const currency = body.currency == null || body.currency === '' ? 'EUR' : parseShoppingCurrency(body.currency);
-	if (!id || !name || name.length > 160 ||
-		(body.brand != null && (typeof body.brand !== 'string' || body.brand.trim().length > 120)) ||
-		(body.unit != null && (typeof body.unit !== 'string' || body.unit.trim().length > 80)) ||
-		(hasPrice && (!Number.isFinite(price) || roundMoney(price!) <= 0 || price! > 1000000)) ||
-		!currency || !Number.isFinite(purchasedAt) || purchasedAt <= 0) {
-		return Response.json({ error: 'Invalid product details' }, { status: 400 });
-	}
+	if (!currency) return shoppingError('invalid_currency', 400);
+	const purchasedAt = body.purchasedAt == null || body.purchasedAt === '' ? Date.now() : validatePurchasedAt(body.purchasedAt);
+	if (purchasedAt === null) return shoppingError('invalid_date', 400);
+	const storeName = typeof body.storeName === 'string' ? body.storeName.trim().slice(0, 100) || null : null;
+
+	const product = db.select().from(shoppingProducts)
+		.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
+	if (!product) return shoppingError('product_not_found', 404);
+	const duplicate = findMatchingShoppingProduct(otherOwnProducts(user!.id, id), { name, brand: brand.value, unit: unit.value, barcode: null });
+	if (duplicate) return shoppingError('duplicate_product_name', 409, { productId: duplicate.id, productName: duplicate.name });
+
 	const ts = Date.now();
-	const updated = db.transaction(tx => {
-		const product = tx.select().from(shoppingProducts)
-			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
-		if (!product) return false;
-		tx.update(shoppingProducts).set({ name, brand, unit, updatedAt: ts })
+	db.transaction(tx => {
+		tx.update(shoppingProducts).set({ name, brand: brand.value, unit: unit.value, updatedAt: ts })
 			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
 		if (hasPrice) tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId: user!.id, productId: id, receiptId: null,
-			storeName, price: roundMoney(price!), quantity: 1, unit, currency: currency!, purchasedAt, createdAt: ts
+			storeName, price: price!, quantity: 1, unit: unit.value, currency, purchasedAt, createdAt: ts
 		}).run();
-		return true;
 	});
-	if (!updated) return Response.json({ error: 'Product not found' }, { status: 404 });
-	return Response.json({ ok: true, id, name, brand, unit, priceAdded: hasPrice });
+	return Response.json({ ok: true, id, name, brand: brand.value, unit: unit.value, priceAdded: hasPrice });
 };
 
 export const DELETE: RequestHandler = async (event) => {
@@ -135,7 +144,7 @@ export const DELETE: RequestHandler = async (event) => {
 	if (error) return error;
 	const body = await event.request.json().catch(() => null);
 	const id = typeof body?.id === 'string' ? body.id.trim() : '';
-	if (!id) return Response.json({ error: 'Product ID is required' }, { status: 400 });
+	if (!id) return shoppingError('invalid_request', 400);
 	const deleted = db.transaction(tx => {
 		const product = tx.select().from(shoppingProducts)
 			.where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).get();
@@ -149,6 +158,6 @@ export const DELETE: RequestHandler = async (event) => {
 		tx.delete(shoppingProducts).where(and(eq(shoppingProducts.id, id), eq(shoppingProducts.userId, user!.id))).run();
 		return true;
 	});
-	if (!deleted) return Response.json({ error: 'Product not found' }, { status: 404 });
+	if (!deleted) return shoppingError('product_not_found', 404);
 	return Response.json({ ok: true, id });
 };

@@ -1,0 +1,158 @@
+// Shared validation and line storage for POST/PUT /api/shopping-hub/receipts.
+import { generateId } from '#lib/auth';
+import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProducts, shoppingReceiptItemSnapshots } from '#lib/db/schema';
+import { and, eq } from 'drizzle-orm';
+import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
+import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
+
+export const RECEIPT_MAX_LINES = 100;
+export const RECEIPT_MAX_LINE_PRICE = 100000;
+export const RECEIPT_MAX_QUANTITY = 10000;
+/** Earliest accepted purchase date (2000-01-01 UTC). */
+export const RECEIPT_MIN_PURCHASED_AT = Date.UTC(2000, 0, 1);
+/** A purchase may be at most one day in the future (time zones, clock drift). */
+export const RECEIPT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+export const BARCODE_PATTERN = /^\d{8,14}$/;
+
+export type ReceiptLine = {
+	name: string;
+	brand: string | null;
+	barcode: string | null;
+	unit: string | null;
+	/** Amount paid for the whole line, >= 0, rounded to cents. */
+	price: number;
+	quantity: number;
+};
+
+export type ReceiptInput = {
+	storeName: string | null;
+	purchasedAt: number;
+	/** null when the client did not send a currency. */
+	currency: ShoppingCurrency | null;
+	lines: ReceiptLine[];
+};
+
+export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: ShoppingErrorCode; details?: Record<string, unknown> };
+
+const fail = (code: ShoppingErrorCode, details?: Record<string, unknown>): { ok: false; code: ShoppingErrorCode; details?: Record<string, unknown> } => ({ ok: false, code, details });
+
+function optionalText(value: unknown, max: number): { ok: true; value: string | null } | { ok: false } {
+	if (value === undefined || value === null) return { ok: true, value: null };
+	if (typeof value !== 'string' || value.trim().length > max) return { ok: false };
+	return { ok: true, value: value.trim() || null };
+}
+
+export function validatePurchasedAt(value: unknown, now = Date.now()): number | null {
+	const purchasedAt = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN;
+	if (!Number.isFinite(purchasedAt) || purchasedAt < RECEIPT_MIN_PURCHASED_AT || purchasedAt > now + RECEIPT_FUTURE_TOLERANCE_MS) return null;
+	return Math.round(purchasedAt);
+}
+
+export function validateReceiptBody(body: unknown, now = Date.now()): ValidationResult<ReceiptInput> {
+	if (!body || typeof body !== 'object' || Array.isArray(body)) return fail('invalid_receipt');
+	const input = body as Record<string, unknown>;
+	const storeName = typeof input.storeName === 'string' ? input.storeName.trim().slice(0, 100) || null : null;
+	const purchasedAt = validatePurchasedAt(input.purchasedAt, now);
+	if (purchasedAt === null) return fail('invalid_date');
+	let currency: ShoppingCurrency | null = null;
+	if (input.currency != null) {
+		currency = parseShoppingCurrency(input.currency);
+		if (!currency) return fail('invalid_currency');
+	}
+	const items = input.items;
+	if (!Array.isArray(items) || items.length < 1 || items.length > RECEIPT_MAX_LINES) return fail('invalid_receipt');
+	const lines: ReceiptLine[] = [];
+	for (const [index, raw] of items.entries()) {
+		const line = raw as Record<string, unknown> | null;
+		const invalid = () => fail('invalid_receipt_line', { line: index });
+		if (!line || typeof line !== 'object' || Array.isArray(line)) return invalid();
+		const name = typeof line.name === 'string' ? line.name.trim() : '';
+		if (!name || name.length > 160) return invalid();
+		// Receipt lines may be free (price 0, e.g. a promotion); manual product prices must be > 0.
+		if (typeof line.price !== 'number' || !Number.isFinite(line.price) || line.price < 0 || line.price > RECEIPT_MAX_LINE_PRICE) return invalid();
+		const quantity = line.quantity === undefined || line.quantity === null ? 1 : line.quantity;
+		if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 || quantity > RECEIPT_MAX_QUANTITY) return invalid();
+		const brand = optionalText(line.brand, 120);
+		const unit = optionalText(line.unit, 80);
+		if (!brand.ok || !unit.ok) return invalid();
+		let barcode: string | null = null;
+		if (line.barcode !== undefined && line.barcode !== null) {
+			if (typeof line.barcode !== 'string') return fail('invalid_barcode', { line: index });
+			const trimmed = line.barcode.trim();
+			if (trimmed && !BARCODE_PATTERN.test(trimmed)) return fail('invalid_barcode', { line: index });
+			barcode = trimmed || null;
+		}
+		lines.push({ name, brand: brand.value, barcode, unit: unit.value, price: roundMoney(line.price), quantity });
+	}
+	return { ok: true, value: { storeName, purchasedAt, currency, lines } };
+}
+
+type Tx = any;
+type Product = typeof shoppingProducts.$inferSelect;
+
+export function findProductByBarcode(tx: Tx, userId: string, barcode: string): Product | undefined {
+	return tx.select({ product: shoppingProducts }).from(shoppingProductBarcodes)
+		.innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id))
+		.where(and(eq(shoppingProductBarcodes.userId, userId), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product
+		?? tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, userId), eq(shoppingProducts.barcode, barcode))).get();
+}
+
+export type UpsertReceiptLinesArgs = {
+	userId: string;
+	receiptId: string;
+	storeName: string | null;
+	purchasedAt: number;
+	currency: ShoppingCurrency;
+	lines: ReceiptLine[];
+	createdAt: number;
+	/**
+	 * Normalised names of lines that belonged to products deleted from the catalog
+	 * (receipt snapshots). On edit they are stored as snapshots again instead of
+	 * re-creating the deleted product, unless the catalog has that product again.
+	 */
+	deletedProductNames?: Set<string>;
+};
+
+/**
+ * Stores receipt lines as price observations (or snapshots), creating catalog
+ * products for unknown names. A line with an unknown EAN whose name matches an
+ * existing product throws barcode_name_conflict instead of silently attaching the code.
+ */
+export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
+	const { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt } = args;
+	// Keep the in-memory catalog current so repeated lines for a product created
+	// earlier in this receipt do not create duplicates.
+	const catalog: Product[] = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
+	for (const [index, line] of lines.entries()) {
+		const byBarcode = line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
+		const byName = byBarcode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null });
+		if (line.barcode && !byBarcode && byName) {
+			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byName.id, productName: byName.name });
+		}
+		let product = byBarcode ?? byName;
+		if (!product && !line.barcode && args.deletedProductNames?.has(normalizeShoppingProductName(line.name))) {
+			tx.insert(shoppingReceiptItemSnapshots).values({
+				id: generateId(16), userId, receiptId, productName: line.name, storeName,
+				price: line.price, quantity: line.quantity, unit: line.unit, currency, purchasedAt, createdAt
+			}).run();
+			continue;
+		}
+		if (!product) {
+			const productId = generateId(16);
+			tx.insert(shoppingProducts).values({
+				id: productId, userId, name: line.name, brand: line.brand, barcode: null,
+				unit: line.unit, createdAt, updatedAt: createdAt
+			}).run();
+			if (line.barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId, productId, barcode: line.barcode, createdAt }).run();
+			product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get() as Product;
+			catalog.push(product);
+		}
+		tx.insert(shoppingPriceObservations).values({
+			id: generateId(16), userId, productId: product.id, receiptId,
+			storeName, price: line.price, quantity: line.quantity,
+			unit: line.unit ?? product.unit, currency, purchasedAt, createdAt
+		}).run();
+	}
+}

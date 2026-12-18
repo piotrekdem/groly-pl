@@ -17,6 +17,7 @@ import { createUser, login } from '#lib/auth';
 import * as productsRoute from '../../routes/api/shopping-hub/+server';
 import * as barcodesRoute from '../../routes/api/shopping-hub/barcodes/+server';
 import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
+import * as mergeRoute from '../../routes/api/shopping-hub/merge/+server';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
@@ -174,5 +175,59 @@ describe('POST /api/shopping-hub/barcodes', () => {
 	it("cannot attach a code to another user's product", async () => {
 		const product = await (await post(alice, { name: 'Woda' })).json();
 		expect((await assign(bob, { productId: product.id, barcode: '5900000000001' })).status).toBe(404);
+	});
+});
+
+describe('stable error codes and conflicts', () => {
+	const body = async (response: Response) => ({ status: response.status, ...(await response.json()) });
+
+	it('returns codes instead of English messages', async () => {
+		expect(await body(await post(alice, { name: 'Mleko', barcode: '123' }))).toMatchObject({ status: 400, error: 'invalid_barcode' });
+		expect(await body(await post(alice, { name: ' ' }))).toMatchObject({ status: 400, error: 'invalid_product' });
+		expect(await body(await post(alice, [1]))).toMatchObject({ status: 400, error: 'invalid_request' });
+		expect(await body(await put(alice, { id: 'missing', name: 'X' }))).toMatchObject({ status: 404, error: 'product_not_found' });
+		expect(await body(await del(alice, { id: 'missing' }))).toMatchObject({ status: 404, error: 'product_not_found' });
+	});
+
+	it('rejects a duplicate product name with 409 and points at the existing product', async () => {
+		const existing = await (await post(alice, { name: 'Masło Extra' })).json();
+		expect(await body(await post(alice, { name: 'masło extra' }))).toMatchObject({ status: 409, error: 'duplicate_product_name', productId: existing.id, productName: 'Masło Extra' });
+		expect((await list(alice)).products).toHaveLength(1);
+	});
+
+	it('allows the same name for a different brand', async () => {
+		await post(alice, { name: 'Masło', brand: 'Łaciate' });
+		expect((await post(alice, { name: 'Masło', brand: 'Président' })).status).toBe(201);
+	});
+
+	it('never attaches a new EAN to a product matched only by name', async () => {
+		const existing = await (await post(alice, { name: 'Mleko 3,2%' })).json();
+		expect(await body(await post(alice, { name: 'Mleko 3,2%', barcode: '5900512345678' }))).toMatchObject({ status: 409, error: 'barcode_name_conflict', productId: existing.id });
+		const [product] = (await list(alice)).products;
+		expect(product.barcodes).toEqual([]);
+	});
+
+	it('rejects renaming a product to the name of another own product', async () => {
+		await post(alice, { name: 'Chleb' });
+		const other = await (await post(alice, { name: 'Bułki' })).json();
+		expect(await body(await put(alice, { id: other.id, name: 'chleb' }))).toMatchObject({ status: 409, error: 'duplicate_product_name' });
+		expect((await put(alice, { id: other.id, name: 'Bułki' })).status).toBe(200);
+	});
+
+	it('requires a manual product price greater than zero and a sane date', async () => {
+		const product = await (await post(alice, { name: 'Kawa' })).json();
+		expect(await body(await put(alice, { id: product.id, name: 'Kawa', price: '0' }))).toMatchObject({ status: 400, error: 'invalid_price' });
+		expect(await body(await put(alice, { id: product.id, name: 'Kawa', price: '0,001' }))).toMatchObject({ status: 400, error: 'invalid_price' });
+		expect(await body(await put(alice, { id: product.id, name: 'Kawa', price: '5', purchasedAt: Date.now() + 3 * 86400000 }))).toMatchObject({ status: 400, error: 'invalid_date' });
+		expect(await body(await put(alice, { id: product.id, name: 'Kawa', price: '5', purchasedAt: Date.UTC(1999, 0, 1) }))).toMatchObject({ status: 400, error: 'invalid_date' });
+		expect(await body(await put(alice, { id: product.id, name: 'Kawa', price: '5', currency: 'USD' }))).toMatchObject({ status: 400, error: 'invalid_currency' });
+	});
+
+	it('reports barcode and merge conflicts with codes', async () => {
+		await post(alice, { name: 'Woda', barcode: '5900000000001' });
+		const other = await (await post(alice, { name: 'Sok' })).json();
+		expect(await body(await barcodesRoute.POST(event(alice, 'POST', { productId: other.id, barcode: '5900000000001' })))).toMatchObject({ status: 409, error: 'barcode_conflict' });
+		expect(await body(await barcodesRoute.POST(event(alice, 'POST', { productId: other.id, barcode: 'abc' })))).toMatchObject({ status: 400, error: 'invalid_barcode' });
+		expect(await body(await mergeRoute.POST(event(alice, 'POST', { sourceId: other.id, targetId: other.id })))).toMatchObject({ status: 400, error: 'merge_same_product' });
 	});
 });

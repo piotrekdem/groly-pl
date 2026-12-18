@@ -4,6 +4,7 @@
 	import { shoppingHubText } from '#lib/shoppingHubI18n';
 	import { normalizeProductText } from '#lib/productText';
 	import { t } from '#lib/i18n.svelte';
+	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
@@ -11,7 +12,7 @@
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type Product = { id: string; name: string; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
-	type ReceiptItem = Price & { productName: string };
+	type ReceiptItem = Price & { productName: string | null };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
 
@@ -71,6 +72,11 @@
 	let receiptDate = $state(localDate(now));
 	let receiptTime = $state(localTime(now));
 	let receiptLines = $state('');
+	// Localized API error (stable codes from /api/shopping-hub) shown to the user.
+	class ApiMessage extends Error {}
+	const apiFailure = (body: unknown) => new ApiMessage(shoppingErrorText(body, t as Record<string, string>));
+	const failureText = (failure: unknown) => failure instanceof ApiMessage ? failure.message : t.shopping_error_generic;
+	let confirmDeleteReceiptId = $state<string | null>(null);
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
 	const qty = (value: number) => formatQuantity(value, currentLang());
 	// Price of one unit; falls back to the line price when the quantity is unknown.
@@ -171,12 +177,33 @@
 		try {
 			const response = await fetch('/api/shopping-hub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: productName, brand: productBrand, barcode: productBarcode, unit: productUnit }) });
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Save failed');
 			const scannedPrice = productEditPrice.trim();
+			if (response.status === 409 && typeof result.productId === 'string' && (result.error === 'duplicate_product_name' || result.error === 'barcode_name_conflict')) {
+				// The product already exists: never create a duplicate or attach the EAN silently.
+				const existing = data.products.find(product => product.id === result.productId);
+				if (result.error === 'duplicate_product_name' && scannedPrice && existing) {
+					const priceResponse = await fetch('/api/shopping-hub', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: existing.id, name: existing.name, brand: existing.brand, unit: existing.unit, price: scannedPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined }) });
+					const priceResult = await priceResponse.json();
+					if (!priceResponse.ok) throw apiFailure(priceResult);
+					notice = t.shopping_existing_product_price_added;
+				} else if (result.error === 'duplicate_product_name') {
+					notice = t.shopping_existing_product_opened;
+				} else {
+					error = shoppingErrorText(result, t as Record<string, string>);
+				}
+				productName = ''; productBrand = ''; productBarcode = ''; productUnit = '';
+				productEditPrice = ''; productEditStore = ''; productEditDate = '';
+				addProductOpen = false;
+				section = 'products';
+				selectedProductId = result.productId;
+				await loadData();
+				return;
+			}
+			if (!response.ok) throw apiFailure(result);
 			if (scannedPrice) {
 				const priceResponse = await fetch('/api/shopping-hub', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: result.id, name: result.name ?? productName, brand: result.brand ?? productBrand, unit: result.unit ?? productUnit, price: scannedPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined }) });
 				const priceResult = await priceResponse.json();
-				if (!priceResponse.ok) throw new Error(priceResult.error ?? 'Price save failed');
+				if (!priceResponse.ok) throw apiFailure(priceResult);
 			}
 			productName = ''; productBrand = ''; productBarcode = ''; productUnit = '';
 			productEditPrice = ''; productEditStore = ''; productEditDate = '';
@@ -185,7 +212,7 @@
 				? (shoppingHubText('Produkt zapisano i dodano nową cenę do historii.', 'Produit enregistré et nouveau prix ajouté à l’historique.'))
 				: result.matched ? (shoppingHubText('Rozpoznano istniejący produkt — nie utworzono duplikatu.', 'Produit existant reconnu — aucun doublon créé.')) : (shoppingHubText('Produkt dodany do katalogu.', 'Produit ajouté au catalogue.'));
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Save failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -198,11 +225,11 @@
 		try {
 			const response = await fetch('/api/shopping-hub', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: selectedProduct.id }) });
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Delete failed');
+			if (!response.ok) throw apiFailure(result);
 			selectedProductId = null;
 			notice = shoppingHubText('Produkt usunięto. Pozycje na paragonach zostały zachowane.', 'Produit supprimé. Les lignes des tickets ont été conservées.');
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Delete failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -229,11 +256,11 @@
 				body: JSON.stringify({ id: selectedProduct.id, name: productEditName, brand: productEditBrand, unit: productEditUnit, price: productEditPrice, currency: productEditCurrency, storeName: productEditStore, purchasedAt: productEditDate ? new Date(`${productEditDate}T12:00:00`).getTime() : undefined })
 			});
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Update failed');
+			if (!response.ok) throw apiFailure(result);
 			editingProduct = false;
 			notice = result.priceAdded ? (shoppingHubText('Dane produktu zapisano i dodano nową cenę do historii.', 'Produit mis à jour et nouveau prix ajouté à l’historique.')) : (shoppingHubText('Dane produktu zostały zapisane. Historia cen pozostała bez zmian.', 'Produit mis à jour. Historique des prix conservé.'));
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -244,7 +271,7 @@
 		try {
 			const lookup = await fetch(`/api/barcode/${encodeURIComponent(code)}`);
 			const found = await lookup.json();
-			if (!lookup.ok) throw new Error(found.error ?? 'Barcode lookup failed');
+			if (!lookup.ok) throw apiFailure(found);
 			if (found.alreadyInCatalog && found.productId) {
 				selectedProductId = found.productId;
 				addProductOpen = false;
@@ -256,7 +283,7 @@
 			if (selectedProduct) {
 				const response = await fetch('/api/shopping-hub/barcodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, barcode: code }) });
 				const result = await response.json();
-				if (!response.ok) throw new Error(result.error ?? 'Barcode assignment failed');
+				if (!response.ok) throw apiFailure(result);
 				notice = shoppingHubText('Kod EAN przypisano do produktu.', 'Code EAN associé au produit.');
 				await loadData();
 				return;
@@ -267,7 +294,7 @@
 			notice = found.name
 				? (shoppingHubText('Odczytano kod. Sprawdź nazwę i zapisz produkt.', 'Code lu. Vérifiez le nom et enregistrez le produit.'))
 				: (shoppingHubText('Kod odczytany. Uzupełnij nazwę produktu i zapisz.', 'Code lu. Saisissez le nom du produit et enregistrez.'));
-		} catch (e) { error = e instanceof Error ? e.message : 'Barcode lookup failed'; }
+		} catch (e) { error = failureText(e); }
 	}
 
 	async function addProductBarcode() {
@@ -276,11 +303,11 @@
 		try {
 			const response = await fetch('/api/shopping-hub/barcodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, barcode: newProductBarcode.trim() }) });
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Barcode assignment failed');
+			if (!response.ok) throw apiFailure(result);
 			newProductBarcode = '';
 			notice = shoppingHubText('Kod kreskowy przypisano do produktu.', 'Code-barres associé au produit.');
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Barcode assignment failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -291,11 +318,11 @@
 		try {
 			const response = await fetch('/api/shopping-hub/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId: selectedProduct.id, targetId }) });
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Merge failed');
+			if (!response.ok) throw apiFailure(result);
 			selectedProductId = targetId; mergeOpen = false; mergeSearch = ''; showAllMergeTargets = false; mergeTargetId = null;
 			notice = shoppingHubText('Produkty scalono. Historia cen i kody kreskowe zostały przeniesione.', 'Produits fusionnés. Historique des prix et codes-barres transférés.');
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Merge failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -365,12 +392,27 @@
 		try {
 			const response = await fetch('/api/shopping-hub/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storeName, purchasedAt: new Date(`${receiptDate}T${receiptTime}`).getTime(), currency: receiptCurrency, items }) });
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Import failed');
+			if (!response.ok) throw apiFailure(result);
 			receiptLines = ''; storeName = '';
 			notice = shoppingHubText(`Paragon zapisany. Dodano ${result.itemCount} pozycji.`, `Ticket enregistré : ${result.itemCount} articles.`, currentLang(), `Receipt saved. Added ${result.itemCount} items.`, `Beleg gespeichert. ${result.itemCount} Positionen hinzugefügt.`);
 			section = 'overview'; selectedReceiptId = result.receiptId;
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Import failed'; }
+		} catch (e) { error = failureText(e); }
+		finally { saving = false; }
+	}
+
+	async function deleteReceipt(receiptId: string) {
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch(`/api/shopping-hub/receipts/${encodeURIComponent(receiptId)}`, { method: 'DELETE' });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			confirmDeleteReceiptId = null;
+			editingReceiptId = null;
+			selectedReceiptId = null;
+			notice = t.shopping_receipt_deleted;
+			await loadData();
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -381,7 +423,7 @@
 		const purchased = new Date(receipt.purchasedAt);
 		receiptEditDate = localDate(purchased);
 		receiptEditTime = localTime(purchased);
-		receiptEditLines = receipt.items.map(item => `${item.productName}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\n');
+		receiptEditLines = receipt.items.map(item => `${item.productName ?? t.shopping_unknown_product}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\n');
 		error = ''; notice = '';
 	}
 
@@ -401,11 +443,11 @@
 				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), currency: receiptEditCurrency, items })
 			});
 			const result = await response.json();
-			if (!response.ok) throw new Error(result.error ?? 'Update failed');
+			if (!response.ok) throw apiFailure(result);
 			editingReceiptId = null;
 			notice = shoppingHubText('Paragon został poprawiony.', 'Ticket mis à jour.');
 			await loadData();
-		} catch (e) { error = e instanceof Error ? e.message : 'Update failed'; }
+		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
 	}
 
@@ -560,8 +602,20 @@
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (shoppingHubText('Zakupy', 'Achats'))}</h2>
 				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {shoppingHubText('pozycji', 'articles')}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total, selectedReceipt.currency)}</strong></div>
-					<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => beginReceiptEdit(selectedReceipt)}>{shoppingHubText('Edytuj paragon', 'Modifier le ticket')}</button>
+					<div class="flex shrink-0 gap-2">
+						<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => beginReceiptEdit(selectedReceipt)}>{shoppingHubText('Edytuj paragon', 'Modifier le ticket')}</button>
+						<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)" aria-expanded={confirmDeleteReceiptId === selectedReceipt.id} onclick={() => confirmDeleteReceiptId = selectedReceipt.id}>{t.shopping_receipt_delete}</button>
+					</div>
 				</div>
+				{#if confirmDeleteReceiptId === selectedReceipt.id}
+					<div class="mt-3 rounded-xl p-3" role="alertdialog" aria-labelledby="receipt-delete-question" style="background: color-mix(in srgb, var(--color-error) 8%, transparent); border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent)">
+						<p id="receipt-delete-question" class="text-sm">{t.shopping_receipt_delete_confirm}</p>
+						<div class="mt-3 flex justify-end gap-2">
+							<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={saving} onclick={() => confirmDeleteReceiptId = null}>{t.shopping_cancel}</button>
+							<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-error); color: var(--color-on-error, #fff)" disabled={saving} onclick={() => deleteReceipt(selectedReceipt.id)}>{t.shopping_receipt_delete_confirm_button}</button>
+						</div>
+					</div>
+				{/if}
 			</section>
 			{#if editingReceiptId === selectedReceipt.id}
 				<form class="mt-4 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={saveReceiptEdit}>
@@ -584,7 +638,7 @@
 				<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<h3 class="mb-2 font-semibold">{shoppingHubText('Pozycje paragonu', 'Articles du ticket')}</h3>
 					{#each selectedReceipt.items as item}
-						<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{qty(item.quantity)} {item.unit ?? ''} × {money(perUnit(item), item.currency)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price, item.currency)}</p></div>
+						<div class="flex items-center justify-between gap-3 border-t py-3" style="border-color: var(--color-outline-variant)"><div class="min-w-0"><p class="truncate text-sm font-medium">{item.productName ?? t.shopping_unknown_product}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{qty(item.quantity)} {item.unit ?? ''} × {money(perUnit(item), item.currency)}</p></div><p class="shrink-0 text-sm font-bold">{money(item.price, item.currency)}</p></div>
 					{:else}<p class="py-4 text-sm" style="color: var(--color-on-surface-variant)">{shoppingHubText('Brak zapisanych pozycji.', 'Aucun article enregistré.')}</p>{/each}
 				</section>
 			{/if}
