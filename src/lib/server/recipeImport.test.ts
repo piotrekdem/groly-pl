@@ -173,6 +173,7 @@ describe('recipe import normalization', () => {
 		expect(parseIngredient('marchewki500 g - 4 średnie')).toEqual({ amount: '500', unit: 'g', name: 'marchewki - 4 średnie' });
 		expect(parseIngredient('filety jasnej ryby1 kg - ryba mrożona')).toEqual({ amount: '1', unit: 'kg', name: 'filety jasnej ryby - ryba mrożona' });
 		expect(parseIngredient('mąka pszenna - do obtoczenia ryby 80 g - pół szklanki')).toEqual({ amount: '80', unit: 'g', name: 'mąka pszenna - do obtoczenia ryby - pół szklanki' });
+		expect(parseIngredient('ser żółty około 200 g')).toEqual({ amount: '200', unit: 'g', name: 'ser żółty' });
 		expect(parseIngredient('1 kg karkówki - około 9-10 kotletów')).toEqual({ amount: '1', unit: 'kg', name: 'karkówki - około 9-10 kotletów' });
 	});
 

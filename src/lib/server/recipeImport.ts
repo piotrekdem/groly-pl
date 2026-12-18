@@ -248,7 +248,7 @@ export function parseIngredient(raw: string): ImportedIngredient {
 	if (trailing) {
 		const name = [trailing[1], trailing[4]].filter(Boolean).join(' ').trim();
 		return {
-			amount: trailing[2].replace(/^około\\s*/i, '').trim(),
+			amount: trailing[2].replace(/^około\s*/i, '').trim(),
 			unit: trailing[3].replace(/\.$/, ''),
 			name: cleanText(name) || text
 		};

@@ -1,3 +1,5 @@
+import { foldProductText as foldText } from '#lib/productText';
+
 type MatchableProduct = {
 	id: string;
 	name: string;
@@ -12,20 +14,6 @@ type IncomingProduct = {
 	barcode?: string | null;
 	unit?: string | null;
 };
-
-// Transliterate characters that Unicode decomposition does not reduce to a base
-// letter. The rest of the normalization is Unicode-aware and language-neutral.
-const SPECIAL_LETTERS: Record<string, string> = {
-	ł: 'l', ø: 'o', đ: 'd', ð: 'd', æ: 'ae', œ: 'oe', ß: 'ss',
-	ı: 'i', ħ: 'h', ŧ: 't', þ: 'th', ŋ: 'n'
-};
-
-function foldText(value: string): string {
-	return Array.from(value.normalize('NFKD').toLocaleLowerCase()).map(char => {
-		if (SPECIAL_LETTERS[char]) return SPECIAL_LETTERS[char];
-		return /\p{M}/u.test(char) ? '' : char;
-	}).join('');
-}
 
 function normalizeText(value: string): string {
 	return foldText(value)
@@ -53,7 +41,7 @@ const UNIT_PATTERN = Object.values(UNIT_ALIASES).flat().sort((a, b) => b.length 
 	.map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
 
 const SIZE_REGEX = new RegExp(
-	`(?<![\\p{L}\\p{N}])(\\d+(?:[.,]\\d+)?)\\s*(${UNIT_PATTERN})(?![\\p{L}\\p{N}])`,
+	String.raw`(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)\s*(${UNIT_PATTERN})(?![\p{L}\p{N}])`,
 	'iu'
 );
 

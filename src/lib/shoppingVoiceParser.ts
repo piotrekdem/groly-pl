@@ -1,4 +1,5 @@
 // Deterministic, local-only parser for spoken shopping-list entries.
+import { foldProductText, normalizeProductText } from '#lib/productText';
 export interface ParsedShoppingItem { name: string; quantityInfo: string; }
 const NUMBER_WORDS: Record<string, number> = {
 	jeden:1, jedna:1, jedno:1, jednego:1, jedną:1, dwa:2, dwie:2, dwóch:2, trzy:3, trzech:3, cztery:4, czterech:4, piec:5, pieciu:5, szesc:6, szesciu:6, siedem:7, osiem:8, dziewiec:9, dziesiec:10,
@@ -18,7 +19,7 @@ const UNIT_ALIASES: Record<string, string> = {
 	puszka:'puszka', puszki:'puszka', boite:'puszka', boites:'puszka', can:'puszka', cans:'puszka', dose:'puszka', dosen:'puszka'
 };
 function normalizeToken(value:string):string {
-	return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/ł/g,'l').replace(/ß/g,'ss').replace(/[.,]$/,'');
+	return foldProductText(value).replace(/[.,]$/,'');
 }
 const POLISH_FORMS:Record<string,string> = {
 	mleka:'mleko', mleku:'mleko', mlekiem:'mleko',
@@ -29,8 +30,7 @@ const POLISH_FORMS:Record<string,string> = {
 	masla:'maslo', maslem:'maslo'
 };
 export function normalizeShoppingProductName(value:string):string {
-	return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/ł/g,'l').replace(/ß/g,'ss')
-		.replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).map(token=>POLISH_FORMS[token]??token).join(' ');
+	return normalizeProductText(value).split(' ').map(token=>POLISH_FORMS[token]??token).join(' ');
 }
 function parseNumber(value:string):number|null {
 	const normalized=normalizeToken(value);

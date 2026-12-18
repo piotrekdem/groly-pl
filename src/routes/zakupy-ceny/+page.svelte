@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { currentLang } from '#lib/i18n.svelte';
 	import { shoppingHubText } from '#lib/shoppingHubI18n';
+	import { normalizeProductText } from '#lib/productText';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
@@ -320,8 +321,8 @@
 	const receiptEditItems = $derived(parsedReceiptEditLines.flatMap(row => row.item ? [row.item] : []));
 
 	function unusualPrice(item: ParsedReceiptItem) {
-		const normalize = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
-		const product = data.products.find(candidate => normalize(candidate.name) === normalize(item.name));
+		const key = normalizeProductText(item.name);
+		const product = key ? data.products.find(candidate => normalizeProductText(candidate.name) === key) : undefined;
 		if (!product || !product.priceHistory.length) return null;
 		const latest = [...product.priceHistory].sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt)[0];
 		const previousUnitPrice = latest.price / Math.max(latest.quantity, 1);
