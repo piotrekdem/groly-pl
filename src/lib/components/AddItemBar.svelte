@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, onMount, onDestroy } from 'svelte';
 	import { Check, Plus, X, Mic, MicOff } from '@lucide/svelte';
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
 	import SettingsToggleRow from './SettingsToggleRow.svelte';
 	import { generateClientId } from '#lib/sync/manager';
 	import { CHECKLIST_NOTE_LIMIT, CHECKLIST_SECTION_LIMIT, CHECKLIST_SECTION_NAME_LIMIT, resolveChecklistSection, type ChecklistSectionChoice, type ChecklistSection } from '#lib/checklists';
@@ -12,15 +12,16 @@
 	import AddItemModal from './AddItemModal.svelte';
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
-	import { normalizeShoppingProductName, parseShoppingVoiceList } from '#lib/shoppingVoiceParser';
+	import { findExactCatalogProduct, parseShoppingInput } from '#lib/shoppingVoiceParser';
 
-	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
+	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, onLoadCatalogNames = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
 		onClose: () => void;
 		checklist?: { onSetDefault: (section: string | null) => Promise<void>; canManageSections: boolean; sections: ChecklistSection[]; defaultSectionId: string | null; lastSectionId: string | null };
 		suggestions?: string[];
 		onSearchSuggestions?: ((query: string, signal: AbortSignal) => Promise<string[]>) | null;
 		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; storeName: string | null; purchasedAt: number } | null }>>) | null;
+		onLoadCatalogNames?: ((signal: AbortSignal) => Promise<string[]>) | null;
 		autoOpenScanner?: boolean;
 		autoOpenFavorites?: boolean;
 		favorites?: Array<{ name: string; quantityInfo: string | null; categoryOverride: string | null }>;
@@ -109,6 +110,11 @@
 	let favScrollEl: HTMLElement | null = $state(null);
 	let submissionChain: Promise<void> = Promise.resolve();
 	let voiceRecording = $state(false);
+	// True while the field holds text dictated through the microphone; only such
+	// text is split at conjunctions ("i", "and", "et", "und").
+	let inputFromVoice = $state(false);
+	let voiceCatalogNames = $state<string[]>([]);
+	let voiceCatalogNamesLoaded = false;
 	let voiceError = $state('');
 	let voiceRecognition: SpeechRecognitionLike | null = null;
 
@@ -125,9 +131,18 @@
 		start(): void;
 		stop(): void;
 	}
+	// Recognition follows the app language, not the browser language.
 	function speechLocale(): string {
-		const language = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase().split('-')[0];
-		return ({ pl: 'pl-PL', fr: 'fr-FR', en: 'en-US', de: 'de-DE' } as Record<string, string>)[language] ?? 'en-US';
+		return ({ pl: 'pl-PL', fr: 'fr-FR', en: 'en-US', de: 'de-DE' } as Record<string, string>)[currentLang()] ?? 'en-US';
+	}
+	async function loadVoiceCatalogNames() {
+		if (voiceCatalogNamesLoaded || !onLoadCatalogNames) return;
+		voiceCatalogNamesLoaded = true;
+		try {
+			voiceCatalogNames = await onLoadCatalogNames(new AbortController().signal);
+		} catch {
+			voiceCatalogNamesLoaded = false;
+		}
 	}
 	function voiceErrorMessage(code: string): string {
 		switch (code) {
@@ -149,6 +164,7 @@
 		const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
 		if (!Recognition || !navigator.mediaDevices?.getUserMedia) { voiceError = t.voice_input_unsupported; return; }
 
+		void loadVoiceCatalogNames();
 		const recognition = new Recognition();
 		voiceRecognition = recognition;
 		recognition.lang = speechLocale();
@@ -162,6 +178,7 @@
 			}
 			if (phrases.length) {
 				name = [name.trim(), ...phrases].filter(Boolean).join(', ');
+				inputFromVoice = true;
 				addError = false;
 			}
 		};
@@ -378,7 +395,9 @@
 
 	// Parsing stays local in the browser; no external parsing service is used.
 
-	const parsedItems = $derived(!checklist && name.trim() ? parseShoppingVoiceList(name, catalogProducts.map(product => product.name)) : []);
+	const parsedItems = $derived(!checklist && name.trim()
+		? parseShoppingInput(name, { source: inputFromVoice ? 'voice' : 'typed', catalogNames: inputFromVoice ? voiceCatalogNames : [] })
+		: []);
 	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
 
 	type VoiceCatalogMatch = {
@@ -388,25 +407,6 @@
 		status: 'matched' | 'missing' | 'searching';
 	};
 	let voiceCatalogMatches = $state<VoiceCatalogMatch[]>([]);
-	function normalizeCatalogName(value: string): string {
-		return normalizeShoppingProductName(value);
-	}
-	function matchCatalogProduct(query: string, products: typeof catalogProducts): (typeof catalogProducts)[number] | null {
-		const normalized = normalizeCatalogName(query);
-		if (!normalized) return null;
-		const exact = products.find(product => normalizeCatalogName(product.name) === normalized);
-		if (exact) return exact;
-		const tokens = normalized.split(' ').filter(token => token.length > 2);
-		if (!tokens.length) return null;
-		const ranked = products.map(product => {
-			const candidateTokens = normalizeCatalogName(product.name).split(' ').filter(token => token.length > 2);
-			const overlap = tokens.filter(token => candidateTokens.some(candidate =>
-				candidate === token || (Math.min(candidate.length, token.length) >= 4 && (candidate.startsWith(token) || token.startsWith(candidate)))
-			)).length;
-			return { product, score: overlap / Math.max(tokens.length, 1) };
-		}).sort((a, b) => b.score - a.score);
-		return ranked[0]?.score >= 0.8 ? ranked[0].product : null;
-	}
 
 	$effect(() => {
 		const query = name.trim();
@@ -415,22 +415,28 @@
 			voiceCatalogMatches = [];
 			return;
 		}
+		const items = parsedItems;
+		const multi = isMultiItem;
 		const controller = new AbortController();
 		const timer = setTimeout(async () => {
 			try {
-				if (isMultiItem) {
-					voiceCatalogMatches = parsedItems.map(item => ({ ...item, product: null, status: 'searching' }));
-					const response = await fetch('/api/shopping-hub', { signal: controller.signal });
-					if (!response.ok) throw new Error('Could not load shopping catalog');
-					const data = await response.json() as { products?: typeof catalogProducts };
-					const products = Array.isArray(data.products) ? data.products : [];
-					if (!controller.signal.aborted && name.trim() === query) {
-						catalogProducts = products;
-						voiceCatalogMatches = parsedItems.map(item => {
-							const product = matchCatalogProduct(item.name, products);
-							return { ...item, product, status: product ? 'matched' as const : 'missing' as const };
-						});
+				if (multi) {
+					catalogProducts = [];
+					if (!onSearchCatalog) {
+						voiceCatalogMatches = items.map(item => ({ ...item, product: null, status: 'missing' }));
+						return;
 					}
+					voiceCatalogMatches = items.map(item => ({ ...item, product: null, status: 'searching' }));
+					// One lightweight search per distinct item; only an exact (normalised)
+					// name match replaces the spoken name, never a prefix match.
+					const distinct = [...new Set(items.map(item => item.name))];
+					const results = await Promise.all(distinct.map(itemName => onSearchCatalog!(itemName, controller.signal)));
+					if (controller.signal.aborted || name.trim() !== query) return;
+					const matches = new Map(distinct.map((itemName, index) => [itemName, findExactCatalogProduct(itemName, results[index])]));
+					voiceCatalogMatches = items.map(item => {
+						const product = matches.get(item.name) ?? null;
+						return { ...item, product, status: product ? 'matched' as const : 'missing' as const };
+					});
 				} else if (onSearchCatalog) {
 					const results = await onSearchCatalog(query, controller.signal);
 					if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
@@ -438,10 +444,10 @@
 			} catch {
 				if (!controller.signal.aborted) {
 					catalogProducts = [];
-					voiceCatalogMatches = parsedItems.map(item => ({ ...item, product: null, status: 'missing' }));
+					voiceCatalogMatches = items.map(item => ({ ...item, product: null, status: 'missing' }));
 				}
 			}
-		}, 140);
+		}, 250);
 		return () => { clearTimeout(timer); controller.abort(); };
 	});
 	$effect(() => {
@@ -489,6 +495,7 @@
 	function handleInput() {
 		clearFeedback();
 		addError = false;
+		if (!name.trim()) inputFromVoice = false;
 	}
 
 	onDestroy(() => {
@@ -534,9 +541,11 @@
 				name: voiceCatalogMatches[index]?.product?.name ?? item.name
 			}))
 			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
+		const enteredByVoice = inputFromVoice;
 		name = '';
 		quantityInfo = '';
 		note = '';
+		inputFromVoice = false;
 		nameInput?.focus({ preventScroll: true });
 		try {
 			await enqueueItems(entries, () => completed++);
@@ -547,6 +556,7 @@
 			if (!name.trim()) {
 				const remaining = entries.slice(completed);
 				name = remaining.length === 1 ? remaining[0].name : remaining.map(item => `${item.quantityInfo} ${item.name}`.trim()).join(', ');
+				inputFromVoice = enteredByVoice;
 				quantityInfo = remaining.length === 1 ? remaining[0].quantityInfo : '';
 				if (!note && remaining.length === 1) note = remaining[0].checklistNote ?? '';
 			}

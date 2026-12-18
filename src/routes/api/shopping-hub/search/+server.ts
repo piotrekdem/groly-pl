@@ -3,6 +3,7 @@ import { authGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { lists, listMembers, users, shoppingProducts, shoppingPriceObservations } from '#lib/db/schema';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 
 type Sharing = {
 	catalog?: { participants?: boolean; global?: boolean };
@@ -23,9 +24,14 @@ export const GET: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 
-	const query = (event.url.searchParams.get('q') ?? '').trim().toLocaleLowerCase();
+	const rawQuery = (event.url.searchParams.get('q') ?? '').trim();
 	const listId = (event.url.searchParams.get('listId') ?? '').trim();
-	if (query.length < 1 || query.length > 100) return Response.json({ products: [] });
+	// names=1 returns only the names of products the user may see (own and shared
+	// with consent). Voice input uses them locally to split dictated phrases.
+	const namesOnly = event.url.searchParams.get('names') === '1';
+	if (!namesOnly && (rawQuery.length < 1 || rawQuery.length > 100)) return Response.json({ products: [] });
+	const query = normalizeShoppingProductName(rawQuery);
+	if (!namesOnly && !query) return Response.json({ products: [] });
 
 	let participantIds = new Set<string>([user!.id]);
 	if (listId) {
@@ -55,6 +61,12 @@ export const GET: RequestHandler = async (event) => {
 		if (participantIds.has(row.id) && sharing?.catalog?.participants === true) allowedCatalogIds.add(row.id);
 		if (sharing?.catalog?.global === true) allowedCatalogIds.add(row.id);
 	}
+	if (namesOnly) {
+		const names = db.select({ name: shoppingProducts.name }).from(shoppingProducts)
+			.where(inArray(shoppingProducts.userId, [...allowedCatalogIds])).limit(5000).all();
+		return Response.json({ names: [...new Set(names.map(row => row.name))] });
+	}
+	const keyOf = (value: string | null) => normalizeShoppingProductName(value ?? '');
 	const products = db.select({
 		id: shoppingProducts.id,
 		userId: shoppingProducts.userId,
@@ -64,8 +76,7 @@ export const GET: RequestHandler = async (event) => {
 	}).from(shoppingProducts)
 		.where(inArray(shoppingProducts.userId, [...allowedCatalogIds]))
 		.orderBy(shoppingProducts.name).all()
-		.filter(product => product.name.toLocaleLowerCase().includes(query) ||
-			(product.brand ?? '').toLocaleLowerCase().includes(query));
+		.filter(product => keyOf(product.name).includes(query) || keyOf(product.brand).includes(query));
 
 	const priceAllowed = (ownerId: string) => {
 		if (ownerId === user!.id) return true;
@@ -84,8 +95,8 @@ export const GET: RequestHandler = async (event) => {
 	for (const price of prices) if (!latestByProduct.has(price.productId)) latestByProduct.set(price.productId, price);
 
 	const rank = (product: typeof products[number]) => {
-		const name = product.name.toLocaleLowerCase();
-		return name === query ? 0 : name.startsWith(query) ? 1 : (product.brand ?? '').toLocaleLowerCase().startsWith(query) ? 2 : 3;
+		const name = keyOf(product.name);
+		return name === query ? 0 : name.startsWith(query) ? 1 : keyOf(product.brand).startsWith(query) ? 2 : 3;
 	};
 	const results = products.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, 12);
 	return Response.json({ products: results.map(product => ({
