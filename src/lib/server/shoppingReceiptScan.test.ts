@@ -14,7 +14,7 @@ vi.mock('#lib/db', async () => {
 
 // The OCR engine is replaced: tests feed the text Tesseract would return.
 type WordLine = { text: string; confidence: number; words: Array<{ text: string; confidence: number; left: number; top: number; width: number; height: number }> };
-const ocr = vi.hoisted(() => ({ calls: [] as Array<{ bytes: number; languages: string[]; psm?: number; whitelist?: string }>, results: [] as Array<string[] | WordLine[] | Error> }));
+const ocr = vi.hoisted(() => ({ calls: [] as Array<{ bytes: number; languages: string[]; psm?: number; whitelist?: string }>, results: [] as Array<Array<string | WordLine> | Error> }));
 vi.mock('#lib/server/ocrEngine', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/server/ocrEngine')>();
 	return {
