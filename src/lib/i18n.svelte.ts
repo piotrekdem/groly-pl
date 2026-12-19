@@ -332,3 +332,48 @@ export function shoppingBatchTooMany(max: number): string {
 	void _lang;
 	return m.shopping_batch_too_many({ max: String(max) }, { locale: currentLang() });
 }
+
+export function shoppingPortabilityRows(rows: number, columns: number): string {
+	void _lang;
+	return m.shopping_portability_rows({ rows: String(rows), columns: String(columns) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilityTruncated(max: number): string {
+	void _lang;
+	return m.shopping_portability_truncated({ max: String(max) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilityMissing(fields: string): string {
+	void _lang;
+	return m.shopping_portability_missing({ fields }, { locale: currentLang() });
+}
+
+export function shoppingPortabilitySummary(receipts: number, items: number, duplicates: number, skipped: number): string {
+	void _lang;
+	return m.shopping_portability_summary({ receipts: String(receipts), items: String(items), duplicates: String(duplicates), skipped: String(skipped) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilitySkippedRow(row: number, reason: string): string {
+	void _lang;
+	return m.shopping_portability_skipped_row({ row: String(row), reason }, { locale: currentLang() });
+}
+
+export function shoppingPortabilityMore(count: number): string {
+	void _lang;
+	return m.shopping_portability_more({ count: String(count) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilitySave(count: number): string {
+	void _lang;
+	return m.shopping_portability_save({ count: String(count) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilitySaving(done: number, total: number): string {
+	void _lang;
+	return m.shopping_portability_saving({ done: String(done), total: String(total) }, { locale: currentLang() });
+}
+
+export function shoppingPortabilityReport(saved: number, duplicates: number, failed: number): string {
+	void _lang;
+	return m.shopping_portability_report({ saved: String(saved), duplicates: String(duplicates), failed: String(failed) }, { locale: currentLang() });
+}

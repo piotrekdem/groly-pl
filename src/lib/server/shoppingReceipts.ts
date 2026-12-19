@@ -20,7 +20,7 @@ export const RECEIPT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 export const BARCODE_PATTERN = /^\d{8,14}$/;
 /** Client idempotency key: a UUID or another opaque token of safe characters. */
 export const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
-export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr', 'pdf', 'email', 'text'] as const;
+export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr', 'pdf', 'email', 'text', 'import'] as const;
 export const RECEIPT_NUMBER_MAX = 64;
 export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
 

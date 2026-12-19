@@ -11,6 +11,7 @@
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
 	import ReceiptScan from '#lib/components/ReceiptScan.svelte';
+	import PortabilityImport from '#lib/components/PortabilityImport.svelte';
 	import ListEstimatePanel from '#lib/components/ListEstimatePanel.svelte';
 	import EstimateLineInfo from '#lib/components/EstimateLineInfo.svelte';
 	import { fetchListEstimate, type ListEstimate } from '#lib/listEstimate';
@@ -932,6 +933,9 @@
 					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{t.shopping_hub_format_product_name_optional_quantity_and}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (t.shopping_hub_save_receipt_and_prices)}</button>
 				</form>
+				{/if}
+				{#if !scanPreviewOpen}
+				<div class="mt-3"><PortabilityImport receipts={data.receipts} fallbackCurrency={receiptCurrency} onImported={loadData}/></div>
 				{/if}
 			{/if}
 		{/if}

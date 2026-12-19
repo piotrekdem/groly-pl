@@ -1,0 +1,25 @@
+{
+  "export": { "format": "art20", "generated": "2026-12-19", "account": "client@example.invalid" },
+  "tickets": [
+    {
+      "date": "2026-12-05T18:07:00",
+      "magasin": { "nom": "Magasin Exemple 01", "ville": "Ville Exemple" },
+      "numero_ticket": "0325",
+      "devise": "EUR",
+      "articles": [
+        { "libelle": "LAIT DEMI ECREME UHT 1L", "quantite": 2, "prix_unitaire": 0.99, "montant": 1.98, "remise": 0 },
+        { "libelle": "PAIN DE MIE COMPLET", "quantite": 1, "prix_unitaire": 1.49, "montant": 1.49, "remise": 0 },
+        { "libelle": "CRÈME FRAÎCHE 20CL", "quantite": 1, "prix_unitaire": 1.55, "montant": 1.25, "remise": 0.30, "ean": "3000000000017" }
+      ]
+    },
+    {
+      "date": "2026-12-12T10:41:00",
+      "magasin": { "nom": "Magasin Exemple 02", "ville": "Ville Exemple" },
+      "numero_ticket": "1188",
+      "devise": "EUR",
+      "articles": [
+        { "libelle": "CAROTTES VRAC", "quantite": "0,742 kg", "prix_unitaire": 1.49, "montant": 1.11, "remise": 0 }
+      ]
+    }
+  ]
+}

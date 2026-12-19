@@ -1,0 +1,8 @@
+Data zakupu;Godzina;Nazwa sklepu;Numer paragonu;Nazwa produktu;Ilość;Cena jednostkowa;Wartość rabatu;Wartość;Waluta;EAN
+18.12.2026;19:22;Sklep Przykładowy 001;0001/2026;MLEKO 3,2% 1L;2;3,49;0,00;6,98;PLN;5900000000015
+18.12.2026;19:22;Sklep Przykładowy 001;0001/2026;"CHLEB ŻYTNI ""WIEJSKI""";1;4,99;0,50;4,49;PLN;
+18.12.2026;19:22;Sklep Przykładowy 001;0001/2026;POMIDORY LUZ;0,456 kg;8,99;0,00;4,10;PLN;
+20.12.2026;08:05;Sklep Przykładowy 002;0002/2026;MASŁO EXTRA 200G;1;7,99;;7,99;PLN;
+20.12.2026;08:05;Sklep Przykładowy 002;0002/2026;;1;1,00;;1,00;PLN;
+31.02.2026;10:00;Sklep Przykładowy 002;0003/2026;JAJA L 10 SZT;1;12,99;;12,99;PLN;
+21.12.2026;12:00;Sklep Przykładowy 002;0004/2026;BANANY;1;5,49;;5,49;USD;
