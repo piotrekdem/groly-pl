@@ -4,7 +4,7 @@
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
 	import { onMount } from 'svelte';
 	import {
-		t, currentLang, shoppingScanCurrencyOther, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit,
+		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit,
 		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
@@ -12,7 +12,7 @@
 	import { displayDate } from '#lib/dateDisplay';
 	import { prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
@@ -40,6 +40,8 @@
 	let receipt = $state<EditableReceipt | null>(null);
 	let qrFound = $state(false);
 	let showProblems = $state(false);
+	// Second click needed to save a receipt that does not add up (total or line count).
+	let confirmGate = $state(false);
 	// One key per open preview: a repeated click or a retry after a network error
 	// returns the receipt saved first instead of creating a duplicate.
 	let clientRequestId = '';
@@ -57,6 +59,9 @@
 	const sortedProducts = $derived([...products].sort((a, b) => a.label.localeCompare(b.label, currentLang())));
 	const similar = $derived(receipt ? similarReceipts(receipt, receipts) : []);
 	const itemsTotal = $derived(receipt ? editableTotal(receipt) : 0);
+	const gate = $derived(receipt ? saveGate(receipt) : null);
+	// A fix that makes the receipt add up drops a pending confirmation.
+	$effect(() => { if (!gate) confirmGate = false; });
 	const otherCurrency = $derived(receipt?.detectedCurrency && receipt.detectedCurrency !== receipt.currency ? receipt.detectedCurrency : null);
 	const report = $derived(batch ? batchReport(batch) : null);
 	const batchDone = $derived(batch ? batch.filter(entry => entry.status !== 'waiting' && entry.status !== 'reading').length : 0);
@@ -64,7 +69,7 @@
 		: entry.status === 'reading' ? t.shopping_batch_status_reading
 		: entry.status === 'imported' ? shoppingBatchImportedItems(entry.itemCount ?? 0)
 		: entry.status === 'duplicate' ? t.shopping_batch_status_duplicate
-		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
+		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'count' ? t.shopping_batch_review_count : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
 		: entry.error || t.shopping_error_generic;
 	const viaLabel = (via: string | null) => via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
@@ -139,6 +144,7 @@
 		qrFound = result.qr.length > 0;
 		clientRequestId = newClientRequestId();
 		showProblems = false;
+		confirmGate = false;
 		phase = 'preview';
 	}
 
@@ -242,8 +248,13 @@
 		receipt.lines = receipt.lines.filter(line => line.key !== key);
 	}
 
-	async function save() {
+	async function save(confirmed = false) {
 		if (!receipt) return;
+		if (gate && !confirmed) {
+			confirmGate = true;
+			return;
+		}
+		confirmGate = false;
 		const payload = savePayload(receipt, clientRequestId);
 		if (!payload) {
 			showProblems = true;
@@ -316,6 +327,14 @@
 			<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_scan_preview_hint}</p>
 			{#if qrFound}<p class="mt-1 text-xs" style="color: var(--color-primary)">{t.shopping_scan_qr_found}</p>{/if}
 		</div>
+		{#if gate}
+			<div class="scan-gate rounded-xl p-3 text-sm" role="status" data-testid="scan-gate">
+				<p class="font-semibold">{t.shopping_scan_gate_title}</p>
+				{#if gate.totalDifference !== null}<p>{shoppingScanGateTotal(money(Math.abs(gate.totalDifference), receipt.currency))}</p>{/if}
+				{#if gate.printedCount !== null}<p>{shoppingScanGateCount(gate.printedCount, gate.lines)}</p>{/if}
+				<p class="mt-1 text-xs">{t.shopping_scan_gate_hint}</p>
+			</div>
+		{/if}
 		<div class="grid grid-cols-[1fr_6rem] gap-2">
 			<div><label class="mb-1 block text-xs font-medium" for="scan-store">{t.shopping_scan_store}</label><input id="scan-store" class="scan-input" bind:value={receipt.storeName} maxlength="100"/></div>
 			<div><label class="mb-1 block text-xs font-medium" for="scan-currency">{t.shopping_currency_label}</label><select id="scan-currency" class="scan-input" bind:value={receipt.currency}><option value="PLN">PLN</option><option value="EUR">EUR</option></select></div>
@@ -371,16 +390,27 @@
 			{/if}
 		</div>
 		{#if error}<p class="text-sm" role="alert" style="color: var(--color-error)">{error}</p>{/if}
-		<div class="flex gap-2">
-			<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={phase === 'saving'} onclick={discard}>{t.shopping_scan_cancel}</button>
-			<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={phase === 'saving'} onclick={save}>{phase === 'saving' ? '…' : t.shopping_scan_save}</button>
-		</div>
+		{#if gate && confirmGate}
+			<div class="scan-gate space-y-2 rounded-xl p-3 text-sm" role="alertdialog" aria-labelledby="scan-gate-confirm">
+				<p id="scan-gate-confirm">{t.shopping_scan_save_anyway_confirm}</p>
+				<div class="flex gap-2">
+					<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => { confirmGate = false; }}>{t.shopping_scan_save_anyway_back}</button>
+					<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: #b45309; color: #fff" disabled={phase === 'saving'} onclick={() => save(true)}>{phase === 'saving' ? '…' : t.shopping_scan_save_anyway_yes}</button>
+				</div>
+			</div>
+		{:else}
+			<div class="flex gap-2">
+				<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={phase === 'saving'} onclick={discard}>{t.shopping_scan_cancel}</button>
+				<button type="button" class="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: {gate ? '#b45309' : 'var(--color-primary)'}; color: {gate ? '#fff' : 'var(--color-on-primary)'}" disabled={phase === 'saving'} onclick={() => save()}>{phase === 'saving' ? '…' : gate ? t.shopping_scan_save_anyway : t.shopping_scan_save}</button>
+			</div>
+		{/if}
 	</section>
 {/if}
 
 <style>
 	.scan-card{background:var(--color-surface-container)}
 	.scan-line{background:var(--color-surface);border:1px solid var(--color-outline-variant)}
+	.scan-gate{background:color-mix(in srgb,#d97706 12%,var(--color-surface));border:1px solid #d97706}
 	.scan-line-low{border-color:#d97706;background:color-mix(in srgb,#d97706 7%,var(--color-surface))}
 	.scan-input{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.scan-input:focus{outline:2px solid var(--color-primary);outline-offset:1px}

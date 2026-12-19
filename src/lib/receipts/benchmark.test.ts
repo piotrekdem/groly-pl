@@ -4,10 +4,10 @@ import { formatPhotoScores, photoExpectations, runPhotoBenchmark, type PhotoScor
 
 // The floor every photo must keep: raised by each stage that improves the parser,
 // never lowered without a reason written in the commit.
-const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Partial<Record<'totalOk' | 'itemsTotalOk' | 'dateOk' | 'storeOk', boolean>>> = {
-	'photo-leclerc-fr': { amounts: 12, totalOk: true, storeOk: true },
-	'photo-aravie-fr': { amounts: 0 },
-	'photo-aravie-fr-creased': { amounts: 0 }
+const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Partial<Record<'gateOk' | 'totalOk' | 'itemsTotalOk' | 'dateOk' | 'storeOk', boolean>>> = {
+	'photo-leclerc-fr': { amounts: 12, totalOk: true, storeOk: true, gateOk: true },
+	'photo-aravie-fr': { amounts: 0, gateOk: true },
+	'photo-aravie-fr-creased': { amounts: 0, gateOk: true }
 };
 
 describe('receipt photo benchmark', () => {

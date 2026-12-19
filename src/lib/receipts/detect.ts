@@ -1,8 +1,8 @@
 // Language, country, currency and receipt number of a receipt. Everything here
 // is a hint: a missing, unreadable or invalid tax id never rejects a receipt,
 // and an unknown country or currency stays null instead of failing.
-import { keyText, type ReceiptCountry, type ReceiptCurrency, type ReceiptLanguage, type ReceiptTextLine } from './common';
-import { COUNTRY_HINTS, DUTCH_MARKERS, LANGUAGE_COUNTRY, LANGUAGE_MARKERS, RECEIPT_NUMBER } from './keywords';
+import { keyText, type PrintedCount, type ReceiptCountry, type ReceiptCurrency, type ReceiptLanguage, type ReceiptTextLine } from './common';
+import { COUNTRY_HINTS, DUTCH_MARKERS, LANGUAGE_COUNTRY, LANGUAGE_MARKERS, PRINTED_COUNT, RECEIPT_NUMBER } from './keywords';
 
 const joined = (lines: ReceiptTextLine[]) => lines.map(line => keyText(line.text)).join('\n');
 const count = (text: string, pattern: RegExp) => (text.match(new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`)) ?? []).length;
@@ -93,6 +93,21 @@ export function findReceiptNumber(lines: ReceiptTextLine[]): string | null {
 		if (!LONG_CODE.test(text) || /\d{1,2}[-./]\d{1,2}[-./]\d{2,4}/u.test(text)) continue;
 		const value = /^[0-9A-F]+$/u.test(text) ? text : text.replace(/\D/gu, '');
 		if (value.replace(/\D/gu, '').length >= 12 || /^[0-9A-F]{16,}$/u.test(value)) return value.slice(0, 64);
+	}
+	return null;
+}
+
+/**
+ * Item count the receipt prints about itself, read bottom-up (the count sits next to
+ * the total). A count of 0 or above 500 is an OCR slip and ignored.
+ */
+export function findPrintedCount(lines: ReceiptTextLine[]): PrintedCount | null {
+	for (let index = lines.length - 1; index >= 0; index--) {
+		const key = keyText(lines[index].text);
+		for (const { kind, pattern } of PRINTED_COUNT) {
+			const value = Number(key.match(pattern)?.[1]);
+			if (Number.isInteger(value) && value > 0 && value <= 500) return { kind, value };
+		}
 	}
 	return null;
 }

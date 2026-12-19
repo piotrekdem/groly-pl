@@ -2,7 +2,7 @@
 // plus local QR hints) and its conversion to the POST /api/shopping-hub/receipts body.
 // Pure functions shared by the preview component and its tests.
 import { roundMoney } from '#lib/shoppingMoney';
-import type { ParsedReceipt, ParsedReceiptItem } from './common';
+import { printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type PrintedCount } from './common';
 import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
@@ -39,6 +39,8 @@ export type EditableReceipt = {
 	total: number | null;
 	/** Deposits charged minus returned (kaucja, Pfand, consigne): in the total, in no price. */
 	deposit?: number;
+	/** Lines or articles the receipt says it has ("Total 20 articles"), when printed. */
+	printedCount?: PrintedCount | null;
 };
 
 const decimal = (value: number) => String(value).replace('.', ',');
@@ -90,6 +92,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		source: response.input === 'pdf' ? 'pdf' : response.input === 'email' || response.input === 'html' ? 'email' : response.input === 'text' ? 'text' : fiscal ? 'qr' : 'ocr',
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
 		deposit: draft.deposit ?? 0,
+		printedCount: draft.printedCount ?? null,
 		lines: draft.items.map(item => ({
 			key: lineKey(),
 			name: item.name,
@@ -131,6 +134,25 @@ export function linePaid(line: EditableLine): number | null {
 /** Whether the lines plus deposits differ from the printed total by a cent or more. */
 export function totalDiffers(receipt: EditableReceipt): boolean {
 	return receipt.total !== null && Math.abs(receipt.total - editableTotal(receipt) - (receipt.deposit ?? 0)) >= 0.01;
+}
+
+/** Whether the lines differ from the item count printed on the receipt. */
+export function countDiffers(receipt: EditableReceipt): boolean {
+	const count = receipt.printedCount;
+	if (!count || !receipt.lines.length) return false;
+	return !printedCountFits(count, receipt.lines.map(line => ({ quantity: parseDecimal(line.quantity) ?? 1, unit: line.unit === 'kg' ? 'kg' as const : null })));
+}
+
+/**
+ * What keeps a receipt from adding up: the difference to the printed total and the
+ * printed count against the lines. null when it adds up (or prints neither), and
+ * then it can be saved with one click; otherwise only after a second confirmation.
+ */
+export type SaveGate = { totalDifference: number | null; printedCount: number | null; lines: number };
+export function saveGate(receipt: EditableReceipt): SaveGate | null {
+	const total = totalDiffers(receipt) ? roundMoney(receipt.total! - editableTotal(receipt) - (receipt.deposit ?? 0)) : null;
+	const count = countDiffers(receipt) ? receipt.printedCount!.value : null;
+	return total === null && count === null ? null : { totalDifference: total, printedCount: count, lines: receipt.lines.length };
 }
 
 export function editableTotal(receipt: EditableReceipt): number {

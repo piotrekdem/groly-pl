@@ -4,13 +4,13 @@
 // at once only when its draft is complete and consistent; anything doubtful is
 // kept as a draft for the person to check in the normal preview.
 
-import { editableTotal, savePayload, similarReceipts, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
+import { countDiffers, editableTotal, savePayload, similarReceipts, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
 
 /** More files than this in one go are refused before anything is read. */
 export const MAX_BATCH_FILES = 20;
 
 export type BatchStatus = 'waiting' | 'reading' | 'imported' | 'duplicate' | 'review' | 'failed';
-export type BatchReviewReason = 'lines' | 'total' | 'low_confidence';
+export type BatchReviewReason = 'lines' | 'total' | 'count' | 'low_confidence';
 
 export type BatchEntry = {
 	key: string;
@@ -56,6 +56,7 @@ export function duplicateOf(receipt: EditableReceipt, stored: StoredReceipt[]): 
 export function reviewReason(receipt: EditableReceipt): BatchReviewReason | null {
 	if (!receipt.lines.length || !savePayload(receipt, 'check')) return 'lines';
 	if (receipt.total !== null && totalDiffers(receipt)) return 'total';
+	if (countDiffers(receipt)) return 'count';
 	if (receipt.lines.some(line => line.lowConfidence)) return 'low_confidence';
 	return null;
 }

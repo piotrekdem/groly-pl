@@ -36,6 +36,10 @@ export type PhotoScore = {
 	itemsTotalOk: boolean;
 	dateOk: boolean;
 	storeOk: boolean;
+	/** The preview would ask for a second confirmation (total or count differs). */
+	blocked: boolean;
+	/** Blocked exactly when the items read do not add up to the printed total. */
+	gateOk: boolean;
 	purchasedAt: string | null;
 	storeName: string | null;
 };
@@ -64,6 +68,8 @@ export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoE
 		if (at >= 0) { amounts++; left.splice(at, 1); } else wrongAmounts++;
 	}
 	const near = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 0.005;
+	const blocked = parsed.warnings.some(warning => warning.code === 'total_mismatch' || warning.code === 'item_count_mismatch' || warning.code === 'total_missing');
+	const closes = near(parsed.itemsTotal, expected.total) && parsed.items.length === expected.lines;
 	return {
 		name,
 		items: parsed.items.length,
@@ -76,6 +82,8 @@ export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoE
 		itemsTotalOk: near(parsed.itemsTotal, expected.total),
 		dateOk: parsed.purchasedAt === expected.purchasedAt,
 		storeOk: (parsed.storeName ?? '').toLocaleUpperCase() === expected.storeName.toLocaleUpperCase(),
+		blocked,
+		gateOk: blocked !== closes,
 		purchasedAt: parsed.purchasedAt,
 		storeName: parsed.storeName
 	};
@@ -95,6 +103,7 @@ export function formatPhotoScores(scores: PhotoScore[]): string {
 		`suma pozycji ${score.itemsTotal.toFixed(2)}`,
 		`Total ${yes(score.totalOk)}`,
 		`domyka ${yes(score.itemsTotalOk)}`,
+		`bramka ${score.blocked ? 'zatrzymuje' : 'przepuszcza'}${score.gateOk ? '' : ' (BŁĄD)'}`,
 		`data ${yes(score.dateOk)} (${score.purchasedAt ?? '-'})`,
 		`sklep ${yes(score.storeOk)} (${score.storeName ?? '-'})`
 	].join(' | ')).join('\n');

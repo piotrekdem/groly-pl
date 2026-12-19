@@ -3,12 +3,12 @@
 // English and German receipts, and the line-shape rules work as a general fallback
 // for any other receipt. Pure function, no external services.
 import { finishReceipt, findPurchaseDate, fixWeightTypos, keyText, normalizeLines, type ParsedReceipt, type ReceiptCountry, type ReceiptTextLine } from './common';
-import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findReceiptNumber, languageOfCountry } from './detect';
+import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
 import { parseItems } from './items';
 import { findStoreChain, findStoreName } from './stores';
 
 export * from './common';
-export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findReceiptNumber, languageOfCountry } from './detect';
+export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
 
 /**
  * Parses OCR text of a receipt. `country` forces the country (e.g. the user
@@ -37,6 +37,7 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 		receiptNumber: findReceiptNumber(lines),
 		items: parsed.items,
 		total: parsed.total,
-		deposit: parsed.deposit
+		deposit: parsed.deposit,
+		printedCount: findPrintedCount(lines)
 	}, lines, parsed.warnings);
 }

@@ -258,6 +258,14 @@ export function shoppingScanItemsTotal(total: string): string {
 	return m.shopping_scan_items_total({ total }, { locale: currentLang() });
 }
 
+export function shoppingScanGateTotal(amount: string): string {
+	void _lang;
+	return m.shopping_scan_gate_total({ amount }, { locale: currentLang() });
+}
+export function shoppingScanGateCount(printed: number, read: number): string {
+	void _lang;
+	return m.shopping_scan_gate_count({ printed: String(printed), read: String(read) }, { locale: currentLang() });
+}
 export function shoppingScanPrintedTotal(total: string): string {
 	void _lang;
 	return m.shopping_scan_printed_total({ total }, { locale: currentLang() });

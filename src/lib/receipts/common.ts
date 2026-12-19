@@ -44,7 +44,14 @@ export type ReceiptWarning =
 	| { code: 'country_unknown' }
 	| { code: 'no_items' }
 	| { code: 'low_confidence'; lines: number[] }
-	| { code: 'discount_without_item'; amount: number; line: number };
+	| { code: 'discount_without_item'; amount: number; line: number }
+	/** The receipt prints how many lines or articles it has, and the items read differ. */
+	| { code: 'item_count_mismatch'; printed: number; kind: PrintedCountKind; items: number };
+
+/** 'lines': item lines ("Nombre de lignes: 22"); 'articles': pieces or lines ("Total 20 articles"). */
+export type PrintedCountKind = 'lines' | 'articles';
+/** Item count printed on the receipt. */
+export type PrintedCount = { kind: PrintedCountKind; value: number };
 
 export type ParsedReceipt = {
 	/** Country hint; null when nothing on the receipt points to one (never a reason to reject it). */
@@ -72,6 +79,8 @@ export type ParsedReceipt = {
 	 * never of a product price. 0 when the receipt has none.
 	 */
 	deposit?: number;
+	/** Item lines or articles counted by the receipt itself, when printed. */
+	printedCount?: PrintedCount | null;
 	warnings: ReceiptWarning[];
 };
 
@@ -250,9 +259,28 @@ export function finishReceipt(receipt: Omit<ParsedReceipt, 'itemsTotal' | 'warni
 	else if (receipt.items.length && Math.abs(receipt.total - itemsTotal - (receipt.deposit ?? 0)) >= 0.01) {
 		warnings.push({ code: 'total_mismatch', total: receipt.total, itemsTotal, difference: roundMoney(receipt.total - itemsTotal - (receipt.deposit ?? 0)) });
 	}
+	const count = receipt.printedCount ?? null;
+	if (count && receipt.items.length && !printedCountFits(count, receipt.items)) {
+		warnings.push({ code: 'item_count_mismatch', printed: count.value, kind: count.kind, items: receipt.items.length });
+	}
 	for (const item of receipt.items) if (item.confidence !== null && item.confidence < LOW_CONFIDENCE) item.lowConfidence = true;
 	const low = [...new Set(receipt.items.flatMap(item => item.lowConfidence ? item.lines.filter(index => NOISY_ITEMS.has(item) || (lines[index]?.confidence ?? 100) < LOW_CONFIDENCE) : []))]
 		.sort((a, b) => a - b);
 	if (low.length) warnings.push({ code: 'low_confidence', lines: low });
 	return { ...receipt, itemsTotal, warnings };
+}
+
+/** Pieces bought: whole quantities count as pieces, a weighed item counts once. */
+export function piecesOf(items: Array<Pick<ParsedReceiptItem, 'quantity' | 'unit'>>): number {
+	return items.reduce((sum, item) => sum + (item.unit === 'kg' || !Number.isInteger(item.quantity) ? 1 : item.quantity), 0);
+}
+
+/**
+ * Whether the items read agree with the count printed on the receipt. "Articles"
+ * means pieces on most receipts (E.Leclerc: 2 burgers count twice) and lines on
+ * others, so either is accepted; "lines" must match the lines.
+ */
+export function printedCountFits(count: PrintedCount, items: Array<Pick<ParsedReceiptItem, 'quantity' | 'unit'>>): boolean {
+	if (count.kind === 'lines') return items.length === count.value;
+	return items.length === count.value || piecesOf(items) === count.value;
 }

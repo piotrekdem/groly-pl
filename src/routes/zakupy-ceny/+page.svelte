@@ -54,6 +54,15 @@
 	let productEditStore = $state('');
 	let productEditDate = $state('');
 	let selectedReceiptId = $state<string | null>(null);
+	// "Receipt saved, N lines" belongs to the receipt just saved: it goes away as soon
+	// as another receipt (or the list) is shown, instead of staying on top of it.
+	let noticeReceipt = $state<{ id: string; text: string } | null>(null);
+	$effect(() => {
+		if (noticeReceipt && selectedReceiptId !== noticeReceipt.id) {
+			if (notice === noticeReceipt.text) notice = '';
+			noticeReceipt = null;
+		}
+	});
 	let editingReceiptId = $state<string | null>(null);
 	let receiptEditStoreName = $state('');
 	let receiptEditDate = $state('');
@@ -99,6 +108,7 @@
 		notice = saved.duplicate ? t.shopping_scan_already_saved : shoppingReceiptSaved(saved.itemCount);
 		section = 'overview';
 		selectedReceiptId = saved.receiptId;
+		noticeReceipt = { id: saved.receiptId, text: notice };
 		await loadData();
 	}
 
@@ -520,7 +530,7 @@
 			if (!response.ok) throw apiFailure(result);
 			receiptLines = ''; storeName = '';
 			notice = shoppingReceiptSaved(result.itemCount);
-			section = 'overview'; selectedReceiptId = result.receiptId;
+			section = 'overview'; selectedReceiptId = result.receiptId; noticeReceipt = { id: result.receiptId, text: notice };
 			await loadData();
 		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
