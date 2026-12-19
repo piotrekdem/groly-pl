@@ -5,12 +5,13 @@
 	import { t, currentLang, shoppingCartPriced, shoppingCartWithoutPrice, shoppingCartUnknownQuantity, shoppingCartUnitMismatch, shoppingCartStale, shoppingEstimateStale, shoppingStoreCoverage, shoppingStoreMissing } from '#lib/i18n.svelte';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
-	import { missingNames, type ListEstimate } from '#lib/listEstimate';
+	import { cheapestStores, missingNames, type ListEstimate } from '#lib/listEstimate';
 
 	let { estimate, storesOpen = false }: { estimate: ListEstimate; storesOpen?: boolean } = $props();
 
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
 	const dateText = (value: number) => displayDate(new Date(value), { day: 'numeric', month: 'short', year: 'numeric' });
+	const cheapest = $derived(new Set(cheapestStores(estimate).map(store => store.storeName)));
 	const pricedCount = $derived(estimate.lines.filter(line => line.status === 'priced').length);
 	const staleCount = $derived(estimate.totals.reduce((sum, total) => sum + total.stale, 0));
 	const range = $derived(estimate.totals.length
@@ -46,7 +47,7 @@
 			<ul class="mt-2 flex flex-col gap-2">
 				{#each estimate.stores as store (store.storeName)}
 					{@const missing = missingNames(store, estimate)}
-					<li class="store-row" class:cheapest={store.cheapest && store.complete}>
+					<li class="store-row" class:cheapest={cheapest.has(store.storeName)}>
 						<div class="flex items-start justify-between gap-2">
 							<div class="min-w-0">
 								<p class="truncate text-sm font-semibold">{store.storeName}</p>
@@ -56,7 +57,7 @@
 								{#each store.totals as total (total.currency)}
 									<p class="text-sm font-bold tabular-nums">{money(total.total, total.currency)}</p>
 								{/each}
-								{#if store.cheapest && store.complete}
+								{#if cheapest.has(store.storeName)}
 									<span class="badge badge-cheapest">{t.shopping_store_cheapest}</span>
 								{:else if !store.complete}
 									<span class="badge">{t.shopping_store_partial}</span>

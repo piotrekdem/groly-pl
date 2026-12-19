@@ -17,6 +17,8 @@ import { items, listMembers, lists, users } from '#lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { createUser, login } from '#lib/auth';
 import type { ShoppingSharingConsent } from '#lib/userSettingsTypes';
+import type { EstimateLine as ServerEstimateLine } from '#lib/shoppingEstimateTypes';
+import { sumMoney } from '#lib/shoppingMoney';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
@@ -328,5 +330,107 @@ describe('store comparison', () => {
 		const { body } = await estimate(alice, aliceList);
 		expect(body.stores).toEqual([expect.objectContaining({ storeName: 'Netto', totals: [{ currency: 'PLN', total: 2.99 }], complete: true })]);
 		expect(JSON.stringify(body.stores)).not.toContain(bob.id);
+	});
+});
+
+// Stage 3 as a whole: one realistic basket through the estimate endpoint, checked
+// against the rules every response has to keep, then the same list after changes.
+describe('stage 3 end to end', () => {
+	type Store = { storeName: string; totals: Array<{ currency: string; total: number }>; priced: number; missing: number; missingItemIds: string[]; complete: boolean; cheapest: boolean; stale: number };
+	type Body = { lines: Array<ServerEstimateLine & { itemId: string; cost: number | null; currency: string | null }>; totals: Array<{ currency: string; total: number; priced: number; stale: number; oldestPriceAt: number; newestPriceAt: number }>; missing: Record<string, number>; stores: Store[]; staleAfterMonths: number };
+
+	function expectConsistent(body: Body) {
+		const priced = body.lines.filter(line => line.status === 'priced');
+		// One sum per currency, equal to its priced entries; PLN and EUR never mixed.
+		const currencies = [...new Set(priced.map(line => line.currency!))].sort();
+		expect(body.totals.map(total => total.currency).sort()).toEqual(currencies);
+		for (const total of body.totals) {
+			const own = priced.filter(line => line.currency === total.currency);
+			expect(total.priced).toBe(own.length);
+			expect(total.total).toBe(sumMoney(own.map(line => line.cost!)));
+			expect(total.stale).toBe(own.filter(line => line.price?.stale).length);
+			expect(total.oldestPriceAt).toBe(Math.min(...own.map(line => Number(line.price!.purchasedAt))));
+			expect(total.newestPriceAt).toBe(Math.max(...own.map(line => Number(line.price!.purchasedAt))));
+		}
+		for (const status of ['no_price', 'unit_mismatch', 'unknown_quantity'] as const) {
+			expect(body.missing[status]).toBe(body.lines.filter(line => line.status === status).length);
+		}
+		for (const line of priced) expect(line.price).toEqual(expect.objectContaining({ storeName: expect.any(String), purchasedAt: expect.any(Number), stale: expect.any(Boolean) }));
+		// Store coverage adds up; only a complete one-currency basket can be the cheapest,
+		// and there is at most one cheapest per currency.
+		for (const store of body.stores) {
+			expect(store.priced + store.missing).toBe(body.lines.length);
+			expect(store.missingItemIds).toHaveLength(store.missing);
+			expect(store.complete).toBe(store.missing === 0 && store.totals.length === 1);
+			if (store.cheapest) expect(store.complete).toBe(true);
+		}
+		const cheapest = body.stores.filter(store => store.cheapest);
+		expect(new Set(cheapest.map(store => store.totals[0].currency)).size).toBe(cheapest.length);
+		for (const winner of cheapest) {
+			const rivals = body.stores.filter(store => store.complete && store.totals[0].currency === winner.totals[0].currency);
+			expect(Math.min(...rivals.map(store => store.totals[0].total))).toBe(winner.totals[0].total);
+		}
+	}
+
+	it('keeps sums, statuses, freshness and store coverage consistent for a mixed basket', async () => {
+		await receipt(alice, 'Biedronka', RECENT, 'PLN', [
+			{ name: 'Mleko', price: 3.29 }, { name: 'Chleb', price: 4.99 }, { name: 'Jabłka', price: 5.49, quantity: 1, unit: 'kg' }, { name: 'Ser żółty', price: 6.49, quantity: 1, unit: 'szt.' }
+		]);
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Mleko', price: 3.19 }, { name: 'Chleb', price: 5.29 }, { name: 'Jabłka', price: 4.99, quantity: 1, unit: 'kg' }]);
+		await receipt(alice, 'Auchan', STALE, 'PLN', [{ name: 'Kawa', price: 24.99 }]);
+		await receipt(alice, 'E.Leclerc', OLDER, 'EUR', [{ name: 'Beurre', price: 2.35 }, { name: 'Mleko', price: 1.09 }]);
+		await receipt(bob, 'Kaufland', RECENT, 'PLN', [{ name: 'Herbata', price: 9.99 }]);
+		share(bob, { prices: { global: true } });
+
+		addItem(aliceList, 'Lait', '2'); // the French name of the own product "Mleko"
+		addItem(aliceList, 'Chleb');
+		addItem(aliceList, 'Jabłka', '1,5 kg');
+		addItem(aliceList, 'Ser żółty', '300 g'); // priced per piece only
+		addItem(aliceList, 'Kawa'); // only a price older than 12 months
+		addItem(aliceList, 'Beurre', '2'); // priced in EUR only
+		addItem(aliceList, 'Herbata'); // shared by bob
+		addItem(aliceList, 'Szafran'); // never bought
+		addItem(aliceList, 'Jajka', 'kilka');
+		await receipt(alice, 'Biedronka', OLDER, 'PLN', [{ name: 'Jajka', price: 8.99, quantity: 10, unit: 'szt.' }]);
+
+		const { status, body } = await estimate(alice, aliceList) as { status: number; body: Body };
+		expect(status).toBe(200);
+		expectConsistent(body);
+		expect(lineOf(body, 'Lait')).toMatchObject({ status: 'priced', cost: 6.58, currency: 'PLN', price: { storeName: 'Biedronka', stale: false } });
+		expect(lineOf(body, 'Kawa')).toMatchObject({ status: 'priced', cost: 24.99, price: { storeName: 'Auchan', stale: true } });
+		expect(lineOf(body, 'Beurre')).toMatchObject({ status: 'priced', cost: 4.7, currency: 'EUR' });
+		expect(lineOf(body, 'Herbata')).toMatchObject({ status: 'priced', match: { sourceUsername: 'bob' } });
+		expect(lineOf(body, 'Ser żółty').status).toBe('unit_mismatch');
+		expect(lineOf(body, 'Szafran').status).toBe('no_price');
+		expect(lineOf(body, 'Jajka').status).toBe('unknown_quantity');
+		expect(body.totals.map(total => total.currency)).toEqual(['EUR', 'PLN']);
+		expect(body.staleAfterMonths).toBe(12);
+		// No store prices everything: every basket is partial, so none is the cheapest.
+		expect(body.stores.some(store => store.cheapest)).toBe(false);
+		for (const key of ['userId', 'productId', 'receiptId', 'ownerId']) expect(keysDeep(body).has(key)).toBe(false);
+	});
+
+	it('follows the list: checked entries leave the estimate, new prices complete a store', async () => {
+		await receipt(alice, 'Biedronka', RECENT, 'PLN', [{ name: 'Mleko', price: 3.29 }, { name: 'Chleb', price: 4.99 }]);
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Mleko', price: 3.19 }]);
+		addItem(aliceList, 'Mleko', '2');
+		const bread = addItem(aliceList, 'Chleb');
+
+		let body = (await estimate(alice, aliceList)).body as Body;
+		expectConsistent(body);
+		expect(body.stores.find(store => store.storeName === 'Biedronka')).toMatchObject({ complete: true, cheapest: true });
+		expect(body.stores.find(store => store.storeName === 'Lidl')).toMatchObject({ complete: false, cheapest: false, missingItemIds: [bread] });
+
+		await receipt(alice, 'Lidl', RECENT, 'PLN', [{ name: 'Chleb', price: 4.49 }]);
+		body = (await estimate(alice, aliceList)).body as Body;
+		expectConsistent(body);
+		expect(body.stores.find(store => store.storeName === 'Lidl')).toMatchObject({ complete: true, cheapest: true, totals: [{ currency: 'PLN', total: 10.87 }] });
+		expect(body.stores.find(store => store.storeName === 'Biedronka')).toMatchObject({ complete: true, cheapest: false });
+
+		db.update(items).set({ isChecked: true }).where(eq(items.id, bread)).run();
+		body = (await estimate(alice, aliceList)).body as Body;
+		expectConsistent(body);
+		expect(body.lines.map(line => line.name)).toEqual(['Mleko']);
+		expect(body.totals).toEqual([expect.objectContaining({ currency: 'PLN', total: 6.58, priced: 1 })]);
 	});
 });
