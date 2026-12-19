@@ -1,0 +1,241 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/db', async () => {
+	const { default: Database } = await import('better-sqlite3');
+	const { drizzle } = await import('drizzle-orm/better-sqlite3');
+	const { migrate } = await import('drizzle-orm/better-sqlite3/migrator');
+	const schema = await import('#lib/db/schema');
+	const sqlite = new Database(':memory:');
+	sqlite.pragma('foreign_keys = ON');
+	const db = drizzle(sqlite, { schema });
+	migrate(db, { migrationsFolder: './src/lib/db/migrations' });
+	return { db, sqlite };
+});
+
+import { db, sqlite } from '#lib/db';
+import { items, listMembers, lists, users } from '#lib/db/schema';
+import { eq } from 'drizzle-orm';
+import { createUser, login } from '#lib/auth';
+import type { ShoppingSharingConsent } from '#lib/userSettingsTypes';
+import * as hubRoute from '../../routes/api/shopping-hub/+server';
+import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
+import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
+import * as estimateRoute from '../../routes/api/shopping-hub/estimate/+server';
+
+function event(session: string, path: string, method = 'GET', body?: unknown) {
+	const url = new URL(path, 'http://localhost');
+	return {
+		params: {}, url, route: { id: null }, locals: {},
+		request: new Request(url, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+		cookies: { get: (key: string) => key === 'session' ? session : undefined, set: () => {}, delete: () => {} },
+		getClientAddress: () => '127.0.0.1'
+	} as never;
+}
+
+type Account = { id: string; session: string };
+async function account(username: string): Promise<Account> {
+	const id = await createUser(username, 'Password123');
+	return { id, session: (await login(username, 'Password123'))!.sessionId };
+}
+const share = (owner: Account, sharing: ShoppingSharingConsent) =>
+	db.update(users).set({ settings: JSON.stringify({ shoppingSharing: sharing }) }).where(eq(users.id, owner.id)).run();
+
+type Line = { name: string; price?: number; quantity?: number; unit?: string | null; discount?: number };
+const receipt = (who: Account, storeName: string | null, purchasedAt: number, currency: 'PLN' | 'EUR', lines: Line[]) =>
+	receiptsRoute.POST(event(who.session, '/api/shopping-hub/receipts', 'POST', { storeName, purchasedAt, currency, items: lines }));
+
+let itemCounter = 0;
+function addItem(listId: string, name: string, quantityInfo: string | null = null, isChecked = false) {
+	const id = `item-${++itemCounter}`;
+	db.insert(items).values({ id, listId, name, quantityInfo, isChecked, createdAt: itemCounter, updatedAt: itemCounter }).run();
+	return id;
+}
+
+async function estimate(who: Account, listId: string | null) {
+	const response = await estimateRoute.GET(event(who.session, `/api/shopping-hub/estimate${listId === null ? '' : `?listId=${encodeURIComponent(listId)}`}`));
+	return { status: response.status, body: await response.json() };
+}
+type EstimateLine = { name: string; status: string; cost: number | null; currency: string | null; match: { productName: string | null; approximate: boolean; sourceUsername: string | null } | null; price: Record<string, unknown> | null };
+const lineOf = (body: { lines: EstimateLine[] }, name: string) => body.lines.find(line => line.name === name)!;
+
+function keysDeep(value: unknown, found = new Set<string>()): Set<string> {
+	if (Array.isArray(value)) value.forEach(entry => keysDeep(entry, found));
+	else if (value && typeof value === 'object') for (const [key, entry] of Object.entries(value)) { found.add(key); keysDeep(entry, found); }
+	return found;
+}
+
+const RECENT = Date.UTC(2026, 11, 10, 17, 30);
+const OLDER = Date.UTC(2026, 10, 2, 9, 0);
+const STALE = Date.UTC(2025, 0, 15, 12, 0);
+
+let alice: Account;
+let bob: Account;
+let carol: Account;
+const aliceList = 'list-alice';
+
+beforeEach(async () => {
+	sqlite.exec('DELETE FROM users');
+	alice = await account('alice');
+	bob = await account('bob');
+	carol = await account('carol');
+	db.insert(lists).values({ id: aliceList, name: 'Dom', ownerId: alice.id, kind: 'shopping', createdAt: 1, updatedAt: 1 }).run();
+});
+
+describe('GET /api/shopping-hub/estimate', () => {
+	it('prices pieces, weights, volumes and packages from the last own price, with store and date', async () => {
+		await receipt(alice, 'Lidl', RECENT, 'PLN', [
+			{ name: 'Jabłka', price: 3.11, quantity: 1.25, unit: 'kg' },
+			{ name: 'Mleko', price: 6.98, quantity: 2 },
+			{ name: 'Makaron 500g', price: 2.7, quantity: 2 },
+			{ name: 'Sok jabłkowy', price: 5.98, quantity: 2, unit: 'l' }
+		]);
+		addItem(aliceList, 'Jabłka', '1,5 kg');
+		addItem(aliceList, 'Mleko', '3 szt.');
+		addItem(aliceList, 'Makaron 500g', '1 kg');
+		addItem(aliceList, 'Sok jabłkowy', '500 ml');
+		addItem(aliceList, 'Mleko', null, true); // checked: not part of the estimate
+
+		const { status, body } = await estimate(alice, aliceList);
+		expect(status).toBe(200);
+		expect(body.lines).toHaveLength(4);
+		expect(lineOf(body, 'Jabłka')).toMatchObject({ status: 'priced', cost: 3.73, currency: 'PLN', quantity: { amount: 1500, base: 'g' } });
+		expect(lineOf(body, 'Mleko')).toMatchObject({ status: 'priced', cost: 10.47 });
+		expect(lineOf(body, 'Makaron 500g')).toMatchObject({ status: 'priced', cost: 2.7 });
+		expect(lineOf(body, 'Sok jabłkowy')).toMatchObject({ status: 'priced', cost: 1.5 });
+		expect(lineOf(body, 'Jabłka').price).toEqual({
+			price: 3.11, quantity: 1.25, unit: 'kg', storeName: 'Lidl', currency: 'PLN', purchasedAt: RECENT,
+			productName: 'Jabłka', sourceUsername: null, stale: false
+		});
+		expect(lineOf(body, 'Jabłka').match).toEqual({ productName: 'Jabłka', approximate: false, sourceUsername: null });
+		expect(body.totals).toEqual([{ currency: 'PLN', total: 18.4, priced: 4, stale: 0, oldestPriceAt: RECENT, newestPriceAt: RECENT }]);
+		expect(body.missing).toEqual({ no_price: 0, unit_mismatch: 0, unknown_quantity: 0 });
+		expect(body.staleAfterMonths).toBe(12);
+	});
+
+	it('reports unit_mismatch, unknown_quantity and no_price instead of guessing', async () => {
+		await receipt(alice, 'Lidl', RECENT, 'PLN', [{ name: 'Ziemniaki', price: 4.99, quantity: 2, unit: 'kg' }, { name: 'Chleb', price: 5.5 }]);
+		addItem(aliceList, 'Ziemniaki', '3');
+		addItem(aliceList, 'Chleb', 'na kanapki');
+		addItem(aliceList, 'Szafran', '1 g');
+		const { body } = await estimate(alice, aliceList);
+		expect(lineOf(body, 'Ziemniaki')).toMatchObject({ status: 'unit_mismatch', cost: null, price: { storeName: 'Lidl', unit: 'kg' } });
+		expect(lineOf(body, 'Chleb')).toMatchObject({ status: 'unknown_quantity', cost: null, price: { price: 5.5 } });
+		expect(lineOf(body, 'Szafran')).toMatchObject({ status: 'no_price', cost: null, match: null, price: null });
+		expect(body.missing).toEqual({ no_price: 1, unit_mismatch: 1, unknown_quantity: 1 });
+		expect(body.totals).toEqual([]);
+	});
+
+	it('matches every name of a product: base name, alternative names in any language, word order and inflection', async () => {
+		await receipt(alice, 'Auchan', RECENT, 'PLN', [{ name: 'Mieszanka do kutii', price: 12 }, { name: 'Mleko', price: 3.5 }]);
+		const { products } = await (await hubRoute.GET(event(alice.session, '/api/shopping-hub'))).json();
+		const mix = products.find((product: { name: string }) => product.name === 'Mieszanka do kutii');
+		await namesRoute.PUT(event(alice.session, '/api/shopping-hub/names', 'PUT', { productId: mix.id, locale: 'de', name: 'Weizenmischung' }));
+		await namesRoute.PUT(event(alice.session, '/api/shopping-hub/names', 'PUT', { productId: mix.id, locale: 'fr', name: 'Mélange pour koutia' }));
+		addItem(aliceList, 'Weizenmischung');
+		addItem(aliceList, 'mélange pour koutia', '2');
+		addItem(aliceList, 'mleka', '2');
+		const { body } = await estimate(alice, aliceList);
+		expect(lineOf(body, 'Weizenmischung')).toMatchObject({ status: 'priced', cost: 12, match: { productName: 'Mieszanka do kutii', approximate: false } });
+		expect(lineOf(body, 'mélange pour koutia')).toMatchObject({ status: 'priced', cost: 24 });
+		expect(lineOf(body, 'mleka')).toMatchObject({ status: 'priced', cost: 7 });
+	});
+
+	it('uses the newest price, falls back to an older one that fits the quantity, and flags prices older than 12 months', async () => {
+		await receipt(alice, 'Biedronka', STALE, 'PLN', [{ name: 'Masło', price: 5.99 }, { name: 'Ser żółty', price: 29.9, quantity: 1, unit: 'kg' }]);
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Ser żółty', price: 6.49, quantity: 1, unit: 'szt.' }]);
+		addItem(aliceList, 'Masło');
+		addItem(aliceList, 'Ser żółty', '300 g');
+		const { body } = await estimate(alice, aliceList);
+		expect(lineOf(body, 'Masło')).toMatchObject({ status: 'priced', cost: 5.99, price: { storeName: 'Biedronka', purchasedAt: STALE, stale: true } });
+		// The newest price is per piece without a size; the older per-kg one prices 300 g.
+		expect(lineOf(body, 'Ser żółty')).toMatchObject({ status: 'priced', cost: 8.97, price: { storeName: 'Biedronka', stale: true } });
+		expect(body.totals).toEqual([{ currency: 'PLN', total: 14.96, priced: 2, stale: 2, oldestPriceAt: STALE, newestPriceAt: STALE }]);
+
+		await receipt(alice, 'Lidl', RECENT, 'PLN', [{ name: 'Masło', price: 7.49 }]);
+		const { body: later } = await estimate(alice, aliceList);
+		expect(lineOf(later, 'Masło')).toMatchObject({ cost: 7.49, price: { storeName: 'Lidl', purchasedAt: RECENT, stale: false } });
+		expect(later.totals[0]).toMatchObject({ stale: 1, oldestPriceAt: STALE, newestPriceAt: RECENT });
+	});
+
+	it('keeps PLN and EUR apart, without any exchange rate', async () => {
+		await receipt(alice, 'Biedronka', RECENT, 'PLN', [{ name: 'Mleko', price: 3.49 }]);
+		await receipt(alice, 'E.Leclerc', OLDER, 'EUR', [{ name: 'Beurre', price: 2.49 }, { name: 'Lait', price: 1.15 }]);
+		addItem(aliceList, 'Mleko', '2');
+		addItem(aliceList, 'Beurre', '2');
+		const { body } = await estimate(alice, aliceList);
+		expect(body.totals).toEqual([
+			{ currency: 'EUR', total: 4.98, priced: 1, stale: 0, oldestPriceAt: OLDER, newestPriceAt: OLDER },
+			{ currency: 'PLN', total: 6.98, priced: 1, stale: 0, oldestPriceAt: RECENT, newestPriceAt: RECENT }
+		]);
+		expect(lineOf(body, 'Beurre')).toMatchObject({ currency: 'EUR', price: { storeName: 'E.Leclerc' } });
+	});
+});
+
+describe('estimate access and sharing', () => {
+	beforeEach(async () => {
+		await receipt(bob, 'Carrefour', RECENT, 'EUR', [{ name: 'Huile d\'olive', price: 8.9 }]);
+		addItem(aliceList, 'Huile d\'olive');
+	});
+
+	it('ignores other users\' prices without their consent', async () => {
+		const { body } = await estimate(alice, aliceList);
+		expect(lineOf(body, 'Huile d\'olive')).toMatchObject({ status: 'no_price', match: null, price: null });
+		share(bob, { catalog: { global: true } }); // catalog only: still no prices
+		expect(lineOf((await estimate(alice, aliceList)).body, 'Huile d\'olive').status).toBe('no_price');
+	});
+
+	it('uses prices shared with everyone, marked with their owner, and returns no ids of other users', async () => {
+		share(bob, { prices: { global: true } });
+		const { body } = await estimate(alice, aliceList);
+		expect(lineOf(body, 'Huile d\'olive')).toMatchObject({
+			status: 'priced', cost: 8.9, currency: 'EUR',
+			match: { productName: 'Huile d\'olive', approximate: false, sourceUsername: 'bob' },
+			price: { storeName: 'Carrefour', purchasedAt: RECENT, sourceUsername: 'bob', stale: false }
+		});
+		const keys = keysDeep(body);
+		for (const key of ['userId', 'productId', 'receiptId', 'id', 'createdAt', 'source']) expect(keys.has(key), key).toBe(false);
+		expect(JSON.stringify(body)).not.toContain(bob.id);
+	});
+
+	it('uses prices shared with participants only for accepted members of this list', async () => {
+		share(bob, { prices: { participants: true } });
+		expect(lineOf((await estimate(alice, aliceList)).body, 'Huile d\'olive').status).toBe('no_price');
+		db.insert(listMembers).values({ listId: aliceList, userId: bob.id, permission: 'write', status: 'pending' }).run();
+		expect(lineOf((await estimate(alice, aliceList)).body, 'Huile d\'olive').status).toBe('no_price');
+		db.update(listMembers).set({ status: 'accepted' }).where(eq(listMembers.userId, bob.id)).run();
+		expect(lineOf((await estimate(alice, aliceList)).body, 'Huile d\'olive')).toMatchObject({ status: 'priced', match: { sourceUsername: 'bob' } });
+	});
+
+	it('prefers the own product over a shared one with the same name', async () => {
+		share(bob, { prices: { global: true } });
+		await receipt(alice, 'Lidl', OLDER, 'EUR', [{ name: 'Huile d\'olive', price: 7.5 }]);
+		expect(lineOf((await estimate(alice, aliceList)).body, 'Huile d\'olive')).toMatchObject({ cost: 7.5, match: { sourceUsername: null }, price: { storeName: 'Lidl' } });
+	});
+
+	it('lets a member estimate with their own prices, and refuses everyone else', async () => {
+		await receipt(carol, 'Aldi', RECENT, 'EUR', [{ name: 'Huile d\'olive', price: 6.99 }]);
+		expect(await estimate(carol, aliceList)).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+		db.insert(listMembers).values({ listId: aliceList, userId: carol.id, permission: 'read', status: 'accepted' }).run();
+		const { status, body } = await estimate(carol, aliceList);
+		expect(status).toBe(200);
+		// Carol's own price; Alice's catalog is not shared with her.
+		expect(lineOf(body, 'Huile d\'olive')).toMatchObject({ cost: 6.99, price: { storeName: 'Aldi', sourceUsername: null } });
+	});
+
+	it('validates the list and requires a session', async () => {
+		expect(await estimate(alice, null)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+		expect(await estimate(alice, 'missing')).toMatchObject({ status: 404, body: { error: 'list_not_found' } });
+		db.insert(lists).values({ id: 'checklist', name: 'Packliste', ownerId: alice.id, kind: 'checklist', createdAt: 1, updatedAt: 1 }).run();
+		expect(await estimate(alice, 'checklist')).toMatchObject({ status: 404, body: { error: 'list_not_found' } });
+		const response = await estimateRoute.GET(event('no-session', `/api/shopping-hub/estimate?listId=${aliceList}`));
+		expect(response.status).toBe(401);
+	});
+
+	it('stores nothing', async () => {
+		const count = () => ['shopping_receipts', 'shopping_products', 'shopping_price_observations', 'items']
+			.map(table => (sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n);
+		const before = count();
+		await estimate(alice, aliceList);
+		expect(count()).toEqual(before);
+	});
+});
