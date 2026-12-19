@@ -129,3 +129,10 @@ export const MONTH_NAMES: string[][] = [
 	['NOVEMBRE', 'NOV', 'LISTOPAD', 'LISTOPADA', 'LIS', 'NOVEMBER'],
 	['DECEMBRE', 'DEC', 'GRUDZIEN', 'GRUDNIA', 'GRU', 'DEZEMBER', 'DEZ', 'DECEMBER']
 ];
+
+/**
+ * Column titles of table receipts in the app languages, on keyText(): quantity,
+ * description, unit price, amount and VAT ("Q DESIGNATION P.U. MONT. TVA",
+ * "QTE DESCRIPTION PRIX MONTANT", "Menge Bezeichnung Preis Betrag", "Ilość Nazwa Cena Wartość").
+ */
+export const TABLE_HEADER_WORD = /(?<![\p{L}])(?:QTE|QTY|QTE\.|QUANTITE|QUANTITY|MENGE|ILOSC|DESIGNATION|DESCRIPTION|LIBELLE|ARTICLE|BEZEICHNUNG|ARTIKEL|NAZWA|TOWAR|PRIX|P\.\s?U\.?|PU|PREIS|CENA|PRICE|MONTANT|MONT\.?|BETRAG|WARTOSC|AMOUNT|TVA|MWST|PTU|VAT)(?![\p{L}])/u;

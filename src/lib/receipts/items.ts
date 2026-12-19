@@ -17,6 +17,7 @@ import {
 } from './common';
 import { DEPOSIT, DEPOSIT_RETURN, DISCOUNT, DISCOUNT_SECTION, LOYALTY_CREDIT, NOT_AN_ITEM, PAYMENT, STRONG_TOTAL, SUBTOTAL, TAX_LINE, TOTAL } from './keywords';
 import { roundMoney } from '#lib/shoppingMoney';
+import { looksAlike } from './fuzzy';
 
 /** `deposit`: deposits charged minus deposits returned (negative when more came back). */
 export type ItemsParse = { items: ParsedReceiptItem[]; total: number | null; deposit: number; warnings: ReceiptWarning[] };
@@ -30,7 +31,7 @@ const QTY_TIMES_PRICE = String.raw`${QTY}\s*${UNIT}?\s*${TIMES}\s*(?:[€£$]\s?
 const PRICE_TIMES_QTY = String.raw`(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*${TIMES}\s*(\d{1,3})`;
 
 /** A line holding only a quantity, with an optional line total: "= 2 x 1.79", "2 X 1,25 2,50 €". */
-const QUANTITY_LINE = new RegExp(String.raw`^=?\s*${QTY_TIMES_PRICE}(?:\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*[A-G0-9]?)?$`, 'iu');
+export const QUANTITY_LINE = new RegExp(String.raw`^=?\s*${QTY_TIMES_PRICE}(?:\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*[A-G0-9]?)?$`, 'iu');
 const NAME_WITH_QTY = new RegExp(String.raw`^(.*?)\s*=?\s*${QTY_TIMES_PRICE}$`, 'iu');
 const NAME_WITH_PRICE_QTY = new RegExp(String.raw`^(.*?)\s*${PRICE_TIMES_QTY}$`, 'iu');
 // E-receipt columns after the line total came off the end: "JUS D'ORANGE 1L 2 1,89",
@@ -38,25 +39,40 @@ const NAME_WITH_PRICE_QTY = new RegExp(String.raw`^(.*?)\s*${PRICE_TIMES_QTY}$`,
 const NAME_QTY_UNIT_PRICE = new RegExp(String.raw`^(.*\p{L}.*?)\s+${QTY}\s*(kg|g|l|ml)?\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*(?:\/\s*(?:kg|l|g))?$`, 'iu');
 
 const DATE_OR_TIME = /(?<!\d)(?:\d{1,2}[-./]\d{1,2}[-./]\d{2,4}|20\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?)(?!\d)/u;
-const LEADING_CODE = /^(?:[0-9A-F]\s+(?=.*\p{L}))?(?:\d{5,8}\s+(?=.*\p{L}))?/u;
+export const LEADING_CODE = /^(?:[0-9A-F]\s+(?=.*\p{L}))?(?:\d{5,8}\s+(?=.*\p{L}))?/u;
 const TRAILING_VAT = /\s+[A-G]$/u;
 const CURRENCY_WORDS = /\b(?:EUR|PLN|ZL|GBP|USD|CHF)\b|[€£$]/giu;
 
 /** Two or more letters in a row, after removing currency words: an item needs a name. */
-const hasName = (value: string) => /\p{L}{2,}/u.test(value.replace(CURRENCY_WORDS, ' '));
+export const hasName = (value: string) => /\p{L}{2,}/u.test(value.replace(CURRENCY_WORDS, ' '));
 
 /** Key text without a leading currency word ("EUR Especes" -> "ESPECES"). */
-const lineKey = (text: string) => keyText(text).replace(/^(?:EUR|PLN|GBP|USD|CHF|[€£$])\*?\s+/u, '');
+export const lineKey = (text: string) => keyText(text).replace(/^(?:EUR|PLN|GBP|USD|CHF|[€£$])\*?\s+/u, '');
 
-const isTotalLine = (key: string) => STRONG_TOTAL.test(key) || (TOTAL.test(key) && !SUBTOTAL.test(key) && !TAX_LINE.test(key.replace(TOTAL, '').trim()));
+export const isTotalLine = (key: string) => STRONG_TOTAL.test(key) || (TOTAL.test(key) && !SUBTOTAL.test(key) && !TAX_LINE.test(key.replace(TOTAL, '').trim())) || misreadStrongTotal(key);
+
+// "NEX-+ SAYER EN EURO : 121,92" for "NET A PAYER EN EURO": a word of the amount-to-pay
+// phrase within one edit, on a line that ends with an amount.
+const TO_PAY_WORDS = ['PAYER', 'ZAPLATY', 'ZAHLEN'];
+function misreadStrongTotal(key: string): boolean {
+	if (!/\d[.,]\d{2}\D{0,3}$/u.test(key)) return false;
+	const words = key.match(/\p{L}{5,}/gu) ?? [];
+	return words.some(word => TO_PAY_WORDS.some(target => looksAlike(word, target)));
+}
 
 /**
  * A trailing amount, tolerating up to two short noise tokens after it ("3.16 ES",
  * "5.38 ; we"): OCR reads stains and the paper edge as characters.
  */
-function amountAtEnd(text: string): { rest: string; amount: number; vatCode: string | null; noisy: boolean; clean: string } | null {
+export function amountAtEnd(text: string): { rest: string; amount: number; vatCode: string | null; noisy: boolean; clean: string } | null {
 	const strict = trailingAmount(text);
 	if (strict) return { ...strict, noisy: false, clean: text };
+	// "-239, 95": a space read inside the amount.
+	const joined = text.replace(/(\d)([.,]) (\d{2})(?!\d)(?=\D{0,4}$)/u, '$1$2$3');
+	if (joined !== text) {
+		const found = trailingAmount(joined);
+		if (found) return { ...found, noisy: true, clean: joined };
+	}
 	const tokens = text.split(' ');
 	for (let drop = 1; drop <= 2 && tokens.length - drop >= 1; drop++) {
 		const noise = tokens.slice(-drop);
@@ -70,12 +86,12 @@ function amountAtEnd(text: string): { rest: string; amount: number; vatCode: str
 
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 
-function weighed(unit: string | undefined, quantity: string): 'kg' | null {
+export function weighed(unit: string | undefined, quantity: string): 'kg' | null {
 	return /^(?:kg|g|l|ml)$/iu.test(unit ?? '') || /[.,]\d{3}$/u.test(quantity) ? 'kg' : null;
 }
 
 /** Quantity in kg (or l) for weighed items printed in grams / millilitres. */
-function weighedQuantity(value: number, unit: string | undefined): number {
+export function weighedQuantity(value: number, unit: string | undefined): number {
 	return /^(?:g|ml)$/iu.test(unit ?? '') ? roundMoney(value / 1000) : value;
 }
 

@@ -99,12 +99,12 @@ export function parseTesseractTsv(tsv: string): OcrLine[] {
 	}));
 }
 
-/** Parser input from OCR lines: text, confidence and the median height of the words. */
+/** Parser input from OCR lines: text, confidence, the median height of the words and the word boxes. */
 export function receiptLinesOf(lines: OcrLine[]): Array<ReceiptTextLine & { confidence: number }> {
 	return lines.map(line => {
 		const heights = line.words.map(word => word.height).sort((a, b) => a - b);
 		const height = heights.length ? heights[heights.length >> 1] : 0;
-		return { text: line.text, confidence: line.confidence, ...(height ? { height } : {}) };
+		return { text: line.text, confidence: line.confidence, ...(height ? { height } : {}), words: line.words };
 	});
 }
 

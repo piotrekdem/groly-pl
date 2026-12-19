@@ -117,7 +117,8 @@ export const POST: RequestHandler = async (event) => {
 		const matches = matchReceiptItems(db, user!.id, items);
 		return Response.json({
 			draft: { ...draft, items: items.map((item, index) => ({ ...item, match: matches[index] })) },
-			lines,
+			// Text and confidence only: word boxes stay on the server.
+			lines: lines.map(line => ({ text: line.text, confidence: line.confidence })),
 			input,
 			...(ocr ? { ocr } : {}),
 			...(pdf ? { pdf } : {}),

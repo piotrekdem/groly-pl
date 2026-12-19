@@ -31,6 +31,8 @@ export type PhotoScore = {
 	amounts: number;
 	/** Items read whose amount is not on the receipt. */
 	wrongAmounts: number;
+	/** Items kept with an empty price (the amount is printed but was not read). */
+	missingAmounts: number;
 	itemsTotal: number;
 	total: number | null;
 	totalOk: boolean;
@@ -63,8 +65,9 @@ export function parsePhoto(name: string): ParsedReceipt {
 
 export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoExpectation): PhotoScore {
 	const left = [...expected.amounts];
-	let amounts = 0, wrongAmounts = 0;
+	let amounts = 0, wrongAmounts = 0, missingAmounts = 0;
 	for (const item of parsed.items) {
+		if (item.priceMissing) { missingAmounts++; continue; }
 		const at = left.findIndex(amount => Math.abs(amount - item.price) < 0.005);
 		if (at >= 0) { amounts++; left.splice(at, 1); } else wrongAmounts++;
 	}
@@ -77,6 +80,7 @@ export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoE
 		expectedItems: expected.lines,
 		amounts,
 		wrongAmounts,
+		missingAmounts,
 		itemsTotal: roundMoney(parsed.itemsTotal),
 		total: parsed.total,
 		totalOk: near(parsed.total, expected.total),
@@ -100,7 +104,7 @@ export function formatPhotoScores(scores: PhotoScore[]): string {
 	return scores.map(score => [
 		score.name.padEnd(24),
 		`pozycje ${score.items}/${score.expectedItems}`,
-		`kwoty ${score.amounts}/${score.expectedItems} (błędne ${score.wrongAmounts})`,
+		`kwoty ${score.amounts}/${score.expectedItems} (błędne ${score.wrongAmounts}, puste ${score.missingAmounts})`,
 		`suma pozycji ${score.itemsTotal.toFixed(2)}`,
 		`Total ${yes(score.totalOk)}`,
 		`domyka ${yes(score.itemsTotalOk)}`,

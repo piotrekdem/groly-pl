@@ -15,7 +15,10 @@ export type ReceiptLanguage = 'pl' | 'fr' | 'en' | 'de';
  * One OCR line; `confidence` (0–100) comes from the Tesseract TSV and `height` is
  * the median height of its words in pixels (the store name is usually printed larger).
  */
-export type ReceiptTextLine = { text: string; confidence?: number | null; height?: number | null };
+export type ReceiptTextLine = { text: string; confidence?: number | null; height?: number | null; words?: ReceiptWord[] };
+
+/** A word box from OCR, in pixels of the image read (used to find columns). */
+export type ReceiptWord = { text: string; confidence: number; left: number; top: number; width: number; height: number };
 
 export type ParsedReceiptItem = {
 	name: string;
@@ -38,6 +41,11 @@ export type ParsedReceiptItem = {
 	lines: number[];
 	/** Low OCR confidence or a line read with noise around it: to be checked by the user. */
 	lowConfidence: boolean;
+	/**
+	 * The receipt prints an amount for this item but it could not be read: the
+	 * preview leaves the price empty for the user to fill in (grossPrice is 0).
+	 */
+	priceMissing?: boolean;
 };
 
 export type ReceiptWarning =
@@ -92,7 +100,10 @@ export const LOW_CONFIDENCE = 60;
 
 export function normalizeLines(input: ReceiptTextLine[] | string): ReceiptTextLine[] {
 	const lines: ReceiptTextLine[] = typeof input === 'string' ? input.split(/\r?\n/).map(text => ({ text })) : input;
-	return lines.map(line => ({ text: line.text.replace(/\s+/g, ' ').trim(), confidence: line.confidence ?? null, ...(line.height ? { height: line.height } : {}) }));
+	return lines.map(line => ({
+		text: line.text.replace(/\s+/g, ' ').trim(), confidence: line.confidence ?? null,
+		...(line.height ? { height: line.height } : {}), ...(line.words?.length ? { words: line.words } : {})
+	}));
 }
 
 /** Upper-case, without diacritics, for keyword tests ("RÉDUCTION" -> "REDUCTION", "SPRZEDAŻ" -> "SPRZEDAZ"). */
@@ -122,7 +133,9 @@ export function parseQuantity(value: string): number | null {
 
 // Currency printed next to an amount, before or after it.
 export const CURRENCY_MARK = String.raw`(?:€|EUR|PLN|zł|ZL|£|GBP|\$|USD|CHF)`;
-const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(-\s?)?(?:[€£$]\s?)?(${AMOUNT})\s*${CURRENCY_MARK}?\s*\*?\s*([A-ZÀ]|[0-9])?\s*\*?$`, 'iu');
+// The amount never starts inside a longer number: "3410532200668 479,90" is the
+// EAN 3410532200668 and 479,90, not 668 479,90.
+const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(-\s?)?(?:[€£$]\s?)?(?<!\d)(${AMOUNT})\s*${CURRENCY_MARK}?\s*\*?\s*([A-ZÀ]|[0-9])?\s*\*?$`, 'iu');
 
 /**
  * Splits a trailing amount and VAT code off a line: "MASLO 7,99A" -> name "MASLO",
