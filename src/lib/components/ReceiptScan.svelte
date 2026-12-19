@@ -28,6 +28,7 @@
 	let available = $state<boolean | null>(null);
 	let ocrAvailable = $state(false);
 	let pdfAvailable = $state(false);
+	let emailAvailable = $state(false);
 	let phase = $state<'idle' | 'preparing' | 'reading' | 'preview' | 'saving'>('idle');
 	let error = $state('');
 	let receipt = $state<EditableReceipt | null>(null);
@@ -54,7 +55,8 @@
 			const status = response.ok ? await response.json() : null;
 			ocrAvailable = Boolean(status?.available);
 			pdfAvailable = Boolean(status?.pdf);
-			available = ocrAvailable || pdfAvailable;
+			emailAvailable = Boolean(status?.email);
+			available = ocrAvailable || pdfAvailable || emailAvailable;
 		} catch {
 			available = false;
 		}
@@ -62,8 +64,14 @@
 
 	// Files the picker offers: photos when OCR runs here, PDF e-receipts when pdftotext does.
 	// With PDF allowed the picker is not forced to the camera, so files can be chosen too.
-	const accept = $derived([...(ocrAvailable ? ['image/jpeg', 'image/png', 'image/*'] : []), ...(pdfAvailable ? ['application/pdf', '.pdf'] : [])].join(','));
+	// Saved e-mails (.eml) and HTML e-receipts are read by plain local code on the server.
+	const accept = $derived([
+		...(ocrAvailable ? ['image/jpeg', 'image/png', 'image/*'] : []),
+		...(pdfAvailable ? ['application/pdf', '.pdf'] : []),
+		...(emailAvailable ? ['message/rfc822', '.eml', 'text/html', '.html', '.htm'] : [])
+	].join(','));
 	const isPdfFile = (file: File) => file.type === 'application/pdf' || /\.pdf$/iu.test(file.name);
+	const isEmailFile = (file: File) => file.type === 'message/rfc822' || file.type === 'text/html' || /\.(?:eml|html?)$/iu.test(file.name);
 	const PDF_MAX_BYTES = 8 * 1024 * 1024;
 
 	async function onFile(event: Event) {
@@ -72,12 +80,13 @@
 		input.value = '';
 		if (!file) return;
 		error = '';
-		const pdf = isPdfFile(file);
+		const email = !isPdfFile(file) && isEmailFile(file);
+		const pdf = isPdfFile(file) || email;
 		if (pdf && file.size > PDF_MAX_BYTES) {
 			error = t.shopping_error_image_too_large;
 			return;
 		}
-		// A PDF goes to the server as it is; it has no picture to prepare or QR to read here.
+		// A PDF or e-mail goes to the server as it is; it has no picture to prepare or QR to read here.
 		let prepared: Pick<PreparedReceiptImage, 'blob' | 'qr'> = { blob: file, qr: [] };
 		if (!pdf) {
 			phase = 'preparing';
@@ -92,7 +101,7 @@
 		phase = 'reading';
 		const form = new FormData();
 		// The server checks the content (%PDF- or JPEG/PNG), not the name or type.
-		form.set('image', prepared.blob, pdf ? 'receipt.pdf' : 'receipt.jpg');
+		form.set('image', prepared.blob, email ? 'receipt.eml' : pdf ? 'receipt.pdf' : 'receipt.jpg');
 		// A QR code tells the country before OCR: the right language data is loaded at once.
 		const fiscal = prepared.qr.find(code => code.kind === 'pl_fiscal');
 		const link = prepared.qr.find(code => code.kind === 'store_link');
@@ -164,8 +173,8 @@
 			disabled={!available || phase !== 'idle'} onclick={() => fileInput?.click()}>
 			{phase === 'preparing' ? t.shopping_scan_preparing : phase === 'reading' ? t.shopping_scan_reading : t.shopping_scan_button}
 		</button>
-		<input bind:this={fileInput} class="hidden" type="file" {accept} capture={pdfAvailable ? undefined : 'environment'} onchange={onFile} aria-label={t.shopping_scan_button}/>
-		<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{ocrAvailable && pdfAvailable ? t.shopping_scan_hint_pdf : ocrAvailable ? t.shopping_scan_hint : pdfAvailable ? t.shopping_scan_hint_pdf_only : t.shopping_scan_unavailable}</p>
+		<input bind:this={fileInput} class="hidden" type="file" {accept} capture={pdfAvailable || emailAvailable ? undefined : 'environment'} onchange={onFile} aria-label={t.shopping_scan_button}/>
+		<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{ocrAvailable && pdfAvailable ? t.shopping_scan_hint_pdf : ocrAvailable ? t.shopping_scan_hint : pdfAvailable ? t.shopping_scan_hint_pdf_only : emailAvailable ? t.shopping_scan_hint_email_only : t.shopping_scan_unavailable}</p>
 		{#if error}<p class="mt-2 text-sm" role="alert" style="color: var(--color-error)">{error}</p>{/if}
 	</section>
 {/if}

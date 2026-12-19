@@ -26,7 +26,9 @@ export const SHOPPING_ERROR_CODES = [
 	'ocr_timeout',
 	'pdf_unavailable',
 	'pdf_failed',
-	'pdf_no_text'
+	'pdf_no_text',
+	'email_failed',
+	'email_no_receipt'
 ] as const;
 
 export type ShoppingErrorCode = typeof SHOPPING_ERROR_CODES[number];

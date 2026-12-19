@@ -7,7 +7,7 @@ import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
 export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch };
-export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' };
+export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
 export const NEW_PRODUCT = '';
@@ -34,7 +34,7 @@ export type EditableReceipt = {
 	/** Currency printed on the receipt, any ISO code; the saved one must be PLN or EUR. */
 	detectedCurrency: string | null;
 	currency: 'PLN' | 'EUR';
-	source: 'ocr' | 'qr' | 'pdf';
+	source: 'ocr' | 'qr' | 'pdf' | 'email';
 	lines: EditableLine[];
 	total: number | null;
 	/** Deposits charged minus returned (kaucja, Pfand, consigne): in the total, in no price. */
@@ -62,7 +62,8 @@ export function parseDecimal(value: string): number | null {
  * Preview state from the OCR draft and the QR codes read on the device. Polish
  * fiscal QR data fills the date, receipt number and currency and marks the
  * receipt as source 'qr'; a store link only suggests the store name. A PDF
- * e-receipt (text layer, no OCR) is saved as source 'pdf'.
+ * e-receipt (text layer, no OCR) is saved as source 'pdf', an e-mail or HTML
+ * e-receipt as source 'email'.
  */
 export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], fallbackCurrency: 'PLN' | 'EUR', now = new Date()): EditableReceipt {
 	const draft = response.draft;
@@ -86,7 +87,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
 		detectedCurrency,
 		currency,
-		source: response.input === 'pdf' ? 'pdf' : fiscal ? 'qr' : 'ocr',
+		source: response.input === 'pdf' ? 'pdf' : response.input === 'email' || response.input === 'html' ? 'email' : fiscal ? 'qr' : 'ocr',
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
 		deposit: draft.deposit ?? 0,
 		lines: draft.items.map(item => ({

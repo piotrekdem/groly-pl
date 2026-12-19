@@ -1,0 +1,70 @@
+Return-Path: <ticket@example.invalid>
+From: =?ISO-8859-1?Q?Intermarch=E9?= <ticket@example.invalid>
+To: client@example.invalid
+Subject: =?ISO-8859-1?Q?Votre_ticket_de_caisse_Intermarch=E9?=
+Date: Sat, 05 Dec 2026 18:10:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+	boundary="----=_Part_42_0001"
+
+------=_Part_42_0001
+Content-Type: text/plain; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Bonjour,
+Votre ticket : LAIT DEMI ECREME UHT 1L 1,98 EUR ... (version texte abr=E9g=
+=E9e)
+
+------=_Part_42_0001
+Content-Type: text/html; charset="ISO-8859-1"
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html lang=3D"fr">
+<head>
+<meta charset=3D"utf-8">
+<title>Votre ticket de caisse</title>
+<style>td { font-family: monospace; } .prix { text-align: right; }</style>
+<script>document.write('<img src=3D"https://tracker.example.invalid/open.gi=
+f">');</script>
+<link rel=3D"stylesheet" href=3D"https://cdn.example.invalid/mail.css">
+</head>
+<body>
+<img src=3D"https://cdn.example.invalid/logo.png" alt=3D"Intermarch=E9">
+<p>Bonjour,</p>
+<p>Voici votre ticket de caisse =E9lectronique.</p>
+<table>
+<tr><td colspan=3D"2"><strong>Intermarch&eacute;</strong> SUPER EXEMPLEVILL=
+E</td></tr>
+<tr><td>Date : 05/12/2026</td><td>Heure : 18:07</td></tr>
+<tr><td>Magasin 01234 &ndash; Caisse 002</td><td>Ticket 0325</td></tr>
+</table>
+<table class=3D"lignes">
+<thead><tr><th>Article</th><th class=3D"prix">Montant</th></tr></thead>
+<tbody>
+<tr><td>LAIT DEMI ECREME UHT 1L</td><td>2 x 0,99 EUR</td><td class=3D"prix"=
+>1,98&nbsp;EUR</td><td>A</td></tr>
+<tr><td>PAIN DE MIE COMPLET</td><td></td><td class=3D"prix">1,79&nbsp;EUR</=
+td><td>A</td></tr>
+<tr><td>&nbsp;&nbsp;REMISE FIDELITE</td><td></td><td class=3D"prix">-0,30&n=
+bsp;EUR</td><td></td></tr>
+<tr><td>CR&Egrave;ME FRA&Icirc;CHE 20CL</td><td></td><td class=3D"prix">1,2=
+5&nbsp;EUR</td><td>A</td></tr>
+<tr><td>CAROTTES VRAC</td><td></td><td></td><td></td></tr>
+<tr><td>0,742 kg x 1,49 EUR/kg</td><td></td><td class=3D"prix">1,11&nbsp;EU=
+R</td><td>A</td></tr>
+</tbody>
+</table>
+<!-- <tr><td>LIGNE CACHEE</td><td>99,99 EUR</td></tr> -->
+<table>
+<tr><td>MONTANT DU</td><td class=3D"prix">5,83&nbsp;EUR</td></tr>
+<tr><td>CB</td><td class=3D"prix">5,83&nbsp;EUR</td></tr>
+</table>
+<p><a href=3D"https://www.example.invalid/compte">Voir mon compte</a></p>
+<noscript><img src=3D"https://tracker.example.invalid/noscript.gif"></noscr=
+ipt>
+<p>Merci et &agrave; bient&ocirc;t !</p>
+</body>
+</html>
+
+------=_Part_42_0001--

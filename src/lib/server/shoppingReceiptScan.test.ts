@@ -247,8 +247,11 @@ describe('POST /api/shopping-hub/receipts/scan with a PDF e-receipt', () => {
 	});
 
 	it('checks the %PDF- signature, not the declared type or file name', async () => {
-		const fake = await scan(alice.session, { image: pdfFile(new TextEncoder().encode('<html>not a pdf</html>')) });
+		const fake = await scan(alice.session, { image: pdfFile(new TextEncoder().encode('not a pdf, just text')) });
 		expect(fake).toMatchObject({ status: 415, body: { error: 'unsupported_image' } });
+		// HTML labelled as PDF is read as HTML (packet 4.2), never handed to pdftotext.
+		const html = await scan(alice.session, { image: pdfFile(new TextEncoder().encode('<html>not a pdf</html>')) });
+		expect(html.body.input).toBe('html');
 		expect(pdf.calls).toHaveLength(0);
 		// A real PDF sent with an image type is still read as a PDF.
 		pdf.results.push(LECLERC_PDF_TEXT);
@@ -286,5 +289,75 @@ describe('POST /api/shopping-hub/receipts/scan with a PDF e-receipt', () => {
 		const response = await scanRoute.POST(scanEvent('no-session', { image: pdfFile() }));
 		expect(response.status).toBe(401);
 		expect(pdf.calls).toHaveLength(0);
+	});
+});
+
+// Packet 4.2: saved e-mails (.eml) and HTML e-receipts through the same endpoint.
+describe('e-mail and HTML e-receipts', () => {
+	const fixtureBytes = (name: string) => new Uint8Array(readFileSync(new URL(`../receipts/fixtures/${name}`, import.meta.url)));
+	const file = (name: string, type: string) => new Blob([fixtureBytes(name)], { type });
+	type Item = { name: string; price: number; match: { productId: string; via: string } | null };
+
+	it('reads an .eml with a PDF attachment through pdftotext, whatever the file name says', async () => {
+		pdf.results.push(LECLERC_PDF_TEXT);
+		const { status, body } = await scan(alice.session, { image: file('leclerc-e-mail.eml', 'text/plain') });
+		expect(status).toBe(200);
+		expect(pdf.calls).toEqual([fixtureBytes('leclerc-e-ticket.pdf').byteLength]);
+		expect(ocr.calls).toEqual([]);
+		expect(body).toMatchObject({ input: 'email', email: { source: 'pdf', pages: 2 } });
+		expect(body.draft).toMatchObject({ storeChain: 'E.Leclerc', total: 27.48, itemsTotal: 27.48, receiptNumber: '4521', warnings: [] });
+	});
+
+	it('reads the HTML body of an .eml and a stand-alone .html page the same way', async () => {
+		const fromEmail = await scan(alice.session, { image: file('intermarche-e-mail.eml', 'message/rfc822') });
+		const fromHtml = await scan(alice.session, { image: file('intermarche-e-mail.html', 'text/html') });
+		expect(fromEmail.body).toMatchObject({ input: 'email', email: { source: 'html' } });
+		expect(fromHtml.body).toMatchObject({ input: 'html', email: { source: 'html' } });
+		for (const { status, body } of [fromEmail, fromHtml]) {
+			expect(status).toBe(200);
+			expect(body.draft).toMatchObject({ storeChain: 'Intermarché', purchasedAt: '2026-12-05T18:07', receiptNumber: '0325', total: 5.83, itemsTotal: 5.83, warnings: [] });
+			expect((body.draft.items as Item[]).map(item => [item.name, item.price])).toEqual([
+				['LAIT DEMI ECREME UHT 1L', 1.98], ['PAIN DE MIE COMPLET', 1.49], ['CRÈME FRAÎCHE 20CL', 1.25], ['CAROTTES VRAC', 1.11]
+			]);
+		}
+		expect(pdf.calls).toEqual([]);
+		expect(ocr.calls).toEqual([]);
+	});
+
+	it('matches items only against the catalog of the user who scans', async () => {
+		const alicesMilk = await createProduct(alice, { name: 'Lait demi écrémé UHT 1L' });
+		await createProduct(bob, { name: 'Carottes vrac' });
+		const forAlice = await scan(alice.session, { image: file('intermarche-e-mail.html', 'text/html') });
+		const forBob = await scan(bob.session, { image: file('intermarche-e-mail.html', 'text/html') });
+		const aliceItems = forAlice.body.draft.items as Item[];
+		const bobItems = forBob.body.draft.items as Item[];
+		expect(aliceItems.find(item => item.name.startsWith('LAIT'))?.match).toMatchObject({ productId: alicesMilk.id });
+		expect(aliceItems.find(item => item.name === 'CAROTTES VRAC')?.match).toBeNull();
+		expect(bobItems.find(item => item.name.startsWith('LAIT'))?.match).toBeNull();
+		expect(bobItems.find(item => item.name === 'CAROTTES VRAC')?.match).not.toBeNull();
+	});
+
+	it('opens no link and stores nothing', async () => {
+		const fetchSpy = vi.spyOn(globalThis, 'fetch');
+		const before = sqlite.prepare('SELECT COUNT(*) AS n FROM shopping_receipts').get() as { n: number };
+		await scan(alice.session, { image: file('intermarche-e-mail.eml', 'message/rfc822') });
+		await scan(alice.session, { image: file('intermarche-e-mail.html', 'text/html') });
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(sqlite.prepare('SELECT COUNT(*) AS n FROM shopping_receipts').get()).toEqual(before);
+		fetchSpy.mockRestore();
+	});
+
+	it('answers with stable error codes', async () => {
+		const text = (value: string, type = 'message/rfc822') => new Blob([new TextEncoder().encode(value)], { type });
+		const noReceipt = await scan(alice.session, { image: text('From: a@example.invalid\r\nTo: b@example.invalid\r\nSubject: x\r\nContent-Type: image/gif\r\n\r\nGIF') });
+		expect(noReceipt).toMatchObject({ status: 422, body: { error: 'email_no_receipt' } });
+		const broken = await scan(alice.session, { image: text('From: a@example.invalid\r\nTo: b@example.invalid\r\nSubject: x\r\nContent-Type: multipart/mixed\r\n\r\nx') });
+		expect(broken).toMatchObject({ status: 422, body: { error: 'email_failed' } });
+		const big = new Uint8Array(8 * 1024 * 1024 + 1).fill(0x20);
+		big.set(new TextEncoder().encode('<!DOCTYPE html><html>'), 0);
+		expect(await scan(alice.session, { image: new Blob([big], { type: 'text/html' }) })).toMatchObject({ status: 413, body: { error: 'image_too_large' } });
+		expect(await scan(alice.session, { image: text('just some text', 'text/plain') })).toMatchObject({ status: 415, body: { error: 'unsupported_image' } });
+		pdf.results.push(new PdfTextError('pdf_unavailable'));
+		expect(await scan(alice.session, { image: file('leclerc-e-mail.eml', 'message/rfc822') })).toMatchObject({ status: 503, body: { error: 'pdf_unavailable' } });
 	});
 });

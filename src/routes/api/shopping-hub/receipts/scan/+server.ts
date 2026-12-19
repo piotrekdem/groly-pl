@@ -8,6 +8,7 @@ import { extractBarcode, matchReceiptItems } from '#lib/server/receiptMatching';
 import { parseReceiptText } from '#lib/receipts/index';
 import { PDF_LIMITS, PdfTextError, extractPdfText, isPdf } from '#lib/server/pdfText';
 import { receiptIdentifiers } from '#lib/receipts/qr';
+import { EMAIL_LIMITS, EmailReceiptError, extractEmailReceipt, isEmail, isHtml } from '#lib/server/emailReceipt';
 
 // Multipart overhead allowed on top of the image itself.
 const FORM_OVERHEAD_BYTES = 64 * 1024;
@@ -22,14 +23,20 @@ function imageKind(bytes: Uint8Array): 'jpeg' | 'png' | null {
 
 const OCR_STATUS: Record<OcrError['code'], number> = { ocr_unavailable: 503, ocr_busy: 429, ocr_timeout: 504, ocr_failed: 422 };
 const PDF_STATUS = { pdf_unavailable: 503, pdf_failed: 422, pdf_no_text: 422 } as const;
-const MAX_UPLOAD_BYTES = Math.max(OCR_LIMITS.maxImageBytes, PDF_LIMITS.maxPdfBytes);
+const EMAIL_STATUS = { email_failed: 422, email_no_receipt: 422 } as const;
+const MAX_UPLOAD_BYTES = Math.max(OCR_LIMITS.maxImageBytes, PDF_LIMITS.maxPdfBytes, EMAIL_LIMITS.maxBytes);
+
+type ScanInput = 'pdf' | 'image' | 'email' | 'html';
+const LIMIT: Record<ScanInput, number> = { pdf: PDF_LIMITS.maxPdfBytes, image: OCR_LIMITS.maxImageBytes, email: EMAIL_LIMITS.maxBytes, html: EMAIL_LIMITS.maxBytes };
 
 type ScanLine = { text: string; confidence: number };
 
 /**
  * POST multipart/form-data { image: File, country?: ISO country code such as 'PL', 'FR', 'DE', 'GB' }.
- * The file is a receipt photo (JPEG/PNG, read with the local OCR engine) or a
- * PDF e-receipt (its text layer read locally with pdftotext, no OCR). Returns a
+ * The file is a receipt photo (JPEG/PNG, read with the local OCR engine), a
+ * PDF e-receipt (its text layer read locally with pdftotext, no OCR), or an
+ * e-receipt e-mail (.eml, its PDF attachment or HTML/text body) or HTML page,
+ * turned into text locally without running scripts or opening links. Returns a
  * draft to be checked by the user. Nothing is stored: not the file (kept in
  * memory only, never written to disk or logged) and not the receipt.
  */
@@ -55,16 +62,23 @@ export const POST: RequestHandler = async (event) => {
 
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	if (!bytes.length) return shoppingError('unsupported_image', 415);
-	const input: 'pdf' | 'image' | null = isPdf(bytes) ? 'pdf' : imageKind(bytes) ? 'image' : null;
+	// Decided by the content, whatever the file name or declared type says.
+	const input: ScanInput | null = isPdf(bytes) ? 'pdf' : imageKind(bytes) ? 'image' : isEmail(bytes) ? 'email' : isHtml(bytes) ? 'html' : null;
 	if (!input) return shoppingError('unsupported_image', 415);
-	if (bytes.length > (input === 'pdf' ? PDF_LIMITS.maxPdfBytes : OCR_LIMITS.maxImageBytes)) return shoppingError('image_too_large', 413);
+	if (bytes.length > LIMIT[input]) return shoppingError('image_too_large', 413);
 
 	try {
 		let lines: ScanLine[];
 		let draft: ReturnType<typeof parseReceiptText>;
 		let ocr: { languages: string[]; durationMs: number } | null = null;
 		let pdf: { pages: number; durationMs: number } | null = null;
-		if (input === 'pdf') {
+		let email: { source: 'pdf' | 'html' | 'text'; pages?: number } | null = null;
+		if (input === 'email' || input === 'html') {
+			const text = await extractEmailReceipt(bytes, input);
+			lines = text.lines.map(line => ({ text: line, confidence: 100 }));
+			draft = parseReceiptText(lines, { country: forcedCountry });
+			email = { source: text.source, ...(text.pages ? { pages: text.pages } : {}) };
+		} else if (input === 'pdf') {
 			// E-receipt: the text layer is exact, so it goes straight to the parser.
 			const text = await extractPdfText(bytes);
 			lines = text.lines.map(line => ({ text: line, confidence: 100 }));
@@ -103,7 +117,8 @@ export const POST: RequestHandler = async (event) => {
 			lines,
 			input,
 			...(ocr ? { ocr } : {}),
-			...(pdf ? { pdf } : {})
+			...(pdf ? { pdf } : {}),
+			...(email ? { email } : {})
 		});
 	} catch (failure) {
 		if (failure instanceof OcrError) {
@@ -111,6 +126,7 @@ export const POST: RequestHandler = async (event) => {
 			if (failure.code === 'ocr_busy') response.headers.set('Retry-After', '5');
 			return response;
 		}
+		if (failure instanceof EmailReceiptError) return shoppingError(failure.code, EMAIL_STATUS[failure.code]);
 		if (failure instanceof PdfTextError) {
 			if (failure.code === 'pdf_busy') {
 				const response = shoppingError('ocr_busy', 429);
