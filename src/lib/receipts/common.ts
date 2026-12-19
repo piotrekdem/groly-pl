@@ -1,9 +1,14 @@
-// Shared parts of the receipt text parser (Polish and French receipts).
-// Pure functions: they work on OCR text lines and call no external service.
+// Shared parts of the receipt text parser (any country; rules for PL, FR, EN and DE
+// receipts plus a general fallback). Pure functions: they work on OCR text lines and
+// call no external service.
 import { roundMoney } from '#lib/shoppingMoney';
 
-export type ReceiptCountry = 'PL' | 'FR';
-export type ReceiptCurrency = 'PLN' | 'EUR';
+/** ISO 3166 alpha-2 code ("PL", "FR", "DE", "GB"...); any country is accepted. */
+export type ReceiptCountry = string;
+/** ISO 4217 code ("PLN", "EUR", "GBP", "USD"...); any currency is accepted. */
+export type ReceiptCurrency = string;
+/** Language of the receipt's keywords, one of the app languages. */
+export type ReceiptLanguage = 'pl' | 'fr' | 'en' | 'de';
 
 /** One OCR line; `confidence` (0–100) comes from the Tesseract TSV. */
 export type ReceiptTextLine = { text: string; confidence?: number | null };
@@ -27,6 +32,8 @@ export type ParsedReceiptItem = {
 	confidence: number | null;
 	/** Indexes of the source lines (for highlighting in the preview). */
 	lines: number[];
+	/** Low OCR confidence or a line read with noise around it: to be checked by the user. */
+	lowConfidence: boolean;
 };
 
 export type ReceiptWarning =
@@ -39,13 +46,21 @@ export type ReceiptWarning =
 	| { code: 'discount_without_item'; amount: number; line: number };
 
 export type ParsedReceipt = {
+	/** Country hint; null when nothing on the receipt points to one (never a reason to reject it). */
 	country: ReceiptCountry | null;
+	language: ReceiptLanguage | null;
 	currency: ReceiptCurrency | null;
 	/** Known chain ("Biedronka") or the first header line, as printed. */
 	storeName: string | null;
 	storeChain: string | null;
 	/** Local purchase date and time without a time zone: "2026-12-18T19:22" or "2026-12-18". */
 	purchasedAt: string | null;
+	/**
+	 * Receipt / transaction number ("Ticket 1234", "TRANS-NO: 0110", "Beleg-Nr. 77",
+	 * "Receipt #12") or the transaction barcode digits. A hint against saving the same
+	 * receipt twice, never a product EAN.
+	 */
+	receiptNumber: string | null;
 	items: ParsedReceiptItem[];
 	/** Total printed on the receipt. */
 	total: number | null;
@@ -87,7 +102,9 @@ export function parseQuantity(value: string): number | null {
 	return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
-const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(${AMOUNT})\s*(?:€|EUR|PLN|zł)?\s*\*?\s*([A-G0O8]|[1-9])?\s*\*?$`, 'iu');
+// Currency printed next to an amount, before or after it.
+export const CURRENCY_MARK = String.raw`(?:€|EUR|PLN|zł|ZL|£|GBP|\$|USD|CHF)`;
+const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(-\s?)?(?:[€£$]\s?)?(${AMOUNT})\s*${CURRENCY_MARK}?\s*\*?\s*([A-ZÀ]|[0-9])?\s*\*?$`, 'iu');
 
 /**
  * Splits a trailing amount and VAT code off a line: "MASLO 7,99A" -> name "MASLO",
@@ -97,9 +114,11 @@ const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(${AMOUNT})\s*(?:€|EUR|
 export function trailingAmount(text: string): { rest: string; amount: number; vatCode: string | null } | null {
 	const match = text.match(TRAILING_AMOUNT);
 	if (!match) return null;
-	const amount = parseAmount(match[2]);
-	if (amount === null) return null;
-	const rawVat = match[3]?.toUpperCase() ?? null;
+	const parsed = parseAmount(match[3]);
+	if (parsed === null) return null;
+	// "-£0.45": the sign printed before the currency symbol.
+	const amount = match[2] && parsed > 0 ? -parsed : parsed;
+	const rawVat = match[4]?.toUpperCase().replace('À', 'A') ?? null;
 	// A misread letter: 0/O -> C (the most common reduced rate on Polish receipts), 8 -> B.
 	const vatCode = rawVat === '0' || rawVat === 'O' ? 'C' : rawVat === '8' ? 'B' : rawVat;
 	return { rest: match[1].trim(), amount, vatCode };
@@ -139,9 +158,14 @@ export function lineConfidence(lines: ReceiptTextLine[], indexes: number[]): num
 	return values.length ? Math.min(...values) : null;
 }
 
-export function makeItem(lines: ReceiptTextLine[], indexes: number[], fields: { name: string; quantity: number; unit: 'kg' | null; unitPrice: number | null; grossPrice: number; vatCode: string | null }): ParsedReceiptItem {
-	return { ...fields, discount: 0, price: fields.grossPrice, confidence: lineConfidence(lines, indexes), lines: indexes };
+export function makeItem(lines: ReceiptTextLine[], indexes: number[], fields: { name: string; quantity: number; unit: 'kg' | null; unitPrice: number | null; grossPrice: number; vatCode: string | null }, noisy = false): ParsedReceiptItem {
+	const item: ParsedReceiptItem = { ...fields, discount: 0, price: fields.grossPrice, confidence: lineConfidence(lines, indexes), lines: indexes, lowConfidence: noisy };
+	if (noisy) NOISY_ITEMS.add(item);
+	return item;
 }
+
+/** Items read from a line with OCR noise around the amount (all their lines are flagged). */
+export const NOISY_ITEMS = new WeakSet<ParsedReceiptItem>();
 
 /**
  * Item a discount line belongs to: the item named after the keyword
@@ -149,15 +173,17 @@ export function makeItem(lines: ReceiptTextLine[], indexes: number[], fields: { 
  * otherwise the item printed just before the discount.
  */
 export function discountTarget(items: ParsedReceiptItem[], discountText: string, keyword: RegExp): ParsedReceiptItem | undefined {
-	const rest = keyText(trailingAmount(discountText)?.rest ?? discountText).replace(keyword, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
-	const words = rest.split(/\s+/).filter(word => word.length >= 3);
-	if (words.length) {
-		for (let index = items.length - 1; index >= 0; index--) {
-			const name = keyText(items[index].name);
-			if (words.every(word => name.includes(word))) return items[index];
-		}
+	const rest = keyText(trailingAmount(discountText)?.rest ?? discountText).replace(keyword, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
+	const words = rest.split(/\s+/).filter(word => word.length >= 3 && /\p{L}/u.test(word));
+	// The latest item sharing the most words with the discount line.
+	let best: ParsedReceiptItem | undefined;
+	let bestScore = 0;
+	for (let index = items.length - 1; index >= 0; index--) {
+		const name = keyText(items[index].name);
+		const score = words.filter(word => name.includes(word)).length;
+		if (score > bestScore) { best = items[index]; bestScore = score; }
 	}
-	return items[items.length - 1];
+	return best ?? items[items.length - 1];
 }
 
 /** Subtracts a discount (given as a positive or negative amount) from an item. */
@@ -169,7 +195,7 @@ export function applyDiscount(item: ParsedReceiptItem, amount: number, line: num
 
 /** Cleans OCR noise around a product name: separators, stray asterisks, double spaces. */
 export function cleanName(value: string): string {
-	return value.replace(/^[\s*.:;#-]+|[\s*.:;#=-]+$/gu, '').replace(/\s{2,}/g, ' ').trim();
+	return value.replace(/^[\s*.:;#=|?~»>-]+|[\s*.:;#=|(\[{?~-]+$/gu, '').replace(/\s{2,}/g, ' ').trim();
 }
 
 /** Totals check and warnings shared by both countries. */
@@ -183,8 +209,9 @@ export function finishReceipt(receipt: Omit<ParsedReceipt, 'itemsTotal' | 'warni
 	else if (receipt.items.length && Math.abs(receipt.total - itemsTotal) >= 0.01) {
 		warnings.push({ code: 'total_mismatch', total: receipt.total, itemsTotal, difference: roundMoney(receipt.total - itemsTotal) });
 	}
-	const low = [...new Set(receipt.items.flatMap(item => item.confidence !== null && item.confidence < LOW_CONFIDENCE ? item.lines : []))]
-		.filter(index => (lines[index]?.confidence ?? 100) < LOW_CONFIDENCE).sort((a, b) => a - b);
+	for (const item of receipt.items) if (item.confidence !== null && item.confidence < LOW_CONFIDENCE) item.lowConfidence = true;
+	const low = [...new Set(receipt.items.flatMap(item => item.lowConfidence ? item.lines.filter(index => NOISY_ITEMS.has(item) || (lines[index]?.confidence ?? 100) < LOW_CONFIDENCE) : []))]
+		.sort((a, b) => a - b);
 	if (low.length) warnings.push({ code: 'low_confidence', lines: low });
 	return { ...receipt, itemsTotal, warnings };
 }

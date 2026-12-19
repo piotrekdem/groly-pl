@@ -72,6 +72,11 @@ describe('ocrLanguagesFor', () => {
 		expect(ocrLanguagesFor('FR', 'pl')).toEqual(['fra', 'eng']);
 		expect(ocrLanguagesFor(null, 'de')).toEqual(['deu', 'eng']);
 		expect(ocrLanguagesFor(null, 'en')).toEqual(['pol', 'fra', 'eng', 'deu']);
+		expect(ocrLanguagesFor('DE', 'pl')).toEqual(['deu', 'eng']);
+		expect(ocrLanguagesFor('BE')).toEqual(['fra', 'eng']);
+		expect(ocrLanguagesFor('GB', 'pl')).toEqual(['eng', 'pol']);
+		expect(ocrLanguagesFor('GB', 'en')).toEqual(['eng']);
+		expect(ocrLanguagesFor('JP', 'fr')).toEqual(['fra', 'eng']);
 	});
 });
 

@@ -197,6 +197,8 @@ describe('warnings', () => {
 	});
 
 	it('uses the forced country even when the text points elsewhere', () => {
-		expect(parseReceiptText('PARAGON FISKALNY\nMLEKO 3,49C\nSUMA PLN 3,49', { country: 'FR' })).toMatchObject({ country: 'FR', currency: 'EUR' });
+		// The printed currency still wins: the receipt says PLN.
+		expect(parseReceiptText('PARAGON FISKALNY\nMLEKO 3,49C\nSUMA PLN 3,49', { country: 'FR' })).toMatchObject({ country: 'FR', currency: 'PLN' });
+		expect(parseReceiptText('MLEKO 3,49\nCHLEB 2,00', { country: 'FR' })).toMatchObject({ country: 'FR', currency: 'EUR', language: 'fr' });
 	});
 });

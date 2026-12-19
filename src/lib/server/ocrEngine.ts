@@ -3,6 +3,7 @@
 // stdout. Nothing is written to disk, no network is used, and the image is not
 // kept or logged after the call.
 import { spawn } from 'node:child_process';
+import { languageOfCountry } from '#lib/receipts/detect';
 
 export const OCR_LANGUAGES = ['pol', 'fra', 'eng', 'deu'] as const;
 export type OcrLanguage = typeof OCR_LANGUAGES[number];
@@ -51,14 +52,18 @@ function childEnv(): NodeJS.ProcessEnv {
  * Languages to load: the receipt's country first, English for mixed labels.
  * Fewer languages make OCR faster; unknown country and app language load all four.
  */
-export function ocrLanguagesFor(country: 'PL' | 'FR' | null | undefined, appLang?: string | null): OcrLanguage[] {
-	if (country === 'PL') return ['pol', 'eng'];
-	if (country === 'FR') return ['fra', 'eng'];
-	if (appLang === 'pl') return ['pol', 'eng'];
-	if (appLang === 'fr') return ['fra', 'eng'];
-	if (appLang === 'de') return ['deu', 'eng'];
+export function ocrLanguagesFor(country: string | null | undefined, appLang?: string | null): OcrLanguage[] {
+	const language = languageOfCountry(country ?? null) ?? appLang;
+	if (language === 'pl') return ['pol', 'eng'];
+	if (language === 'fr') return ['fra', 'eng'];
+	if (language === 'de') return ['deu', 'eng'];
+	// English receipts: English data plus the app language for names of imported goods.
+	if (language === 'en' && country) return appLang && appLang !== 'en' ? ['eng', OCR_FOR_LANGUAGE[appLang] ?? 'fra'] : ['eng'];
 	return [...OCR_LANGUAGES];
 }
+
+/** Tesseract data of each app / receipt language. */
+export const OCR_FOR_LANGUAGE: Record<string, OcrLanguage> = { pl: 'pol', fr: 'fra', en: 'eng', de: 'deu' };
 
 /** Groups Tesseract TSV words (level 5) into text lines, in reading order. */
 export function parseTesseractTsv(tsv: string): OcrLine[] {

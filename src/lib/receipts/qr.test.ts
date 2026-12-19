@@ -10,7 +10,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('Polish fiscal receipt QR payloads', () => {
 	it('reads a labelled payload', () => {
 		expect(parseReceiptQr('NIP=5261040828;NUK=ABC 12345678;DATA=2026-12-18 17:45;NR=1234;BRUTTO=35,45;PTU=4,12;PLATNOSC=karta')).toEqual({
-			kind: 'pl_fiscal', country: 'PL', currency: 'PLN', nip: NIP, cashRegisterId: 'ABC 12345678',
+			kind: 'pl_fiscal', country: 'PL', currency: 'PLN', nip: NIP, nipValid: true, cashRegisterId: 'ABC 12345678',
 			receiptNumber: '1234', purchasedAt: '2026-12-18T17:45', total: 35.45, taxTotal: 4.12, payments: ['karta']
 		});
 	});
@@ -31,9 +31,16 @@ describe('Polish fiscal receipt QR payloads', () => {
 		expect(parsePolishFiscalQr('PL5261040828;20261218;12,00')).toMatchObject({ purchasedAt: '2026-12-18', total: 12, taxTotal: null, cashRegisterId: null });
 	});
 
-	it('rejects payloads without a valid NIP or without a register number and date', () => {
-		expect(parseReceiptQr('NIP=5261040829;NUK=ABC 12345678;BRUTTO=35,45').kind).toBe('unknown');
-		expect(parseReceiptQr('NIP=5261040828;BRUTTO=35,45;PTU=4,12').kind).toBe('unknown');
+	it('never rejects a payload for a wrong, unreadable or missing NIP', () => {
+		expect(parseReceiptQr('NIP=5261040829;NUK=ABC 12345678;BRUTTO=35,45')).toMatchObject({ kind: 'pl_fiscal', nip: '5261040829', nipValid: false, total: 35.45 });
+		expect(parseReceiptQr('NIP=52610;NUK=ABC 12345678;DATA=2026-12-18')).toMatchObject({ kind: 'pl_fiscal', nip: null, nipValid: false, purchasedAt: '2026-12-18' });
+		expect(parseReceiptQr('NUK=ABC 12345678;BRUTTO=35,45;PTU=4,12')).toMatchObject({ kind: 'pl_fiscal', nip: null, total: 35.45 });
+		expect(parseReceiptQr('NIP=5261040828;BRUTTO=35,45;PTU=4,12')).toMatchObject({ kind: 'pl_fiscal', nip: NIP, cashRegisterId: null });
+	});
+
+	it('needs at least two receipt fields, one of them the NIP or the register number', () => {
+		expect(parseReceiptQr('BRUTTO=35,45;PTU=4,12;DATA=2026-12-18').kind).toBe('unknown');
+		expect(parseReceiptQr('NUK=ABC 12345678;FOO=1;BAR=2').kind).toBe('unknown');
 		expect(parsePolishFiscalQr('NIP=5261040828;NUK=ABC 12345678;DATA=2026-02-30')).toMatchObject({ purchasedAt: null });
 		expect(parsePolishFiscalQr('NIP=5261040828;NUK=ABC 12345678;BRUTTO=4,00;PTU=9,00')).toMatchObject({ total: 4, taxTotal: null });
 		expect(parseReceiptQr('').kind).toBe('unknown');

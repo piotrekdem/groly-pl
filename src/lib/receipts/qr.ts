@@ -13,7 +13,10 @@ export type ReceiptQrPolishFiscal = {
 	kind: 'pl_fiscal';
 	country: 'PL';
 	currency: 'PLN';
-	nip: string;
+	/** Seller NIP as printed (10 digits); a hint only, kept even with a wrong check digit. */
+	nip: string | null;
+	/** Whether the NIP check digit is right (OCR or print errors do not reject the receipt). */
+	nipValid: boolean;
 	/** Unique number of the cash register, e.g. "ABC 12345678". */
 	cashRegisterId: string | null;
 	receiptNumber: string | null;
@@ -46,10 +49,16 @@ export function isValidGtin(code: string): boolean {
 	return (10 - (sum % 10)) % 10 === check;
 }
 
+/** Ten NIP digits from "PL 123-456-32-18", whatever the check digit; null for another shape. */
+export function nipDigits(value: string): string | null {
+	const digits = value.replace(/^\s*PL\s*/iu, '').replace(/[-\s]/gu, '');
+	return /^\d{10}$/u.test(digits) ? digits : null;
+}
+
 /** Polish tax id with a valid check digit ("1234563218", "PL 123-456-32-18"). */
 export function normalizeNip(value: string): string | null {
-	const digits = value.replace(/^\s*PL\s*/iu, '').replace(/[-\s]/gu, '');
-	if (!/^\d{10}$/u.test(digits)) return null;
+	const digits = nipDigits(value);
+	if (!digits) return null;
 	const weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
 	const sum = weights.reduce((total, weight, index) => total + weight * Number(digits[index]), 0);
 	return sum % 11 === Number(digits[9]) && sum % 11 !== 10 ? digits : null;
@@ -153,13 +162,16 @@ const amountOf = (value: string) => {
 
 const label = (value: string) => keyText(value).replace(/[^A-Z]/gu, '');
 
-/** Polish fiscal receipt data; null unless a valid NIP and a register number or date are found. */
+/**
+ * Polish fiscal receipt data: at least two of NIP, register number, date and total, one
+ * of them the NIP or the register number. The NIP check digit is reported, never required.
+ */
 export function parsePolishFiscalQr(text: string): ReceiptQrPolishFiscal | null {
 	if (text.length > 2000 || linkHost(text)) return null;
 	const tokens = text.split(/[;|#*\t\r\n]+/u).map(token => token.trim()).filter(Boolean);
 	if (tokens.length < 3) return null;
 	const result: ReceiptQrPolishFiscal = {
-		kind: 'pl_fiscal', country: 'PL', currency: 'PLN', nip: '',
+		kind: 'pl_fiscal', country: 'PL', currency: 'PLN', nip: null, nipValid: false,
 		cashRegisterId: null, receiptNumber: null, purchasedAt: null, total: null, taxTotal: null, payments: []
 	};
 	const unlabelled: string[] = [];
@@ -168,7 +180,7 @@ export function parsePolishFiscalQr(text: string): ReceiptQrPolishFiscal | null 
 		const field = pair ? LABELS.find(([, pattern]) => pattern.test(label(pair[1])))?.[0] : undefined;
 		if (!pair || !field) { unlabelled.push(token); continue; }
 		const value = pair[2].trim();
-		if (field === 'nip') result.nip = normalizeNip(value) ?? result.nip;
+		if (field === 'nip') result.nip = nipDigits(value) ?? result.nip;
 		else if (field === 'cashRegisterId') result.cashRegisterId = value.toUpperCase().slice(0, 20) || null;
 		else if (field === 'receiptNumber') result.receiptNumber = /^[\p{L}\p{N}/-]{1,20}$/u.test(value) ? value : null;
 		else if (field === 'purchasedAt') result.purchasedAt = parseDate(value);
@@ -180,7 +192,7 @@ export function parsePolishFiscalQr(text: string): ReceiptQrPolishFiscal | null 
 	const amounts: number[] = [];
 	for (const token of unlabelled) {
 		const upper = keyText(token);
-		if (!result.nip && normalizeNip(token)) result.nip = normalizeNip(token)!;
+		if (!result.nip && nipDigits(token)) result.nip = nipDigits(token);
 		else if (!result.cashRegisterId && CASH_REGISTER_ID.test(upper)) result.cashRegisterId = upper;
 		else if (!result.purchasedAt && parseDate(token)) result.purchasedAt = parseDate(token);
 		else if (amountOf(token) !== null) amounts.push(amountOf(token)!);
@@ -189,7 +201,9 @@ export function parsePolishFiscalQr(text: string): ReceiptQrPolishFiscal | null 
 	}
 	result.total ??= amounts[0] ?? null;
 	result.taxTotal ??= amounts[result.total === amounts[0] ? 1 : 0] ?? null;
-	if (!result.nip || (!result.cashRegisterId && !result.purchasedAt)) return null;
+	const found = [result.nip, result.cashRegisterId, result.purchasedAt, result.total].filter(value => value !== null).length;
+	if (found < 2 || (!result.nip && !result.cashRegisterId)) return null;
+	result.nipValid = result.nip !== null && normalizeNip(result.nip) !== null;
 	if (result.total !== null && result.taxTotal !== null && result.taxTotal > result.total) result.taxTotal = null;
 	return result;
 }
@@ -211,7 +225,7 @@ export function parseReceiptQr(text: string): ReceiptQrResult {
 }
 
 // Lines whose numbers identify the whole receipt or payment, not a product.
-const RECEIPT_ID_LINE = /\b(?:NIP|NR|NUMER|TRANS|TRANSAKCJI|TRANSACTION|TICKET|KASA|KASJER|CAISSE|TERMINAL|TPE|AUTOR|AUTORISATION|AID|TID|MID|ID|REF|SIRET|SIREN|BON|PARAGON|WYDRUK|SKLEP|MAGASIN|CARTE|KARTA)\b|HTTPS?:|WWW\./u;
+const RECEIPT_ID_LINE = /\b(?:NIP|NR|NO|NUMER|NUMMER|TRANS|TRANS-NO|TRANSAKCJI|TRANSACTION|TRANSAKTION\S*|TICKET|KASA|KASJER|KASSE|CAISSE|TERMINAL|TPE|TPV|AUTOR|AUTORISATION|AID|TID|MID|ID|REF|SIRET|SIREN|BON|BON-NR|BELEG|BELEG-NR|RECEIPT|TSE|SIGNATUR|PARAGON|WYDRUK|SKLEP|MAGASIN|FILIALE|STORE|CARTE|KARTA|CARD|SECURITE|UST-?ID\S*|VAT)\b|HTTPS?:|WWW\./u;
 
 /**
  * Digit runs of 8 or more on lines that identify the receipt (transaction,

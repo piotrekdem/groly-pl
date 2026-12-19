@@ -154,7 +154,7 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 	it('validates the upload', async () => {
 		expect((await scan(alice.session, {})).body.error).toBe('invalid_request');
 		expect((await scan(alice.session, { image: 'text' })).body.error).toBe('invalid_request');
-		expect((await scan(alice.session, { image: image(), country: 'DE' })).body.error).toBe('invalid_request');
+		expect((await scan(alice.session, { image: image(), country: 'germany' })).body.error).toBe('invalid_request');
 		const gif = await scan(alice.session, { image: image(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]), 'image/jpeg') });
 		expect(gif).toMatchObject({ status: 415, body: { error: 'unsupported_image' } });
 		expect((await scan(alice.session, { image: image(new Uint8Array()) })).body.error).toBe('unsupported_image');
