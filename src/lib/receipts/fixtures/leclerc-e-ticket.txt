@@ -1,0 +1,33 @@
+E.Leclerc
+HYPERMARCHE EXEMPLE
+1 RUE DU COMMERCE 00000 EXEMPLEVILLE
+18/12/2026 17:42 Caisse 012 Ticket 4521
+
+>> EPICERIE
+CAFE MOULU PUR ARABICA 250G               3,49 €
+BISCUITS SABLES NATURE                    2,10 €
+PATES COQUILLETTES 500G
+ 2 x 1,35 €                               2,70 €
+>> FRAIS
+YAOURT NATURE X8                          2,30 €
+BEURRE DOUX 250G                          2,49 €
+LAIT DEMI ECREME 1L
+ 3 x 1,15 €                               3,45 €
+>> FRUITS ET LEGUMES
+POMMES GOLDEN
+ 1,250 kg x 2,49 €/kg           3,11 €
+BANANES                         1,89 €
+>> DROGUERIE
+LESSIVE LIQUIDE 2L              7,95 €
+
+Total 12 articles              29,48 €
+
+BONS DE REDUCTION
+Bon immediat LESSIVE LIQUIDE   -1,50 €
+Bon immediat CAFE MOULU        -0,50 €
+Total Bon immediat             -2,00 €
+
+Reste à payer                  27,48 €
+CARTE BANCAIRE                 27,48 €
+Merci de votre visite
+

@@ -1221,7 +1221,7 @@
   "shopping_hub_prototype_version_enter_items_manually_receipt": "Vous pouvez aussi saisir les articles à la main, un par ligne.",
   "shopping_hub_store_e_g_e_leclerc": "Magasin (ex. E.Leclerc)",
   "shopping_hub_purchase_time": "Heure des achats",
-  "shopping_hub_semi_skimmed_milk_1_l_1": "Lait demi-écrémé 1 l 1,15&#10;Beurre 250 g 2,15&#10;Pain 3,20",
+  "shopping_hub_semi_skimmed_milk_1_l_1": "Lait demi-écrémé 1 l 1,15\nBeurre 250 g 2,15\nPain 3,20",
   "shopping_hub_format_product_name_optional_quantity_and": "Format : nom du produit, quantité et unité facultatives, prix à la fin. Ex. Lait 1 l 1,15. Sans séparateurs.",
   "shopping_hub_save_receipt_and_prices": "Enregistrer le ticket",
   "shopping_cart_estimate_title": "Total estimé du panier",
@@ -1256,8 +1256,8 @@
   "shopping_locale_name_de": "allemand",
   "shopping_error_ocr_unavailable": "La lecture des tickets n'est pas disponible sur cette installation.",
   "shopping_error_ocr_busy": "D'autres tickets sont en cours de lecture. Réessayez dans un instant.",
-  "shopping_error_image_too_large": "La photo est trop volumineuse (8 Mo maximum).",
-  "shopping_error_unsupported_image": "Choisissez une photo au format JPEG ou PNG.",
+  "shopping_error_image_too_large": "Le fichier est trop volumineux (8 Mo maximum).",
+  "shopping_error_unsupported_image": "Choisissez une photo JPEG ou PNG, ou un e-ticket PDF.",
   "shopping_error_ocr_failed": "Impossible de lire le ticket. Prenez une photo plus nette et réessayez.",
   "shopping_error_ocr_timeout": "La lecture du ticket a pris trop de temps. Réessayez avec une photo plus petite.",
   "shopping_scan_button": "Scanner un ticket",
@@ -1295,5 +1295,10 @@
   "shopping_scan_photo_failed": "Impossible de préparer la photo. Essayez une autre photo (JPEG ou PNG).",
   "shopping_scan_already_saved": "Ce ticket était déjà enregistré – aucun doublon créé.",
   "shopping_preview_add_one": "Ajouter à la liste : {name}",
-  "shopping_preview_skip": "Ignorer : {name}"
+  "shopping_preview_skip": "Ignorer : {name}",
+  "shopping_error_pdf_unavailable": "La lecture des tickets PDF n’est pas disponible sur cette installation.",
+  "shopping_error_pdf_failed": "Impossible de lire le fichier PDF. Il est peut-être endommagé ou protégé par un mot de passe.",
+  "shopping_error_pdf_no_text": "Ce PDF ne contient pas de texte (c’est une simple image numérisée). Importez un e-ticket avec du texte ou prenez le ticket en photo.",
+  "shopping_scan_hint_pdf": "Prenez ou choisissez une photo du ticket, ou importez un e-ticket PDF. Le texte est lu par le serveur de l’application, sans service externe, et le fichier n’est pas conservé.",
+  "shopping_scan_hint_pdf_only": "Importez un e-ticket PDF. La reconnaissance des photos n’est pas disponible sur ce serveur ; le fichier n’est pas conservé."
 }

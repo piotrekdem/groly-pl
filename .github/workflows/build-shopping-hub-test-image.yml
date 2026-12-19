@@ -40,8 +40,12 @@ jobs:
         run: npm ci
       - name: Type check
         run: npm run check
+      - name: Install pdftotext for the PDF e-receipt tests
+        run: command -v pdftotext || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
       - name: Unit tests
         run: npm test
+        env:
+          REQUIRE_PDFTOTEXT: '1'
 
   build:
     name: Build and publish test image

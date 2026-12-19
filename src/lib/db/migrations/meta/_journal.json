@@ -421,6 +421,13 @@
       "when": 1797674573125,
       "tag": "0059_shopping_receipt_client_request",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1797679027297,
+      "tag": "0060_shopping_receipt_number",
+      "breakpoints": true
     }
   ]
 }

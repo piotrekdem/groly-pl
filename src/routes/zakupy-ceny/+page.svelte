@@ -16,7 +16,7 @@
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
 	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
 	type ReceiptItem = Price & { productName: string | null };
-	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; source: string; itemCount: number; items: ReceiptItem[] };
+	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
 
 	let data = $state<HubData>({ products: [], receipts: [], stats: { productCount: 0, priceCount: 0, receiptCount: 0 } });

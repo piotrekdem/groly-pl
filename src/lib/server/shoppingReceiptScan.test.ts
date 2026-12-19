@@ -28,11 +28,32 @@ vi.mock('#lib/server/ocrEngine', async (importOriginal) => {
 	};
 });
 
+// pdftotext is replaced too: tests feed the text layer it would print
+// (pdfText.real.test.ts runs the real binary on the same PDF fixture).
+const pdf = vi.hoisted(() => ({ calls: [] as number[], results: [] as Array<string | Error> }));
+vi.mock('#lib/server/pdfText', async (importOriginal) => {
+	const original = await importOriginal<typeof import('#lib/server/pdfText')>();
+	return {
+		...original,
+		extractPdfText: async (bytes: Uint8Array) => {
+			pdf.calls.push(bytes.byteLength);
+			const next = pdf.results.shift();
+			if (next === undefined) throw new Error('no PDF text queued');
+			if (next instanceof Error) throw next;
+			const lines = original.pdfTextLines(next);
+			if (!lines.length) throw new original.PdfTextError('pdf_no_text');
+			return { lines, pages: next.split('\f').filter(page => page.trim()).length, durationMs: 3 };
+		}
+	};
+});
+
+import { readFileSync } from 'node:fs';
 import { db, sqlite } from '#lib/db';
 import { users } from '#lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { createUser, login } from '#lib/auth';
 import { OcrError, OCR_LIMITS } from '#lib/server/ocrEngine';
+import { PDF_LIMITS, PdfTextError } from '#lib/server/pdfText';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 import * as scanRoute from '../../routes/api/shopping-hub/receipts/scan/+server';
@@ -54,7 +75,7 @@ function scanEvent(session: string, fields: { image?: Blob | string; country?: s
 	const url = new URL('/api/shopping-hub/receipts/scan', 'http://localhost');
 	const form = new FormData();
 	if (typeof fields.image === 'string') form.set('image', fields.image);
-	else if (fields.image !== undefined) form.set('image', fields.image, 'receipt.jpg');
+	else if (fields.image !== undefined) form.set('image', fields.image, fields.image.type === 'application/pdf' ? 'receipt.pdf' : 'receipt.jpg');
 	if (fields.country !== undefined) form.set('country', fields.country);
 	return {
 		params: {}, url, route: { id: null }, locals: {},
@@ -69,6 +90,9 @@ const scan = async (session: string, fields: Parameters<typeof scanEvent>[1]) =>
 	return { status: response.status, headers: response.headers, body: await response.json() };
 };
 const image = (bytes = JPEG, type = 'image/jpeg') => new Blob([bytes], { type });
+const PDF_BYTES = new TextEncoder().encode('%PDF-1.4\n% e-ticket\n');
+const pdfFile = (bytes: Uint8Array<ArrayBuffer> = PDF_BYTES) => new Blob([bytes], { type: 'application/pdf' });
+const LECLERC_PDF_TEXT = readFileSync(new URL('../receipts/fixtures/leclerc-e-ticket.txt', import.meta.url), 'utf8');
 
 type Account = { id: string; session: string };
 async function account(username: string, lang = 'pl'): Promise<Account> {
@@ -89,6 +113,8 @@ beforeEach(async () => {
 	sqlite.exec('DELETE FROM users');
 	ocr.calls.length = 0;
 	ocr.results.length = 0;
+	pdf.calls.length = 0;
+	pdf.results.length = 0;
 	alice = await account('alice', 'pl');
 	bob = await account('bob', 'fr');
 });
@@ -183,5 +209,82 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		const response = await scanRoute.POST(scanEvent('no-session', { image: image() }));
 		expect(response.status).toBe(401);
 		expect(ocr.calls).toHaveLength(0);
+	});
+});
+
+describe('POST /api/shopping-hub/receipts/scan with a PDF e-receipt', () => {
+	type Item = { name: string; quantity: number; discount: number; price: number; match: { productId: string; via: string } | null };
+
+	it('reads the text layer of a two-page E.Leclerc e-receipt without OCR', async () => {
+		pdf.results.push(LECLERC_PDF_TEXT);
+		const { status, body } = await scan(alice.session, { image: pdfFile() });
+		expect(status).toBe(200);
+		expect(ocr.calls).toHaveLength(0);
+		expect(pdf.calls).toEqual([PDF_BYTES.byteLength]);
+		expect(body.input).toBe('pdf');
+		expect(body.pdf).toEqual({ pages: 2, durationMs: 3 });
+		expect(body.ocr).toBeUndefined();
+		expect(body.draft).toMatchObject({ storeName: 'E.Leclerc', country: 'FR', currency: 'EUR', purchasedAt: '2026-12-18T17:42', receiptNumber: '4521', total: 27.48, itemsTotal: 27.48, warnings: [] });
+		expect(body.draft.items).toHaveLength(9);
+		const items = body.draft.items as Item[];
+		expect(items.find(item => item.name === 'LESSIVE LIQUIDE 2L')).toMatchObject({ discount: 1.5, price: 6.45 });
+		expect(items.find(item => item.name === 'POMMES GOLDEN')).toMatchObject({ quantity: 1.25 });
+		expect(body.lines.every((line: { confidence: number }) => line.confidence === 100)).toBe(true);
+		// The ticket number is a duplicate hint only, never a product barcode.
+		expect(items.every(item => (item as unknown as { barcode: string | null }).barcode === null)).toBe(true);
+	});
+
+	it('matches PDF lines only against the requester\'s own catalog and stores nothing', async () => {
+		const bobBananas = await createProduct(bob, { name: 'Bananes' });
+		pdf.results.push(LECLERC_PDF_TEXT, LECLERC_PDF_TEXT);
+		const forAlice = await scan(alice.session, { image: pdfFile() });
+		expect((forAlice.body.draft.items as Item[]).every(item => item.match === null)).toBe(true);
+		const forBob = await scan(bob.session, { image: pdfFile() });
+		expect((forBob.body.draft.items as Item[]).find(item => item.name === 'BANANES')?.match).toMatchObject({ productId: bobBananas.id, via: 'name' });
+		const counts = ['shopping_receipts', 'shopping_price_observations', 'shopping_receipt_item_snapshots']
+			.map(table => (sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n);
+		expect(counts).toEqual([0, 0, 0]);
+	});
+
+	it('checks the %PDF- signature, not the declared type or file name', async () => {
+		const fake = await scan(alice.session, { image: pdfFile(new TextEncoder().encode('<html>not a pdf</html>')) });
+		expect(fake).toMatchObject({ status: 415, body: { error: 'unsupported_image' } });
+		expect(pdf.calls).toHaveLength(0);
+		// A real PDF sent with an image type is still read as a PDF.
+		pdf.results.push(LECLERC_PDF_TEXT);
+		const relabelled = await scan(alice.session, { image: image(PDF_BYTES, 'image/jpeg') });
+		expect(relabelled.body.input).toBe('pdf');
+		expect(ocr.calls).toHaveLength(0);
+	});
+
+	it('refuses a PDF over 8 MB before reading it', async () => {
+		const big = new Uint8Array(PDF_LIMITS.maxPdfBytes + 1);
+		big.set(PDF_BYTES);
+		expect(await scan(alice.session, { image: pdfFile(big) })).toMatchObject({ status: 413, body: { error: 'image_too_large' } });
+		expect(pdf.calls).toHaveLength(0);
+	});
+
+	it('returns pdf_no_text for an empty or scanned PDF', async () => {
+		pdf.results.push('\f', '  \n\f\n');
+		for (let index = 0; index < 2; index++) {
+			expect(await scan(alice.session, { image: pdfFile() })).toMatchObject({ status: 422, body: { error: 'pdf_no_text' } });
+		}
+		expect(ocr.calls).toHaveLength(0);
+	});
+
+	it('maps pdftotext errors to stable codes', async () => {
+		const cases: Array<[PdfTextError['code'], number, string]> = [['pdf_unavailable', 503, 'pdf_unavailable'], ['pdf_failed', 422, 'pdf_failed'], ['pdf_busy', 429, 'ocr_busy']];
+		for (const [code, status, error] of cases) {
+			pdf.results.push(new PdfTextError(code));
+			const result = await scan(alice.session, { image: pdfFile() });
+			expect(result, code).toMatchObject({ status, body: { error } });
+			if (code === 'pdf_busy') expect(result.headers.get('Retry-After')).toBe('5');
+		}
+	});
+
+	it('requires a signed-in user', async () => {
+		const response = await scanRoute.POST(scanEvent('no-session', { image: pdfFile() }));
+		expect(response.status).toBe(401);
+		expect(pdf.calls).toHaveLength(0);
 	});
 });

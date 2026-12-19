@@ -1,0 +1,1 @@
+ALTER TABLE `shopping_receipts` ADD `receipt_number` text;

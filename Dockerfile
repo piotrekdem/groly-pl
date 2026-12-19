@@ -37,6 +37,10 @@ RUN apk add --no-cache \
     && langs="$(tesseract --list-langs 2>&1)" \
     && for lang in pol fra eng deu; do printf '%s\n' "$langs" | grep -qx "$lang" || { echo "Missing Tesseract language: $lang" >&2; exit 1; }; done \
     && tesseract --version 2>&1 | head -n 1
+# PDF e-receipts: pdftotext reads the text layer locally (stdin to stdout, no
+# temporary files, no network); scanned PDFs without text are refused.
+RUN apk add --no-cache poppler-utils=25.12.0-r1 \
+    && pdftotext -v 2>&1 | head -n 1
 COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-base /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 RUN ln -s node /usr/local/bin/nodejs

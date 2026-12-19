@@ -7,7 +7,7 @@ import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
 export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch };
-export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] } };
+export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
 export const NEW_PRODUCT = '';
@@ -34,7 +34,7 @@ export type EditableReceipt = {
 	/** Currency printed on the receipt, any ISO code; the saved one must be PLN or EUR. */
 	detectedCurrency: string | null;
 	currency: 'PLN' | 'EUR';
-	source: 'ocr' | 'qr';
+	source: 'ocr' | 'qr' | 'pdf';
 	lines: EditableLine[];
 	total: number | null;
 };
@@ -59,7 +59,8 @@ export function parseDecimal(value: string): number | null {
 /**
  * Preview state from the OCR draft and the QR codes read on the device. Polish
  * fiscal QR data fills the date, receipt number and currency and marks the
- * receipt as source 'qr'; a store link only suggests the store name.
+ * receipt as source 'qr'; a store link only suggests the store name. A PDF
+ * e-receipt (text layer, no OCR) is saved as source 'pdf'.
  */
 export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], fallbackCurrency: 'PLN' | 'EUR', now = new Date()): EditableReceipt {
 	const draft = response.draft;
@@ -83,7 +84,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
 		detectedCurrency,
 		currency,
-		source: fiscal ? 'qr' : 'ocr',
+		source: response.input === 'pdf' ? 'pdf' : fiscal ? 'qr' : 'ocr',
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
 		lines: draft.items.map(item => ({
 			key: lineKey(),
@@ -136,6 +137,7 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 		clientRequestId,
 		source: receipt.source,
 		storeName: receipt.storeName.trim() || null,
+		receiptNumber: receipt.receiptNumber.trim().slice(0, 64) || null,
 		purchasedAt,
 		currency: receipt.currency,
 		items: receipt.lines.map(line => ({
@@ -162,21 +164,32 @@ export function newClientRequestId(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export type StoredReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string };
+export type StoredReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null };
 
 const storeKey = (value: string | null) => (value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
+/** Receipt number compared without spaces, separators, case or leading zeros. */
+export const receiptNumberKey = (value: string | null | undefined) =>
+	(value ?? '').normalize('NFKC').toLocaleUpperCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/^0+(?=\p{N})/u, '');
+
 /**
- * Receipts the user already saved that look like this one: same store, same day
- * and the same total. Shown as a warning before saving; it never blocks the save.
+ * Receipts the user already saved that look like this one. When both carry a
+ * receipt number, the number decides together with the store and the day
+ * (short ticket numbers repeat across days and shops), whatever the totals:
+ * two equal purchases on one day with different numbers are not duplicates.
+ * Without a number on either side: the same store, the same day and the same
+ * total. Shown as a warning before saving; it never blocks the save.
  */
 export function similarReceipts(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt[] {
 	const total = receipt.total ?? editableTotal(receipt);
 	const store = storeKey(receipt.storeName);
+	const number = receiptNumberKey(receipt.receiptNumber);
 	return stored.filter(candidate => {
+		const sameStore = !store || !candidate.storeName || storeKey(candidate.storeName) === store;
 		const day = new Date(candidate.purchasedAt);
 		const sameDay = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` === receipt.date;
-		const sameStore = !store || !candidate.storeName || storeKey(candidate.storeName) === store;
+		const candidateNumber = receiptNumberKey(candidate.receiptNumber);
+		if (number && candidateNumber) return sameDay && sameStore && number === candidateNumber;
 		return sameDay && sameStore && candidate.total !== null && Math.abs(candidate.total - total) < 0.01 && candidate.currency === receipt.currency;
 	});
 }

@@ -1221,7 +1221,7 @@
   "shopping_hub_prototype_version_enter_items_manually_receipt": "You can also enter the items by hand, one per line.",
   "shopping_hub_store_e_g_e_leclerc": "Store (e.g. E.Leclerc)",
   "shopping_hub_purchase_time": "Purchase time",
-  "shopping_hub_semi_skimmed_milk_1_l_1": "Semi-skimmed milk 1 l 1.15&#10;Butter 250 g 2.15&#10;Bread 3.20",
+  "shopping_hub_semi_skimmed_milk_1_l_1": "Semi-skimmed milk 1 l 1.15\nButter 250 g 2.15\nBread 3.20",
   "shopping_hub_format_product_name_optional_quantity_and": "Format: product name, optional quantity and unit, price at the end. Example: Milk 1 l 1.15. No semicolons.",
   "shopping_hub_save_receipt_and_prices": "Save receipt and prices",
   "shopping_cart_estimate_title": "Estimated basket total",
@@ -1256,8 +1256,8 @@
   "shopping_locale_name_de": "German",
   "shopping_error_ocr_unavailable": "Receipt recognition is not available on this installation.",
   "shopping_error_ocr_busy": "Other receipts are being read. Try again in a moment.",
-  "shopping_error_image_too_large": "The photo is too large (8 MB maximum).",
-  "shopping_error_unsupported_image": "Choose a JPEG or PNG photo.",
+  "shopping_error_image_too_large": "The file is too large (8 MB maximum).",
+  "shopping_error_unsupported_image": "Choose a JPEG or PNG photo, or a PDF e-receipt.",
   "shopping_error_ocr_failed": "The receipt could not be read. Take a sharper photo and try again.",
   "shopping_error_ocr_timeout": "Reading the receipt took too long. Try again with a smaller photo.",
   "shopping_scan_button": "Scan receipt",
@@ -1295,5 +1295,10 @@
   "shopping_scan_photo_failed": "Could not prepare the photo. Try another photo (JPEG or PNG).",
   "shopping_scan_already_saved": "This receipt was already saved – no duplicate was created.",
   "shopping_preview_add_one": "Add to the list: {name}",
-  "shopping_preview_skip": "Skip: {name}"
+  "shopping_preview_skip": "Skip: {name}",
+  "shopping_error_pdf_unavailable": "Reading PDF e-receipts is not available on this installation.",
+  "shopping_error_pdf_failed": "Could not read the PDF file. It may be damaged or password-protected.",
+  "shopping_error_pdf_no_text": "This PDF has no text (it is only a scanned image). Load an e-receipt with a text layer or take a photo of the receipt.",
+  "shopping_scan_hint_pdf": "Take or choose a photo of the receipt, or load a PDF e-receipt. The app server reads the text without external services, and the file is not stored.",
+  "shopping_scan_hint_pdf_only": "Load a PDF e-receipt. Photo recognition is not available on this server; the file is not stored."
 }

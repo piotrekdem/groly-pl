@@ -1221,7 +1221,7 @@
   "shopping_hub_prototype_version_enter_items_manually_receipt": "Możesz też wpisać pozycje ręcznie, każdą w osobnej linii.",
   "shopping_hub_store_e_g_e_leclerc": "Sklep (np. E.Leclerc)",
   "shopping_hub_purchase_time": "Godzina zakupu",
-  "shopping_hub_semi_skimmed_milk_1_l_1": "Mleko półtłuste 1 l 1,15&#10;Masło 250 g 2,15&#10;Chleb 3,20",
+  "shopping_hub_semi_skimmed_milk_1_l_1": "Mleko półtłuste 1 l 1,15\nMasło 250 g 2,15\nChleb 3,20",
   "shopping_hub_format_product_name_optional_quantity_and": "Format: nazwa produktu, opcjonalnie ilość i jednostka, cena na końcu. Np. Mleko 1 l 1,15. Bez średników.",
   "shopping_hub_save_receipt_and_prices": "Zapisz paragon i ceny",
   "shopping_cart_estimate_title": "Szacunkowa suma koszyka",
@@ -1256,8 +1256,8 @@
   "shopping_locale_name_de": "niemiecki",
   "shopping_error_ocr_unavailable": "Rozpoznawanie paragonów nie jest dostępne w tej instalacji.",
   "shopping_error_ocr_busy": "Trwa rozpoznawanie innych paragonów. Spróbuj ponownie za chwilę.",
-  "shopping_error_image_too_large": "Zdjęcie jest za duże (maksymalnie 8 MB).",
-  "shopping_error_unsupported_image": "Wybierz zdjęcie w formacie JPEG lub PNG.",
+  "shopping_error_image_too_large": "Plik jest za duży (maksymalnie 8 MB).",
+  "shopping_error_unsupported_image": "Wybierz zdjęcie JPEG lub PNG albo e-paragon PDF.",
   "shopping_error_ocr_failed": "Nie udało się odczytać paragonu. Zrób wyraźniejsze zdjęcie i spróbuj ponownie.",
   "shopping_error_ocr_timeout": "Odczyt paragonu trwał zbyt długo. Spróbuj ponownie z mniejszym zdjęciem.",
   "shopping_scan_button": "Skanuj paragon",
@@ -1295,5 +1295,10 @@
   "shopping_scan_photo_failed": "Nie udało się przygotować zdjęcia. Spróbuj innego zdjęcia (JPEG lub PNG).",
   "shopping_scan_already_saved": "Ten paragon był już zapisany – nie utworzono duplikatu.",
   "shopping_preview_add_one": "Dodaj na listę: {name}",
-  "shopping_preview_skip": "Pomiń: {name}"
+  "shopping_preview_skip": "Pomiń: {name}",
+  "shopping_error_pdf_unavailable": "Odczyt e-paragonów PDF nie jest dostępny w tej instalacji.",
+  "shopping_error_pdf_failed": "Nie udało się odczytać pliku PDF. Plik może być uszkodzony albo zabezpieczony hasłem.",
+  "shopping_error_pdf_no_text": "Ten PDF nie zawiera tekstu (to sam skan). Wczytaj e-paragon z warstwą tekstową albo zrób zdjęcie paragonu.",
+  "shopping_scan_hint_pdf": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-paragon PDF. Tekst odczytuje serwer aplikacji, bez usług zewnętrznych, a plik nie jest zapisywany.",
+  "shopping_scan_hint_pdf_only": "Wczytaj e-paragon PDF. Rozpoznawanie zdjęć jest niedostępne na tym serwerze; plik nie jest zapisywany."
 }

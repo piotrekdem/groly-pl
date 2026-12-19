@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exifOrientation, jpegSize, orientationTransform, targetSize, toGrayscale } from './imagePrep';
 import {
-	NEW_PRODUCT, editableFromScan, editableTotal, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, savePayload, similarReceipts,
+	NEW_PRODUCT, editableFromScan, editableTotal, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts,
 	type ScanResponse
 } from './scanDraft';
 import { parseReceiptQr } from './qr';
@@ -123,7 +123,7 @@ describe('scan preview', () => {
 		const id = newClientRequestId();
 		const body = savePayload(receipt, id)!;
 		expect(body).toMatchObject({
-			clientRequestId: id, source: 'ocr', storeName: 'Biedronka', currency: 'PLN',
+			clientRequestId: id, source: 'ocr', storeName: 'Biedronka', receiptNumber: '3460', currency: 'PLN',
 			items: [
 				{ name: 'MASLO', quantity: 1, price: 7.99, discount: 1, unit: null, barcode: null, productId: 'p-butter' },
 				{ name: 'ZIEMNIAKI', quantity: 1.234, price: 3.49, discount: 0, unit: 'kg', barcode: '5901234123457' }
@@ -162,5 +162,36 @@ describe('scan preview', () => {
 			{ id: 'other-store', storeName: 'Lidl', purchasedAt: at, total: 10.48, currency: 'PLN' }
 		];
 		expect(similarReceipts(receipt, stored).map(entry => entry.id)).toEqual(['same']);
+	});
+
+	it('compares receipt numbers when both receipts have one, on the same day and in the same store', () => {
+		const receipt = editableFromScan(scan, [], 'EUR');
+		const at = new Date('2026-12-18T10:00').getTime();
+		const stored = [
+			{ id: 'same-number', storeName: 'Biedronka', purchasedAt: at, total: 99, currency: 'PLN', receiptNumber: '003460' },
+			{ id: 'same-total-other-number', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3461' },
+			{ id: 'same-number-other-day', storeName: 'Biedronka', purchasedAt: at - 86400000, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
+			{ id: 'same-number-other-store', storeName: 'Lidl', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
+			{ id: 'no-number-fallback', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: null }
+		];
+		expect(similarReceipts(receipt, stored).map(entry => entry.id)).toEqual(['same-number', 'no-number-fallback']);
+		// Without a number on the scanned receipt, store + day + total decide.
+		expect(similarReceipts({ ...receipt, receiptNumber: ' ' }, stored).map(entry => entry.id)).toEqual(['same-total-other-number', 'no-number-fallback']);
+	});
+
+	it('normalises receipt numbers for the comparison', () => {
+		expect(receiptNumberKey(' 0042/2026 ')).toBe('422026');
+		expect(receiptNumberKey('nr 0042-2026')).toBe('NR00422026');
+		expect(receiptNumberKey('000')).toBe('0');
+		expect(receiptNumberKey(null)).toBe('');
+	});
+
+	it('marks a PDF e-receipt as source pdf and sends its number', () => {
+		const receipt = editableFromScan({ ...scan, input: 'pdf' }, [], 'EUR');
+		expect(receipt.source).toBe('pdf');
+		const body = savePayload(receipt, newClientRequestId())!;
+		expect(body).toMatchObject({ source: 'pdf', receiptNumber: '3460' });
+		expect(validateReceiptBody(body, body.purchasedAt + 1000).ok).toBe(true);
+		expect(savePayload({ ...receipt, receiptNumber: '  ' }, newClientRequestId())!.receiptNumber).toBeNull();
 	});
 });

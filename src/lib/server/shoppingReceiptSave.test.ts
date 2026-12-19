@@ -89,7 +89,7 @@ describe('receipt save idempotency (clientRequestId)', () => {
 });
 
 describe('receipt source', () => {
-	it.each(['ocr', 'qr', 'manual'])('stores source %s', async (source) => {
+	it.each(['ocr', 'qr', 'pdf', 'manual'])('stores source %s', async (source) => {
 		const created = await json(await createReceipt({ source, items: [{ name: 'Chleb', price: 4 }] }));
 		expect(created).toMatchObject({ status: 201, source });
 		const { receipts } = await hub();
@@ -165,5 +165,45 @@ describe('discounted lines', () => {
 	it('applies the discount when an existing receipt is edited', async () => {
 		const { receiptId } = await (await createReceipt({ items: [{ name: 'Kawa', price: 24.99 }] })).json();
 		expect(await json(await receiptRoute.PUT(event(session, 'PUT', { purchasedAt, items: [{ name: 'Kawa', price: 24.99, discount: 2.5 }] }, { id: receiptId })))).toMatchObject({ status: 200, total: 22.49 });
+	});
+});
+
+describe('receipt number', () => {
+	it('stores the trimmed number and returns it only to its owner', async () => {
+		const created = await json(await createReceipt({ receiptNumber: '  0042/2026 ', source: 'pdf', items: [{ name: 'Chleb', price: 4 }] }));
+		expect(created).toMatchObject({ status: 201, source: 'pdf' });
+		const { receipts } = await hub();
+		expect(receipts[0]).toMatchObject({ id: created.receiptId, receiptNumber: '0042/2026' });
+		const forBob = await (await hubRoute.GET(event(bob, 'GET'))).json();
+		expect(forBob.receipts).toEqual([]);
+		const row = sqlite.prepare('SELECT receipt_number AS n FROM shopping_receipts WHERE id = ?').get(created.receiptId) as { n: string | null };
+		expect(row.n).toBe('0042/2026');
+	});
+
+	it('is optional, and empty or missing numbers are stored as null', async () => {
+		const plain = await json(await createReceipt({ items: [{ name: 'Chleb', price: 4 }] }));
+		const empty = await json(await createReceipt({ receiptNumber: '   ', items: [{ name: 'Chleb', price: 4 }] }));
+		const explicitNull = await json(await createReceipt({ receiptNumber: null, items: [{ name: 'Chleb', price: 4 }] }));
+		const numbers = [plain, empty, explicitNull].map(created => (sqlite.prepare('SELECT receipt_number AS n FROM shopping_receipts WHERE id = ?').get(created.receiptId) as { n: string | null }).n);
+		expect(numbers).toEqual([null, null, null]);
+	});
+
+	it('rejects a number that is not a string or longer than 64 characters', async () => {
+		expect(await json(await createReceipt({ receiptNumber: 4521, items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt', field: 'receiptNumber' });
+		expect(await json(await createReceipt({ receiptNumber: 'x'.repeat(65), items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt', field: 'receiptNumber' });
+		expect(count('shopping_receipts')).toBe(0);
+	});
+
+	it('keeps the number when a receipt is edited without it, and changes it when sent', async () => {
+		const { receiptId } = await (await createReceipt({ receiptNumber: '4521', items: [{ name: 'Kawa', price: 5 }] })).json();
+		const number = () => (sqlite.prepare('SELECT receipt_number AS n FROM shopping_receipts WHERE id = ?').get(receiptId) as { n: string | null }).n;
+		await receiptRoute.PUT(event(session, 'PUT', { purchasedAt, items: [{ name: 'Kawa', price: 5 }] }, { id: receiptId }));
+		expect(number()).toBe('4521');
+		await receiptRoute.PUT(event(session, 'PUT', { purchasedAt, receiptNumber: '4522', items: [{ name: 'Kawa', price: 5 }] }, { id: receiptId }));
+		expect(number()).toBe('4522');
+		// Another user cannot touch it.
+		const other = await receiptRoute.PUT(event(bob, 'PUT', { purchasedAt, receiptNumber: 'X', items: [{ name: 'Kawa', price: 5 }] }, { id: receiptId }));
+		expect(other.status).toBe(404);
+		expect(number()).toBe('4522');
 	});
 });

@@ -61,6 +61,11 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 					assert(column.notnull === 1 && column.dflt_value === "'shopping'", 'lists.kind must default to shopping');
 					return [column.name, before.tables.lists.count];
 				}
+				if (name === 'shopping_receipts' && column.name === 'receipt_number') {
+					// Printed receipt number of new scans only: existing receipts keep NULL.
+					assert(column.notnull === 0 && column.dflt_value === null, 'shopping_receipts.receipt_number must be nullable without a default');
+					return [column.name, 0];
+				}
 				if (name === 'shopping_receipts' && column.name === 'client_request_id') {
 					// Idempotency key of new saves only: existing receipts keep NULL, which the
 					// unique (user_id, client_request_id) index allows for any number of rows.

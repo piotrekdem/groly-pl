@@ -30,7 +30,7 @@ export const PUT: RequestHandler = async (event) => {
 			const snapshots = tx.select().from(shoppingReceiptItemSnapshots)
 				.where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).all();
 			const deletedProductNames = new Set(snapshots.map(snapshot => normalizeShoppingProductName(snapshot.productName)));
-			tx.update(shoppingReceipts).set({ storeName, purchasedAt, total, currency })
+			tx.update(shoppingReceipts).set({ storeName, purchasedAt, total, currency, ...(parsed.value.receiptNumber !== undefined ? { receiptNumber: parsed.value.receiptNumber } : {}) })
 				.where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).run();
 			tx.delete(shoppingReceiptItemSnapshots)
 				.where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();

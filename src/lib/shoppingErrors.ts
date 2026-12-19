@@ -23,7 +23,10 @@ export const SHOPPING_ERROR_CODES = [
 	'image_too_large',
 	'unsupported_image',
 	'ocr_failed',
-	'ocr_timeout'
+	'ocr_timeout',
+	'pdf_unavailable',
+	'pdf_failed',
+	'pdf_no_text'
 ] as const;
 
 export type ShoppingErrorCode = typeof SHOPPING_ERROR_CODES[number];

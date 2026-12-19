@@ -1221,7 +1221,7 @@
   "shopping_hub_prototype_version_enter_items_manually_receipt": "Du kannst die Positionen auch von Hand eingeben, eine pro Zeile.",
   "shopping_hub_store_e_g_e_leclerc": "Geschäft (z. B. E.Leclerc)",
   "shopping_hub_purchase_time": "Einkaufszeit",
-  "shopping_hub_semi_skimmed_milk_1_l_1": "H-Milch 1 l 1,15&#10;Butter 250 g 2,15&#10;Brot 3,20",
+  "shopping_hub_semi_skimmed_milk_1_l_1": "H-Milch 1 l 1,15\nButter 250 g 2,15\nBrot 3,20",
   "shopping_hub_format_product_name_optional_quantity_and": "Format: Produktname, optionale Menge und Einheit, Preis am Ende. Beispiel: Milch 1 l 1,15. Keine Semikolons.",
   "shopping_hub_save_receipt_and_prices": "Beleg und Preise speichern",
   "shopping_cart_estimate_title": "Geschätzte Warenkorbsumme",
@@ -1256,8 +1256,8 @@
   "shopping_locale_name_de": "Deutsch",
   "shopping_error_ocr_unavailable": "Die Belegerkennung ist in dieser Installation nicht verfügbar.",
   "shopping_error_ocr_busy": "Andere Belege werden gerade gelesen. Versuche es gleich noch einmal.",
-  "shopping_error_image_too_large": "Das Foto ist zu groß (maximal 8 MB).",
-  "shopping_error_unsupported_image": "Wähle ein Foto im Format JPEG oder PNG.",
+  "shopping_error_image_too_large": "Die Datei ist zu groß (maximal 8 MB).",
+  "shopping_error_unsupported_image": "Wähle ein Foto im Format JPEG oder PNG oder einen PDF-E-Bon.",
   "shopping_error_ocr_failed": "Der Beleg konnte nicht gelesen werden. Mach ein schärferes Foto und versuche es erneut.",
   "shopping_error_ocr_timeout": "Das Lesen des Belegs hat zu lange gedauert. Versuche es mit einem kleineren Foto.",
   "shopping_scan_button": "Kassenbon scannen",
@@ -1295,5 +1295,10 @@
   "shopping_scan_photo_failed": "Das Foto konnte nicht vorbereitet werden. Versuche ein anderes Foto (JPEG oder PNG).",
   "shopping_scan_already_saved": "Dieser Kassenbon war bereits gespeichert – es wurde kein Duplikat angelegt.",
   "shopping_preview_add_one": "Zur Liste hinzufügen: {name}",
-  "shopping_preview_skip": "Überspringen: {name}"
+  "shopping_preview_skip": "Überspringen: {name}",
+  "shopping_error_pdf_unavailable": "Das Lesen von PDF-E-Bons ist in dieser Installation nicht verfügbar.",
+  "shopping_error_pdf_failed": "Die PDF-Datei konnte nicht gelesen werden. Sie ist möglicherweise beschädigt oder passwortgeschützt.",
+  "shopping_error_pdf_no_text": "Diese PDF enthält keinen Text (nur ein eingescanntes Bild). Lade einen E-Bon mit Textebene oder fotografiere den Kassenbon.",
+  "shopping_scan_hint_pdf": "Mache oder wähle ein Foto des Kassenbons oder lade einen PDF-E-Bon. Der App-Server liest den Text ohne externe Dienste, die Datei wird nicht gespeichert.",
+  "shopping_scan_hint_pdf_only": "Lade einen PDF-E-Bon. Die Fotoerkennung ist auf diesem Server nicht verfügbar; die Datei wird nicht gespeichert."
 }

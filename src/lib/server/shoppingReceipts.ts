@@ -20,7 +20,8 @@ export const RECEIPT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 export const BARCODE_PATTERN = /^\d{8,14}$/;
 /** Client idempotency key: a UUID or another opaque token of safe characters. */
 export const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
-export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr'] as const;
+export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr', 'pdf'] as const;
+export const RECEIPT_NUMBER_MAX = 64;
 export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
 
 export type ReceiptLine = {
@@ -46,6 +47,8 @@ export type ReceiptInput = {
 	/** Idempotency key of a new receipt (POST only); null when not sent. */
 	clientRequestId: string | null;
 	source: ReceiptSource;
+	/** Number printed on the receipt; undefined when the field was not sent (PUT keeps the stored one). */
+	receiptNumber?: string | null;
 };
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: ShoppingErrorCode; details?: Record<string, unknown> };
@@ -82,6 +85,11 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 	}
 	const source = input.source === undefined || input.source === null ? 'manual' : input.source;
 	if (!RECEIPT_SOURCES.includes(source as ReceiptSource)) return fail('invalid_receipt', { field: 'source' });
+	let receiptNumber: string | null | undefined;
+	if (input.receiptNumber !== undefined) {
+		if (input.receiptNumber !== null && (typeof input.receiptNumber !== 'string' || input.receiptNumber.trim().length > RECEIPT_NUMBER_MAX)) return fail('invalid_receipt', { field: 'receiptNumber' });
+		receiptNumber = typeof input.receiptNumber === 'string' ? input.receiptNumber.trim() || null : null;
+	}
 	const items = input.items;
 	if (!Array.isArray(items) || items.length < 1 || items.length > RECEIPT_MAX_LINES) return fail('invalid_receipt');
 	const lines: ReceiptLine[] = [];
@@ -118,7 +126,7 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId
 		});
 	}
-	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource } };
+	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource, ...(receiptNumber !== undefined ? { receiptNumber } : {}) } };
 }
 
 type Tx = any;

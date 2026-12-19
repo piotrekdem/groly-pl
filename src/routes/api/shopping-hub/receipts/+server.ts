@@ -31,7 +31,7 @@ export const POST: RequestHandler = async (event) => {
 	const userId = user!.id;
 	const parsed = validateReceiptBody(await event.request.json().catch(() => null));
 	if (!parsed.ok) return shoppingError(parsed.code, 400, parsed.details);
-	const { storeName, purchasedAt, lines, clientRequestId, source } = parsed.value;
+	const { storeName, purchasedAt, lines, clientRequestId, source, receiptNumber = null } = parsed.value;
 	const currency = parsed.value.currency ?? 'EUR';
 	const receiptId = generateId(16);
 	const createdAt = Date.now();
@@ -45,7 +45,7 @@ export const POST: RequestHandler = async (event) => {
 			if (stored) return stored;
 			tx.insert(shoppingReceipts).values({
 				id: receiptId, userId, storeName, purchasedAt, total,
-				currency, source, status: 'confirmed', createdAt, clientRequestId
+				currency, source, status: 'confirmed', createdAt, clientRequestId, receiptNumber
 			}).run();
 			upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt });
 			return null;
