@@ -435,6 +435,13 @@
       "when": 1797706709061,
       "tag": "0061_recipe_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1797718632288,
+      "tag": "0062_receipt_store_templates",
+      "breakpoints": true
     }
   ]
 }

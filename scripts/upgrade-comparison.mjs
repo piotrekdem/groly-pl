@@ -47,7 +47,9 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 			shopping_products: [], shopping_receipts: [], shopping_price_observations: [], shopping_product_barcodes: [], shopping_product_names: [], shopping_receipt_item_snapshots: [],
 			// Own recipe sites start empty: sites kept in the account settings before are
 			// moved by the app through the API after the upgrade, never by the migration.
-			recipe_sources: []
+			recipe_sources: [],
+			// Store templates are learnt from receipts confirmed after the upgrade.
+			receipt_store_templates: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;

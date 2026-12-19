@@ -4,11 +4,11 @@
 // for any other receipt. Pure function, no external services.
 import { finishReceipt, findPurchaseDate, fixWeightTypos, keyText, normalizeLines, type ParsedReceipt, type ReceiptCountry, type ReceiptTextLine } from './common';
 import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
-import { chooseReading } from './strategies';
+import { chooseReading, type ReceiptTemplate } from './strategies';
 import { findStoreChain, findStoreName } from './stores';
 
 export * from './common';
-export { chooseReading, itemStatus, readingScore, readings, type ItemStatus, type Reading, type ReadingStrategy } from './strategies';
+export { chooseReading, itemStatus, priceColumnOf, readingScore, readings, receiptLayout, type ItemStatus, type Reading, type ReadingStrategy, type ReceiptLayout, type ReceiptTemplate } from './strategies';
 export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
 
 /**
@@ -16,8 +16,9 @@ export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectR
  * corrected it); otherwise it is detected. An unknown country or currency is
  * reported as null with a `country_unknown` warning, never rejected. `ocr`: the
  * lines come from a photo (OCR typos are corrected; exact e-receipt text is not).
+ * `template`: how the user's confirmed receipts of this store read best (a hint).
  */
-export function parseReceiptText(input: ReceiptTextLine[] | string, options: { country?: ReceiptCountry | null; ocr?: boolean } = {}): ParsedReceipt {
+export function parseReceiptText(input: ReceiptTextLine[] | string, options: { country?: ReceiptCountry | null; ocr?: boolean; template?: ReceiptTemplate | null } = {}): ParsedReceipt {
 	const lines = normalizeLines(input);
 	const chain = findStoreChain(lines);
 	const printedCurrency = detectReceiptCurrency(lines);
@@ -27,7 +28,7 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 	const title = lines.findIndex(line => /PARAGON\s*FISKALNY/u.test(keyText(line.text)));
 	const printedCount = findPrintedCount(lines);
 	// Line, price column and record readings compete; the one that holds together wins.
-	const { parse: parsed, strategy } = chooseReading(lines, title + 1, printedCount);
+	const { parse: parsed, strategy } = chooseReading(lines, title + 1, printedCount, options.template ?? null);
 	// Text read from a photo: weight typos at the end of names ("330q" -> "330G").
 	if (options.ocr) for (const item of parsed.items) item.name = fixWeightTypos(item.name);
 	// A VAT code printed in brackets after the name ("CREVETTE AMANO (2)").

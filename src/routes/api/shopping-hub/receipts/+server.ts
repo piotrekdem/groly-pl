@@ -7,6 +7,7 @@ import { and, count, eq } from 'drizzle-orm';
 import { sumMoney } from '#lib/shoppingMoney';
 import { ShoppingApiError, shoppingError } from '#lib/shoppingErrors';
 import { upsertReceiptLines, validateReceiptBody } from '#lib/server/shoppingReceipts';
+import { recordStoreTemplate, validateStoreLayout } from '#lib/server/receiptTemplates';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -29,9 +30,12 @@ export const POST: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
 	const userId = user!.id;
-	const parsed = validateReceiptBody(await event.request.json().catch(() => null));
+	const body = await event.request.json().catch(() => null);
+	const parsed = validateReceiptBody(body);
 	if (!parsed.ok) return shoppingError(parsed.code, 400, parsed.details);
 	const { storeName, purchasedAt, lines, clientRequestId, source, receiptNumber = null } = parsed.value;
+	// A scanned photo's layout, sent back once the user confirmed the receipt: learnt for the store.
+	const layout = source === 'ocr' || source === 'qr' ? validateStoreLayout((body as Record<string, unknown>).layout) : null;
 	const currency = parsed.value.currency ?? 'EUR';
 	const receiptId = generateId(16);
 	const createdAt = Date.now();
@@ -48,6 +52,7 @@ export const POST: RequestHandler = async (event) => {
 				currency, source, status: 'confirmed', createdAt, clientRequestId, receiptNumber
 			}).run();
 			upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt });
+			if (layout) recordStoreTemplate(tx, userId, layout, createdAt);
 			return null;
 		});
 	} catch (failure) {

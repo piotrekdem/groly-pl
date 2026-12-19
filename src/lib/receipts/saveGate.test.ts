@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findPrintedCount, normalizeLines, parseReceiptText, piecesOf, printedCountFits } from './index';
-import { countDiffers, editableFromScan, saveGate, type EditableReceipt, type ScanResponse } from './scanDraft';
+import { countDiffers, editableFromScan, saveGate, savePayload, type EditableReceipt, type ScanResponse } from './scanDraft';
 import { reviewReason } from './batchImport';
 
 const lines = (text: string) => normalizeLines(text);
@@ -74,5 +74,25 @@ describe('save gate of the preview', () => {
 	it('keeps a multi-file import draft for review when the count differs', () => {
 		const receipt = editable(draft([['Boisson', 4, 6.76], ['Poivre', 2, 3.18]], 9.94, { kind: 'lines', value: 3 }));
 		expect(reviewReason(receipt)).toBe('count');
+	});
+});
+
+describe('store layout sent with the save', () => {
+	const response = (total: number): ScanResponse => ({
+		draft: {
+			country: 'FR', language: 'fr', currency: 'EUR', storeName: 'ARAVIE', storeChain: null, purchasedAt: '2026-12-12T15:04', receiptNumber: null, total, itemsTotal: 6.76, warnings: [],
+			items: [{ name: 'Boisson', quantity: 4, unit: null, unitPrice: 1.69, grossPrice: 6.76, discount: 0, price: 6.76, vatCode: 'A', confidence: 90, lines: [0], lowConfidence: false, barcode: null, match: null }]
+		},
+		input: 'image',
+		layout: { storeKey: 'ARAVIE', strategy: 'records', columnLeft: 0.7, columnRight: 0.9, fromTemplate: true }
+	});
+
+	it('goes with a receipt that adds up, without the template flag', () => {
+		const receipt = editableFromScan(response(6.76), [], 'EUR');
+		expect(savePayload(receipt, 'id')?.layout).toEqual({ storeKey: 'ARAVIE', strategy: 'records', columnLeft: 0.7, columnRight: 0.9 });
+	});
+
+	it('stays home when the lines do not add up to the total', () => {
+		expect(savePayload(editableFromScan(response(9.99), [], 'EUR'), 'id')).not.toHaveProperty('layout');
 	});
 });

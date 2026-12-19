@@ -794,6 +794,26 @@ export const shoppingReceiptItemSnapshots = sqliteTable('shopping_receipt_item_s
 	index('shopping_receipt_item_snapshots_receipt_idx').on(t.receiptId)
 ]);
 
+/**
+ * How a store's receipts read best for one user, learnt from receipts they confirmed:
+ * the layout strategy that won and the price column as fractions of the photo width.
+ * Used as a hint at the next scan of that store. Not part of the data export; deleted
+ * with the account.
+ */
+export const receiptStoreTemplates = sqliteTable('receipt_store_templates', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	/** Store chain or name in capitals without accents ("E LECLERC"). */
+	storeKey: text('store_key').notNull(),
+	strategy: text('strategy', { enum: ['lines', 'price_column', 'records'] }).notNull(),
+	columnLeft: real('column_left'),
+	columnRight: real('column_right'),
+	uses: integer('uses').notNull().default(1),
+	updatedAt: integer('updated_at').notNull()
+}, (t) => [
+	uniqueIndex('receipt_store_templates_user_store_unique').on(t.userId, t.storeKey)
+]);
+
 /** Recipe sites a person added to the recipe import page (plain links, per language). */
 export const recipeSources = sqliteTable('recipe_sources', {
 	id: text('id').primaryKey(),

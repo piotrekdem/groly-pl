@@ -11,7 +11,9 @@ export type ItemBox = { top: number; height: number };
 /** A name the user already knows that is close to a doubtful read name, offered on the row. */
 export type NameSuggestion = { name: string; productId: string | null };
 export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch; box?: ItemBox | null; suggestion?: NameSuggestion | null };
-export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' | 'text' };
+/** Layout of a scanned photo, sent back on save so the store's template is learnt. */
+export type ScanLayout = { storeKey: string; strategy: 'lines' | 'price_column' | 'records'; columnLeft: number | null; columnRight: number | null };
+export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' | 'text'; layout?: ScanLayout & { fromTemplate?: boolean } };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
 export const NEW_PRODUCT = '';
@@ -51,6 +53,8 @@ export type EditableReceipt = {
 	deposit?: number;
 	/** Lines or articles the receipt says it has ("Total 20 articles"), when printed. */
 	printedCount?: PrintedCount | null;
+	/** Layout of the scanned photo, learnt for its store once the receipt adds up. */
+	layout?: ScanLayout | null;
 };
 
 const decimal = (value: number) => String(value).replace('.', ',');
@@ -103,6 +107,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
 		deposit: draft.deposit ?? 0,
 		printedCount: draft.printedCount ?? null,
+		layout: response.layout ? { storeKey: response.layout.storeKey, strategy: response.layout.strategy, columnLeft: response.layout.columnLeft, columnRight: response.layout.columnRight } : null,
 		lines: draft.items.map(item => ({
 			key: lineKey(),
 			name: item.name,
@@ -207,6 +212,8 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 		receiptNumber: receipt.receiptNumber.trim().slice(0, 64) || null,
 		purchasedAt,
 		currency: receipt.currency,
+		// A layout is learnt only from a receipt whose lines add up to its total.
+		...(receipt.layout && receipt.total !== null && !totalDiffers(receipt) ? { layout: receipt.layout } : {}),
 		items: receipt.lines.map(line => ({
 			name: line.name.trim(),
 			quantity: parseDecimal(line.quantity)!,

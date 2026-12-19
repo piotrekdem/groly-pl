@@ -215,6 +215,21 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		expect(theirs.draft.items[0].suggestion?.productId).not.toBe(pierogi.id);
 	});
 
+	it('returns the photo layout for the store and reads with the template the user confirmed before', async () => {
+		ocr.results.push(['CARREFOUR', 'LAIT 1,15 €', 'TOTAL A PAYER 1,15 €']);
+		const first = (await scan(alice.session, { image: image(), country: 'FR' })).body;
+		expect(first.layout).toEqual({ storeKey: 'CARREFOUR', strategy: 'lines', columnLeft: null, columnRight: null });
+		sqlite.prepare("INSERT INTO receipt_store_templates (id, user_id, store_key, strategy, uses, updated_at) VALUES ('t1', ?, 'CARREFOUR', 'records', 3, 0)").run(alice.id);
+		ocr.results.push(['CARREFOUR', 'LAIT 1,15 €', 'TOTAL A PAYER 1,15 €'], ['CARREFOUR', 'LAIT 1,15 €', 'TOTAL A PAYER 1,15 €']);
+		expect((await scan(alice.session, { image: image(), country: 'FR' })).body.layout).toMatchObject({ storeKey: 'CARREFOUR', fromTemplate: true });
+		expect((await scan(bob.session, { image: image(), country: 'FR' })).body.layout).not.toHaveProperty('fromTemplate');
+	});
+
+	it('sends no layout for text, PDF or e-mail receipts', async () => {
+		const { body } = await scan(alice.session, { text: 'CARREFOUR\nLAIT 1,15\nTOTAL 1,15' });
+		expect(body).not.toHaveProperty('layout');
+	});
+
 	it('validates the upload', async () => {
 		expect((await scan(alice.session, {})).body.error).toBe('invalid_request');
 		expect((await scan(alice.session, { image: 'text' })).body.error).toBe('invalid_request');

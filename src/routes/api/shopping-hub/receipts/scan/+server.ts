@@ -6,8 +6,9 @@ import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, receiptLinesOf
 import { userProductLocale } from '#lib/server/shoppingProductNames';
 import { extractBarcode, matchReceiptItems, receiptNameDictionary } from '#lib/server/receiptMatching';
 import { suggestName } from '#lib/receipts/nameDictionary';
+import { priceColumnOf, receiptLayout, type ReceiptTemplate } from '#lib/receipts/strategies';
+import { findStoreTemplate, templateKey, type StoreLayout } from '#lib/server/receiptTemplates';
 import { parseReceiptText, type ReceiptWord } from '#lib/receipts/index';
-import { findPriceColumn } from '#lib/receipts/priceColumn';
 import { STRIP_WHITELIST, applyStripReread, needsStripReread } from '#lib/receipts/stripReread';
 import { PDF_LIMITS, PdfTextError, extractPdfText } from '#lib/server/pdfText';
 import { receiptFileKind } from '#lib/receipts/fileKind';
@@ -83,6 +84,7 @@ export const POST: RequestHandler = async (event) => {
 		let lines: ScanLine[];
 		let draft: ReturnType<typeof parseReceiptText>;
 		let ocr: { languages: string[]; durationMs: number; reread?: boolean } | null = null;
+		let layout: (StoreLayout & { fromTemplate?: boolean }) | null = null;
 		let pdf: { pages: number; durationMs: number } | null = null;
 		let email: { source: 'pdf' | 'html' | 'text'; pages?: number } | null = null;
 		if (input === 'text') {
@@ -115,14 +117,18 @@ export const POST: RequestHandler = async (event) => {
 				lines = receiptLinesOf(result.lines);
 				draft = parseReceiptText(lines, { country: draft.country, ocr: true });
 			}
+			// The user's confirmed receipts of this store say how it reads best.
+			const country = forcedCountry ?? draft.country;
+			const storeKey = templateKey(draft.storeChain, draft.storeName);
+			const template: ReceiptTemplate | null = findStoreTemplate(db, user!.id, storeKey);
+			if (template) draft = parseReceiptText(lines, { country, ocr: true, template });
 			// Amounts missing or not adding up: the price column is read once more, digits only.
 			let reread: boolean | undefined;
-			const column = needsStripReread(draft) ? findPriceColumn(lines) : null;
+			const column = needsStripReread(draft) ? priceColumnOf(lines, template) : null;
 			if (column) {
-				const country = forcedCountry ?? draft.country;
 				const strip = await recognizeImage(bytes, { languages: ['eng'], psm: 6, whitelist: STRIP_WHITELIST });
 				const second = applyStripReread(result.lines, draft, column, strip.lines.flatMap(line => line.words),
-					merged => parseReceiptText(receiptLinesOf(merged), { country, ocr: true }));
+					merged => parseReceiptText(receiptLinesOf(merged), { country, ocr: true, template }));
 				if (second.improved) {
 					draft = second.draft;
 					lines = receiptLinesOf(second.lines);
@@ -131,6 +137,7 @@ export const POST: RequestHandler = async (event) => {
 				result = { ...result, durationMs: result.durationMs + strip.durationMs };
 			}
 			ocr = { languages: result.languages, durationMs: result.durationMs, ...(reread !== undefined ? { reread } : {}) };
+			layout = storeKey && draft.strategy ? { storeKey, ...receiptLayout(lines, draft.strategy), ...(template ? { fromTemplate: true } : {}) } : null;
 		}
 		// Transaction, register and terminal numbers identify the receipt, not a product.
 		// The receipt number is a hint against saving it twice, never a product EAN.
@@ -157,6 +164,7 @@ export const POST: RequestHandler = async (event) => {
 			lines: lines.map(line => ({ text: line.text, confidence: line.confidence })),
 			input,
 			...(ocr ? { ocr } : {}),
+			...(layout ? { layout } : {}),
 			...(pdf ? { pdf } : {}),
 			...(email ? { email } : {})
 		});
