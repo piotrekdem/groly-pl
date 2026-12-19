@@ -18,6 +18,9 @@
 	import CheckedDrawer from '#lib/components/CheckedDrawer.svelte';
 	import AddItemModal from '#lib/components/AddItemModal.svelte';
 	import AddItemBar from '#lib/components/AddItemBar.svelte';
+	import ListEstimatePanel from '#lib/components/ListEstimatePanel.svelte';
+	import EstimateLineInfo from '#lib/components/EstimateLineInfo.svelte';
+	import { estimateLinesById, fetchListEstimate, type ListEstimate } from '#lib/listEstimate';
 	import SettingsSelectRow from '#lib/components/SettingsSelectRow.svelte';
 	import {
 		generateClientId,
@@ -52,7 +55,7 @@
 	import { acquireWakeLock, releaseWakeLock } from '#lib/wakeLock';
 
 	let wakeLockHeld = false;
-	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone, shoppingCartPriced, shoppingCartWithoutPrice, shoppingCartUnknownQuantity } from '#lib/i18n.svelte';
+	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { getCategoryKey } from '#lib/categories';
 	import { setRelatedProductNames } from '#lib/relatedProductNames.svelte';
@@ -60,8 +63,7 @@
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
-	import { formatMoney, formatQuantity, roundMoney, sumMoney, unitPrice } from '#lib/shoppingMoney';
-	import { catalogNameKey, normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+	import { catalogNameKey } from '#lib/shoppingVoiceParser';
 	import { buildDisplayNameIndex, resolveItemDisplayName, type DisplayNameEntry } from '#lib/productNames/display';
 
 	const LISTVIEW_HINT_KEY = 'groly_listview_hint_dismissed';
@@ -94,7 +96,9 @@
 	let resettingChecklistId = $state<string | null>(null);
 	let items = $state<Item[]>([]);
 	// Latest unit price per normalised product name, in the currency it was paid in.
-	let latestShoppingPrices = $state<Record<string, { price: number; currency: string }>>({});
+	// The list's estimate as the server works it out (prices, quantities, store sums).
+	let listEstimate = $state<ListEstimate | null>(null);
+	const estimateLines = $derived(estimateLinesById(listEstimate));
 	// Catalog names in every language (own catalog first, then shared ones). Items
 	// keep their stored text; only the shown name follows the viewer's language.
 	let displayNameIndex = $state<Map<string, DisplayNameEntry>>(new Map());
@@ -278,7 +282,7 @@
 			if (!stillCurrent()) return;
 			items = merged;
 			loading = false;
-			if (listData.kind === 'shopping') { void loadLatestShoppingPrices(); void loadDisplayNames(); }
+			if (listData.kind === 'shopping') void loadDisplayNames();
 			if (userId) {
 				const { pushAvailable: _pushAvailable, ...metadata } = listData;
 				const countItems = listData.kind === 'checklist' ? merged : serverItems;
@@ -313,37 +317,22 @@
 	}
 
 
-	function quantityForEstimate(item: Item): number | null {
-		if (!item.quantityInfo?.trim()) return 1;
-		const match = item.quantityInfo.trim().match(/^(\d+(?:[.,]\d+)?)\s*(?:szt(?:uk)?\.?|opak(?:owanie|owania|owań)?|pcs?|x)?$/i);
-		return match ? Number(match[1].replace(',', '.')) : null;
-	}
-
-	function priceForItem(item: Item): { price: number; currency: string } | null {
-		return latestShoppingPrices[normalizeShoppingProductName(item.name)] ?? null;
-	}
-
-	function estimatedLineTotal(item: Item): number | null {
-		const price = priceForItem(item);
-		const quantity = quantityForEstimate(item);
-		return price === null || quantity === null ? null : roundMoney(price.price * quantity);
-	}
-
-	const shoppingMoney = (value: number, currency: string) => formatMoney(value, currency, currentLang());
-
-	const estimatedCart = $derived.by(() => {
-		const priced = openItems.map(item => ({ price: priceForItem(item), total: estimatedLineTotal(item), quantity: quantityForEstimate(item) }));
-		// Amounts in different currencies are never added together.
-		const byCurrency = new Map<string, number[]>();
-		for (const entry of priced) {
-			if (entry.price && entry.total !== null) byCurrency.set(entry.price.currency, [...(byCurrency.get(entry.price.currency) ?? []), entry.total]);
-		}
-		return {
-			totals: [...byCurrency.entries()].map(([currency, values]) => ({ currency, total: sumMoney(values) })),
-			withoutPrice: priced.filter(entry => entry.price === null).length,
-			unknownQuantity: priced.filter(entry => entry.price !== null && entry.quantity === null).length,
-			pricedCount: priced.filter(entry => entry.total !== null).length
-		};
+	// The estimate follows the open entries (names, quantities, checked state);
+	// offline the last estimate stays and new entries simply show no price yet.
+	let estimateVersion = $state(0);
+	function refreshEstimate() { estimateVersion++; }
+	const estimateKey = $derived(isChecklist || !listId ? '' : JSON.stringify(openItems.map(item => [item.id, item.name, item.quantityInfo ?? ''])));
+	$effect(() => {
+		const key = estimateKey;
+		void estimateVersion;
+		const target = listId;
+		if (!key || !target) { listEstimate = null; return; }
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			const next = await fetchListEstimate(target, { signal: controller.signal });
+			if (!controller.signal.aborted && next) listEstimate = next;
+		}, 400);
+		return () => { clearTimeout(timer); controller.abort(); };
 	});
 
 	let sharedImportAvailable = $state(0);
@@ -364,7 +353,7 @@
 			const response = await fetch('/api/shopping-hub/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ listId }) });
 			const result = await response.json();
 			sharedImportMessage = response.ok ? shoppingImportDone(result.synced, result.matched) : shoppingErrorText(result, t as Record<string, string>);
-			if (response.ok) { sharedImportAvailable = 0; void loadLatestShoppingPrices(); void loadDisplayNames(); }
+			if (response.ok) { sharedImportAvailable = 0; refreshEstimate(); void loadDisplayNames(); }
 		} catch {
 			sharedImportMessage = t.shopping_error_generic;
 		} finally {
@@ -382,23 +371,6 @@
 			// Categories of items written in another language follow the catalog's other names.
 			setRelatedProductNames(entries);
 		} catch { /* Optional: items then show the text they were added with. */ }
-	}
-
-	async function loadLatestShoppingPrices() {
-		try {
-			const response = await fetch('/api/shopping-hub', { cache: 'no-store' });
-			if (!response.ok) return;
-			const hub = await response.json();
-			const next: Record<string, { price: number; currency: string }> = {};
-			for (const product of hub.products ?? []) {
-				const price = product.latestPrice ? unitPrice(Number(product.latestPrice.price), Number(product.latestPrice.quantity)) : null;
-				if (price === null) continue;
-				// Every language name of the product points at the same last price.
-				const names = [String(product.name), ...(Array.isArray(product.names) ? product.names.map((alt: { name: unknown }) => String(alt.name)) : [])];
-				for (const productName of names) next[normalizeShoppingProductName(productName)] ??= { price, currency: String(product.latestPrice.currency ?? 'EUR') };
-			}
-			latestShoppingPrices = next;
-		} catch { /* Price estimates are optional; the shopping list remains usable. */ }
 	}
 
 	async function toggleItem(item: Item) {
@@ -1083,9 +1055,9 @@
 					{/if}
 				</section>
 			{/if}
-			{#if !searchQuery.trim() && openItems.length > 0 && estimatedCart.pricedCount > 0}
+			{#if !searchQuery.trim() && openItems.length > 0 && listEstimate && listEstimate.lines.some(line => line.price !== null)}
 				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
-					<div class="flex items-center justify-between gap-3"><div><p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_cart_estimate_title}</p><p class="text-xl font-bold tabular-nums">{estimatedCart.totals.map(entry => shoppingMoney(entry.total, entry.currency)).join(' + ')}</p></div><div class="text-right text-xs" style="color: var(--color-on-surface-variant)"><p>{shoppingCartPriced(estimatedCart.pricedCount)}</p>{#if estimatedCart.withoutPrice > 0}<p>{shoppingCartWithoutPrice(estimatedCart.withoutPrice)}</p>{/if}{#if estimatedCart.unknownQuantity > 0}<p>{shoppingCartUnknownQuantity(estimatedCart.unknownQuantity)}</p>{/if}</div></div>
+					<ListEstimatePanel estimate={listEstimate} />
 				</section>
 			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
@@ -1117,7 +1089,7 @@
 									currentUsername={data.user?.username ?? null}
 									isFavorite={favoriteNames.has(item.name.toLowerCase())}
 								/>
-								{#if priceForItem(item) !== null}<p class="px-4 pb-2 text-xs tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)} {t.shopping_last_price}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1} · ×{formatQuantity(quantityForEstimate(item)!, currentLang())} = {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}{/if}</p>{/if}
+								{#if listEstimate && estimateLines.get(item.id)}<EstimateLineInfo line={estimateLines.get(item.id)!} estimate={listEstimate} />{/if}
 							</div>
 						{/each}
 					</div>
@@ -1140,7 +1112,7 @@
 							currentUsername={data.user?.username ?? null}
 							isFavorite={favoriteNames.has(item.name.toLowerCase())}
 						/>
-						{#if priceForItem(item) !== null}<p class="mt-1 text-center text-[11px] font-semibold tabular-nums" style="color: var(--color-primary)">{shoppingMoney(priceForItem(item)!.price, priceForItem(item)!.currency)}{#if estimatedLineTotal(item) !== null && quantityForEstimate(item) !== 1}<span class="font-normal"> · {shoppingMoney(estimatedLineTotal(item)!, priceForItem(item)!.currency)}</span>{/if}</p>{/if}
+						{#if listEstimate && estimateLines.get(item.id)}<EstimateLineInfo line={estimateLines.get(item.id)!} estimate={listEstimate} compact />{/if}
 						</div>
 					{/each}
 					{#if !reverseShoppingGrid}

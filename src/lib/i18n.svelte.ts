@@ -282,3 +282,28 @@ export function shoppingCatalogCreateNew(name: string): string {
 	void _lang;
 	return m.shopping_catalog_create_new({ name }, { locale: currentLang() });
 }
+
+export function shoppingCartUnitMismatch(count: number): string {
+	void _lang;
+	return m.shopping_cart_unit_mismatch({ count }, { locale: currentLang() });
+}
+
+export function shoppingCartStale(count: number): string {
+	void _lang;
+	return m.shopping_cart_stale({ count }, { locale: currentLang() });
+}
+
+export function shoppingEstimateStale(months: number): string {
+	void _lang;
+	return m.shopping_estimate_stale({ months }, { locale: currentLang() });
+}
+
+export function shoppingStoreCoverage(priced: number, total: number): string {
+	void _lang;
+	return m.shopping_store_coverage({ priced, total }, { locale: currentLang() });
+}
+
+export function shoppingStoreMissing(names: string): string {
+	void _lang;
+	return m.shopping_store_missing({ names }, { locale: currentLang() });
+}

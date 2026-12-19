@@ -11,6 +11,9 @@
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
 	import ReceiptScan from '#lib/components/ReceiptScan.svelte';
+	import ListEstimatePanel from '#lib/components/ListEstimatePanel.svelte';
+	import EstimateLineInfo from '#lib/components/EstimateLineInfo.svelte';
+	import { fetchListEstimate, type ListEstimate } from '#lib/listEstimate';
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
@@ -203,6 +206,36 @@
 		finally { loading = false; }
 	}
 	onMount(loadData);
+
+	// Estimate of one of the user's shopping lists, worked out by the server.
+	type ShoppingListOption = { id: string; name: string; openCount: number };
+	let estimateLists = $state<ShoppingListOption[] | null>(null);
+	let estimateListId = $state('');
+	let hubEstimate = $state<ListEstimate | null>(null);
+	let hubEstimateLoading = $state(false);
+	async function loadEstimateLists() {
+		try {
+			const response = await fetch('/api/lists?kind=shopping', { cache: 'no-store' });
+			if (!response.ok) { estimateLists = []; return; }
+			const result = await response.json() as { lists?: Array<{ id: string; name: string; kind?: string; openCount?: number }> };
+			estimateLists = (result.lists ?? []).filter(list => (list.kind ?? 'shopping') === 'shopping')
+				.map(list => ({ id: list.id, name: list.name, openCount: Number(list.openCount) || 0 }));
+			estimateListId ||= (estimateLists.find(list => list.openCount > 0) ?? estimateLists[0])?.id ?? '';
+		} catch { estimateLists = []; }
+	}
+	onMount(() => { void loadEstimateLists(); });
+	$effect(() => {
+		const target = estimateListId;
+		if (!target) { hubEstimate = null; return; }
+		const controller = new AbortController();
+		hubEstimateLoading = true;
+		void fetchListEstimate(target, { signal: controller.signal }).then(next => {
+			if (controller.signal.aborted) return;
+			hubEstimate = next;
+			hubEstimateLoading = false;
+		});
+		return () => controller.abort();
+	});
 
 	async function addProduct(event: SubmitEvent) {
 		event.preventDefault();
@@ -749,6 +782,33 @@
 						<div class="rounded-2xl p-3" style="background: var(--color-surface-container)"><p class="text-[11px]" style="color: var(--color-on-surface-variant)">{stat.label}</p><p class="mt-1 text-2xl font-bold tabular-nums">{stat.value}</p></div>
 					{/each}
 				</div>
+				{#if estimateLists?.length}
+					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="hub-estimate-title">
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<h2 id="hub-estimate-title" class="font-semibold">{t.shopping_estimate_hub_title}</h2>
+							<select class="hub-select max-w-[180px]" aria-label={t.shopping_estimate_pick_list} bind:value={estimateListId}>
+								{#each estimateLists as list (list.id)}<option value={list.id}>{list.name} ({list.openCount})</option>{/each}
+							</select>
+						</div>
+						{#if hubEstimate}
+							<ListEstimatePanel estimate={hubEstimate} storesOpen />
+							{#if hubEstimate.lines.length}
+								<ul class="mt-3 flex flex-col">
+									{#each hubEstimate.lines as line (line.itemId)}
+										<li class="border-t pt-2" style="border-color: var(--color-outline-variant)">
+											<p class="truncate px-4 text-sm font-medium">{#if line.quantityInfo}<span class="tabular-nums" style="color: var(--color-on-surface-variant)">{line.quantityInfo} ·</span>{' '}{/if}{line.name}</p>
+											<EstimateLineInfo {line} estimate={hubEstimate} />
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						{:else if hubEstimateLoading}
+							<p class="py-3 text-center text-sm">{t.shopping_hub_loading}</p>
+						{/if}
+					</section>
+				{:else if estimateLists}
+					<p class="mb-5 text-sm" style="color: var(--color-on-surface-variant)">{t.shopping_estimate_no_lists}</p>
+				{/if}
 				{#if sharedData.products.length || sharedData.prices.length || sharedData.receipts.length || sharedData.history.length}
 					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 						<h2 class="font-semibold">{t.shopping_hub_shared_by_other_users}</h2>
