@@ -1,0 +1,190 @@
+// Shared parts of the receipt text parser (Polish and French receipts).
+// Pure functions: they work on OCR text lines and call no external service.
+import { roundMoney } from '#lib/shoppingMoney';
+
+export type ReceiptCountry = 'PL' | 'FR';
+export type ReceiptCurrency = 'PLN' | 'EUR';
+
+/** One OCR line; `confidence` (0–100) comes from the Tesseract TSV. */
+export type ReceiptTextLine = { text: string; confidence?: number | null };
+
+export type ParsedReceiptItem = {
+	name: string;
+	/** Pieces, or kilograms when `unit` is 'kg'. */
+	quantity: number;
+	unit: 'kg' | null;
+	/** Price of one piece or one kilogram, when printed. */
+	unitPrice: number | null;
+	/** Amount before discounts. */
+	grossPrice: number;
+	/** Sum of discounts on this line (a positive number). */
+	discount: number;
+	/** Amount actually paid: grossPrice - discount. */
+	price: number;
+	/** VAT letter or number printed after the amount (not part of the name). */
+	vatCode: string | null;
+	/** Lowest OCR confidence of the lines this item was read from, or null for plain text. */
+	confidence: number | null;
+	/** Indexes of the source lines (for highlighting in the preview). */
+	lines: number[];
+};
+
+export type ReceiptWarning =
+	| { code: 'total_mismatch'; total: number; itemsTotal: number; difference: number }
+	| { code: 'total_missing' }
+	| { code: 'date_missing' }
+	| { code: 'country_unknown' }
+	| { code: 'no_items' }
+	| { code: 'low_confidence'; lines: number[] }
+	| { code: 'discount_without_item'; amount: number; line: number };
+
+export type ParsedReceipt = {
+	country: ReceiptCountry | null;
+	currency: ReceiptCurrency | null;
+	/** Known chain ("Biedronka") or the first header line, as printed. */
+	storeName: string | null;
+	storeChain: string | null;
+	/** Local purchase date and time without a time zone: "2026-12-18T19:22" or "2026-12-18". */
+	purchasedAt: string | null;
+	items: ParsedReceiptItem[];
+	/** Total printed on the receipt. */
+	total: number | null;
+	/** Sum of item prices after discounts. */
+	itemsTotal: number;
+	warnings: ReceiptWarning[];
+};
+
+/** Lines below this OCR confidence are flagged for checking in the preview. */
+export const LOW_CONFIDENCE = 60;
+
+export function normalizeLines(input: ReceiptTextLine[] | string): ReceiptTextLine[] {
+	const lines: ReceiptTextLine[] = typeof input === 'string' ? input.split(/\r?\n/).map(text => ({ text })) : input;
+	return lines.map(line => ({ text: line.text.replace(/\s+/g, ' ').trim(), confidence: line.confidence ?? null }));
+}
+
+/** Upper-case, without diacritics, for keyword tests ("RÉDUCTION" -> "REDUCTION", "SPRZEDAŻ" -> "SPRZEDAZ"). */
+export function keyText(value: string): string {
+	return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toUpperCase();
+}
+
+// An amount with two decimals, optional thousands separator and sign: "7,99", "-1,00", "1 234,56", "12.50".
+const AMOUNT = String.raw`-?\d{1,3}(?:[ \u00a0]\d{3})*[.,]\d{2}|-?\d+[.,]\d{2}`;
+export const AMOUNT_SOURCE = AMOUNT;
+
+/** Parses one amount ("1 234,56", "-1,00", "7.99"); null when it is not an amount. */
+export function parseAmount(value: string): number | null {
+	const match = value.trim().match(new RegExp(`^(${AMOUNT})$`, 'u'));
+	if (!match) return null;
+	const amount = Number(match[1].replace(/[ \u00a0]/g, '').replace(',', '.'));
+	return Number.isFinite(amount) ? roundMoney(amount) : null;
+}
+
+/** Parses a quantity ("2", "1,234", "0.532"). */
+export function parseQuantity(value: string): number | null {
+	const match = value.trim().match(/^(\d+(?:[.,]\d{1,3})?)$/u);
+	if (!match) return null;
+	const amount = Number(match[1].replace(',', '.'));
+	return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+const TRAILING_AMOUNT = new RegExp(String.raw`^(.*?)\s*(${AMOUNT})\s*(?:€|EUR|PLN|zł)?\s*\*?\s*([A-G0O8]|[1-9])?\s*\*?$`, 'iu');
+
+/**
+ * Splits a trailing amount and VAT code off a line: "MASLO 7,99A" -> name "MASLO",
+ * amount 7.99, vat "A". OCR often reads the VAT letter C as "0" or "O" ("4,310"),
+ * so one extra character after two decimals is taken as the VAT code.
+ */
+export function trailingAmount(text: string): { rest: string; amount: number; vatCode: string | null } | null {
+	const match = text.match(TRAILING_AMOUNT);
+	if (!match) return null;
+	const amount = parseAmount(match[2]);
+	if (amount === null) return null;
+	const rawVat = match[3]?.toUpperCase() ?? null;
+	// A misread letter: 0/O -> C (the most common reduced rate on Polish receipts), 8 -> B.
+	const vatCode = rawVat === '0' || rawVat === 'O' ? 'C' : rawVat === '8' ? 'B' : rawVat;
+	return { rest: match[1].trim(), amount, vatCode };
+}
+
+const MONTHS_OK = (month: number) => month >= 1 && month <= 12;
+const DAYS_OK = (day: number) => day >= 1 && day <= 31;
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/**
+ * Finds the purchase date and time in the receipt. Accepts "2026-12-18",
+ * "18-12-2026", "18.12.2026", "18/12/2026", "18/12/26" and a time "19:22",
+ * "19:22:05" or "19h22" on the same line or the next one.
+ */
+export function findPurchaseDate(lines: ReceiptTextLine[]): string | null {
+	const timeIn = (text: string) => {
+		const time = text.match(/(?<!\d)([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?(?!\d)/u);
+		return time ? `${pad(Number(time[1]))}:${time[2]}` : null;
+	};
+	for (const [index, line] of lines.entries()) {
+		let year: number | null = null, month = 0, day = 0;
+		const iso = line.text.match(/(?<!\d)(20\d{2})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/u);
+		const european = line.text.match(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](20\d{2}|\d{2})(?!\d)/u);
+		if (iso) { year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]); }
+		else if (european) { day = Number(european[1]); month = Number(european[2]); year = Number(european[3].length === 2 ? `20${european[3]}` : european[3]); }
+		if (year === null || !MONTHS_OK(month) || !DAYS_OK(day)) continue;
+		const date = `${year}-${pad(month)}-${pad(day)}`;
+		const sameLine = line.text.replace(iso?.[0] ?? european?.[0] ?? '', ' ');
+		const time = timeIn(sameLine) ?? timeIn(lines[index + 1]?.text ?? '');
+		return time ? `${date}T${time}` : date;
+	}
+	return null;
+}
+
+export function lineConfidence(lines: ReceiptTextLine[], indexes: number[]): number | null {
+	const values = indexes.map(index => lines[index]?.confidence).filter((value): value is number => typeof value === 'number');
+	return values.length ? Math.min(...values) : null;
+}
+
+export function makeItem(lines: ReceiptTextLine[], indexes: number[], fields: { name: string; quantity: number; unit: 'kg' | null; unitPrice: number | null; grossPrice: number; vatCode: string | null }): ParsedReceiptItem {
+	return { ...fields, discount: 0, price: fields.grossPrice, confidence: lineConfidence(lines, indexes), lines: indexes };
+}
+
+/**
+ * Item a discount line belongs to: the item named after the keyword
+ * ("Rabat MASLO -1,00" -> the latest item whose name starts with "MASLO"),
+ * otherwise the item printed just before the discount.
+ */
+export function discountTarget(items: ParsedReceiptItem[], discountText: string, keyword: RegExp): ParsedReceiptItem | undefined {
+	const rest = keyText(trailingAmount(discountText)?.rest ?? discountText).replace(keyword, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
+	const words = rest.split(/\s+/).filter(word => word.length >= 3);
+	if (words.length) {
+		for (let index = items.length - 1; index >= 0; index--) {
+			const name = keyText(items[index].name);
+			if (words.every(word => name.includes(word))) return items[index];
+		}
+	}
+	return items[items.length - 1];
+}
+
+/** Subtracts a discount (given as a positive or negative amount) from an item. */
+export function applyDiscount(item: ParsedReceiptItem, amount: number, line: number) {
+	item.discount = roundMoney(item.discount + Math.abs(amount));
+	item.price = roundMoney(item.grossPrice - item.discount);
+	item.lines.push(line);
+}
+
+/** Cleans OCR noise around a product name: separators, stray asterisks, double spaces. */
+export function cleanName(value: string): string {
+	return value.replace(/^[\s*.:;#-]+|[\s*.:;#=-]+$/gu, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/** Totals check and warnings shared by both countries. */
+export function finishReceipt(receipt: Omit<ParsedReceipt, 'itemsTotal' | 'warnings'>, lines: ReceiptTextLine[], extraWarnings: ReceiptWarning[] = []): ParsedReceipt {
+	const itemsTotal = roundMoney(receipt.items.reduce((sum, item) => sum + item.price, 0));
+	const warnings: ReceiptWarning[] = [...extraWarnings];
+	if (!receipt.country) warnings.push({ code: 'country_unknown' });
+	if (!receipt.items.length) warnings.push({ code: 'no_items' });
+	if (!receipt.purchasedAt) warnings.push({ code: 'date_missing' });
+	if (receipt.total === null) warnings.push({ code: 'total_missing' });
+	else if (receipt.items.length && Math.abs(receipt.total - itemsTotal) >= 0.01) {
+		warnings.push({ code: 'total_mismatch', total: receipt.total, itemsTotal, difference: roundMoney(receipt.total - itemsTotal) });
+	}
+	const low = [...new Set(receipt.items.flatMap(item => item.confidence !== null && item.confidence < LOW_CONFIDENCE ? item.lines : []))]
+		.filter(index => (lines[index]?.confidence ?? 100) < LOW_CONFIDENCE).sort((a, b) => a - b);
+	if (low.length) warnings.push({ code: 'low_confidence', lines: low });
+	return { ...receipt, itemsTotal, warnings };
+}

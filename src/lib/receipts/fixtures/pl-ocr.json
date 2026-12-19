@@ -1,0 +1,86 @@
+[
+	{
+		"text": "BIEDRONKA",
+		"confidence": 97
+	},
+	{
+		"text": "Jeronimo Martins Polska S.A.",
+		"confidence": 95
+	},
+	{
+		"text": "ul. Żniwna 5, 62-025 Kostrzyn",
+		"confidence": 94
+	},
+	{
+		"text": "NIP 779-10-11-327",
+		"confidence": 92
+	},
+	{
+		"text": "2026-12-18 19:22 nr wydr. 123456",
+		"confidence": 95
+	},
+	{
+		"text": "PARAGON FISKALNY",
+		"confidence": 96
+	},
+	{
+		"text": "MASLO EXTRA 200G 1 x7,99 7,99A",
+		"confidence": 88
+	},
+	{
+		"text": "MLEKO 3,2% 1L 2 x3,49 6,98C",
+		"confidence": 91
+	},
+	{
+		"text": "CHLEB ZYTNI 500G 1 x5,29 5,29C",
+		"confidence": 84
+	},
+	{
+		"text": "Rabat MASLO -1,00A",
+		"confidence": 92
+	},
+	{
+		"text": "ZIEMNIAKI LUZ 1,234 x3,49 4,31C",
+		"confidence": 83
+	},
+	{
+		"text": "BAGIETKA 3 x2,49 7,47C",
+		"confidence": 88
+	},
+	{
+		"text": "JOGURT NATURALNY 1 x2,19 2,19C",
+		"confidence": 87
+	},
+	{
+		"text": "SER GOUDA PLASTRY 1 x6,99 6,99C",
+		"confidence": 91
+	},
+	{
+		"text": "SPRZEDAZ OPODATK. A 6,99",
+		"confidence": 94
+	},
+	{
+		"text": "PTU A 23,00% i",
+		"confidence": 76
+	},
+	{
+		"text": "SPRZEDAZ OPODATK. C 34,23",
+		"confidence": 93
+	},
+	{
+		"text": "PTU C 5,00% 1,63",
+		"confidence": 92
+	},
+	{
+		"text": "SUMA PTU 2,94",
+		"confidence": 93
+	},
+	{
+		"text": "SUMA PLN 41,22",
+		"confidence": 95
+	},
+	{
+		"text": "KARTA PLATNICZA 41,22",
+		"confidence": 94
+	}
+]

@@ -1,0 +1,82 @@
+[
+	{
+		"text": "CARREFOUR MARKET",
+		"confidence": 96
+	},
+	{
+		"text": "12 RUE DE LA PAIX",
+		"confidence": 96
+	},
+	{
+		"text": "75002 PARIS",
+		"confidence": 96
+	},
+	{
+		"text": "SIRET 451 321 335 00012",
+		"confidence": 94
+	},
+	{
+		"text": "TEL 01 42 00 00 00",
+		"confidence": 93
+	},
+	{
+		"text": "LAIT DEMI ECREME UHT 1L 1,15 B",
+		"confidence": 91
+	},
+	{
+		"text": "BEURRE DOUX 250G 2,49 B",
+		"confidence": 92
+	},
+	{
+		"text": "2 x 1,25 EUR",
+		"confidence": 96
+	},
+	{
+		"text": "PAIN DE MIE 2,50 B",
+		"confidence": 95
+	},
+	{
+		"text": "REMISE IMMEDIATE -0,50",
+		"confidence": 92
+	},
+	{
+		"text": "POMMES GOLDEN",
+		"confidence": 95
+	},
+	{
+		"text": "0,532 kg x 2,99 EUR/kg 1,59 B",
+		"confidence": 94
+	},
+	{
+		"text": "FROMAGE BLANC 500G 1,89 B",
+		"confidence": 91
+	},
+	{
+		"text": "EAU MINERALE 6X1,5L 3,20 B",
+		"confidence": 92
+	},
+	{
+		"text": "SOUS - TOTAL 12,32",
+		"confidence": 67
+	},
+	{
+		"text": "TOTAL A PAYER 12,32 EUR",
+		"confidence": 96
+	},
+	{
+		"text": "CB EMV 12,32",
+		"confidence": 91
+	},
+	{
+		"text": "TVA 5,50% HT 11,68 TVA 0,64",
+		"confidence": 93
+	},
+	{
+		"text": "18/12/2026 19:22:05 CAISSE 012",
+		"confidence": 95
+	},
+	{
+		"text": "MERCI DE VOTRE VISITE",
+		"confidence": 96
+	}
+]
