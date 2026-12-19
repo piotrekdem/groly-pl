@@ -318,3 +318,36 @@ export async function prepareReceiptImage(file: File): Promise<PreparedReceiptIm
 	const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('unsupported_image')), 'image/jpeg', PREP_JPEG_QUALITY));
 	return { blob, width: size.width, height: size.height, qr };
 }
+
+/** Height in pixels of an item row on the prepared picture, from the OCR word boxes. */
+export type RowBox = { top: number; height: number };
+
+/** Part of the prepared picture to show for a row: the row with half a row above and below, inside the picture. */
+export function rowCrop(box: RowBox, pictureHeight: number): { top: number; height: number } {
+	const margin = Math.max(6, Math.round(box.height * 0.5));
+	const top = Math.max(0, Math.round(box.top - margin));
+	const bottom = Math.min(pictureHeight, Math.round(box.top + box.height + margin));
+	return { top, height: Math.max(1, bottom - top) };
+}
+
+/**
+ * Pictures of item rows cut from the prepared photo, as data: URLs (the app's CSP
+ * allows no blob: images), so a row to check can be compared with the receipt.
+ * Runs in the browser only; nothing leaves the device.
+ */
+export async function cropRows(photo: Blob, boxes: RowBox[], width = 640): Promise<string[]> {
+	const image = await loadImage(photo);
+	try {
+		const scale = Math.min(1, width / image.width);
+		return boxes.map(box => {
+			const crop = rowCrop(box, image.height);
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.round(image.width * scale);
+			canvas.height = Math.max(1, Math.round(crop.height * scale));
+			canvas.getContext('2d')?.drawImage(image, 0, crop.top, image.width, crop.height, 0, 0, canvas.width, canvas.height);
+			return canvas.toDataURL('image/jpeg', 0.8);
+		});
+	} finally {
+		image.close();
+	}
+}

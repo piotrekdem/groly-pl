@@ -6,7 +6,9 @@ import { printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type Prin
 import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
-export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch };
+/** Rows of the item on the prepared photo (pixels), for a picture of the row in the preview. */
+export type ItemBox = { top: number; height: number };
+export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch; box?: ItemBox | null };
 export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' | 'text' };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
@@ -26,6 +28,8 @@ export type EditableLine = {
 	lowConfidence: boolean;
 	/** The receipt itself confirms the line: quantity x unit price = amount. */
 	checked?: boolean;
+	/** Where the line is on the photo sent for OCR, when it was a photo. */
+	box?: ItemBox | null;
 };
 
 export type EditableReceipt = {
@@ -107,7 +111,8 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			productId: item.match?.productId ?? NEW_PRODUCT,
 			matchedVia: item.match?.via ?? null,
 			lowConfidence: item.lowConfidence,
-			checked: item.arithmetic === 'ok'
+			checked: item.arithmetic === 'ok',
+			box: item.box ?? null
 		}))
 	};
 }

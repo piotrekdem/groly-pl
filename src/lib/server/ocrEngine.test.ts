@@ -95,6 +95,15 @@ describe('recognizeImage', () => {
 		expect(calls[0].options.env?.OMP_THREAD_LIMIT).toBe('1');
 	});
 
+	it('reads with a character whitelist and another page mode for the price column, and refuses odd values', async () => {
+		await recognizeImage(IMAGE, { languages: ['eng'], psm: 6, whitelist: '0123456789,.-€' });
+		expect(calls[0].args).toEqual(['stdin', 'stdout', '-l', 'eng', '--oem', '1', '--psm', '6', '-c', 'tessedit_char_whitelist=0123456789,.-€', 'tsv']);
+		await expect(recognizeImage(IMAGE, { whitelist: 'a b' })).rejects.toMatchObject({ code: 'ocr_failed' });
+		await expect(recognizeImage(IMAGE, { whitelist: '' })).rejects.toMatchObject({ code: 'ocr_failed' });
+		await expect(recognizeImage(IMAGE, { psm: 13 })).rejects.toMatchObject({ code: 'ocr_failed' });
+		expect(calls).toHaveLength(1);
+	});
+
 	it('passes the image bytes unchanged', async () => {
 		let received: Buffer | null = null;
 		behaviour = child => {

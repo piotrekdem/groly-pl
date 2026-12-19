@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exifOrientation, jpegSize, orientationTransform, targetSize, toGrayscale } from './imagePrep';
+import { exifOrientation, jpegSize, orientationTransform, rowCrop, targetSize, toGrayscale } from './imagePrep';
 import {
 	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts,
 	type ScanResponse
@@ -29,6 +29,12 @@ describe('image preparation (pure parts)', () => {
 		expect(exifOrientation(jpeg(null))).toBe(1);
 		expect(exifOrientation(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer)).toBe(1);
 		expect(exifOrientation(jpeg(42))).toBe(1);
+	});
+
+	it('cuts a row with half a row around it, inside the picture', () => {
+		expect(rowCrop({ top: 100, height: 30 }, 2000)).toEqual({ top: 85, height: 60 });
+		expect(rowCrop({ top: 2, height: 10 }, 2000)).toEqual({ top: 0, height: 18 });
+		expect(rowCrop({ top: 1990, height: 20 }, 2000)).toEqual({ top: 1980, height: 20 });
 	});
 
 	it('reads the stored JPEG size', () => {

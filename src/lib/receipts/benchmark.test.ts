@@ -5,7 +5,7 @@ import { formatPhotoScores, photoExpectations, runPhotoBenchmark, type PhotoScor
 // The floor every photo must keep: raised by each stage that improves the parser,
 // never lowered without a reason written in the commit.
 const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Partial<Record<'gateOk' | 'totalOk' | 'itemsTotalOk' | 'dateOk' | 'storeOk', boolean>>> = {
-	'photo-leclerc-fr': { items: 17, amounts: 13, totalOk: true, storeOk: true, gateOk: true },
+	'photo-leclerc-fr': { items: 17, amounts: 15, totalOk: true, storeOk: true, gateOk: true },
 	'photo-aravie-fr': { items: 20, amounts: 13, gateOk: true, storeOk: true, totalOk: true },
 	'photo-aravie-fr-creased': { amounts: 11, gateOk: true, storeOk: true },
 	'photo-castorama-fr': { amounts: 3, gateOk: true, storeOk: true, dateOk: true, totalOk: true, itemsTotalOk: true },
@@ -41,7 +41,7 @@ describe('receipt photo benchmark', () => {
 
 	it('keeps no tax ids or phone numbers in the photo fixtures', () => {
 		const files = readdirSync(new URL('./fixtures/', import.meta.url)).filter(file => file.startsWith('photo-') && file.endsWith('.tsv'));
-		expect(files).toHaveLength(5);
+		expect(files).toHaveLength(10);
 		for (const file of files) {
 			const words = readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').split('\n').map(row => row.split('\t')[11] ?? '').join(' ');
 			expect(words, file).not.toMatch(/\d{14}/u);

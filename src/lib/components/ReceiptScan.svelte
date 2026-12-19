@@ -10,7 +10,7 @@
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
-	import { prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
+	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
 		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
@@ -39,6 +39,10 @@
 	let error = $state('');
 	let receipt = $state<EditableReceipt | null>(null);
 	let qrFound = $state(false);
+	/** The prepared photo of the receipt in the preview (single scans only), for pictures of rows to check. */
+	let photo: Blob | null = null;
+	let crops = $state<Record<string, string>>({});
+	let cropping = new Set<string>();
 	let showProblems = $state(false);
 	// Second click needed to save a receipt that does not add up (total or line count).
 	let confirmGate = $state(false);
@@ -118,7 +122,7 @@
 		else if (shared.text) void scanText(shared.text);
 	});
 
-	type ReadResult = { ok: true; receipt: EditableReceipt; qr: PreparedReceiptImage['qr'] } | { ok: false; error: string };
+	type ReadResult = { ok: true; receipt: EditableReceipt; qr: PreparedReceiptImage['qr']; photo?: Blob } | { ok: false; error: string };
 
 	/** Receipt text shared from another app: read as lines on the server, addresses dropped. */
 	async function scanText(text: string) {
@@ -131,7 +135,7 @@
 
 	async function scanFile(file: File) {
 		error = '';
-		openPreview(await readFile(file, step => { phase = step; }));
+		openPreview(await readFile(file, step => { phase = step; }, true));
 	}
 
 	function openPreview(result: ReadResult) {
@@ -142,6 +146,9 @@
 		}
 		receipt = result.receipt;
 		qrFound = result.qr.length > 0;
+		photo = result.photo ?? null;
+		crops = {};
+		cropping = new Set();
 		clientRequestId = newClientRequestId();
 		showProblems = false;
 		confirmGate = false;
@@ -149,7 +156,7 @@
 	}
 
 	/** One file to a draft: local photo preparation and QR reading, then the server reads it. */
-	async function readFile(file: File, onStep: (step: 'preparing' | 'reading') => void = () => {}): Promise<ReadResult> {
+	async function readFile(file: File, onStep: (step: 'preparing' | 'reading') => void = () => {}, keepPhoto = false): Promise<ReadResult> {
 		const email = !isPdfFile(file) && isEmailFile(file);
 		const pdf = isPdfFile(file) || email;
 		if (pdf && file.size > PDF_MAX_BYTES) return { ok: false, error: t.shopping_error_image_too_large };
@@ -172,7 +179,8 @@
 		const link = prepared.qr.find(code => code.kind === 'store_link');
 		const country = fiscal ? 'PL' : link?.kind === 'store_link' ? link.country : null;
 		if (country) form.set('country', country);
-		return requestScan(form, prepared.qr);
+		const result = await requestScan(form, prepared.qr);
+		return result.ok && keepPhoto && !pdf ? { ...result, photo: prepared.blob } : result;
 	}
 
 	async function requestScan(form: FormData, qr: PreparedReceiptImage['qr']): Promise<ReadResult> {
@@ -236,7 +244,21 @@
 		batchStopped = false;
 	}
 
+	// Pictures of the rows to check (yellow, red), cut from the photo on this device.
+	$effect(() => {
+		if (!receipt || !photo) return;
+		const wanted = receipt.lines.filter(line => line.box && lineStatus(line) !== 'ok' && !cropping.has(line.key));
+		if (!wanted.length) return;
+		for (const line of wanted) cropping.add(line.key);
+		const source = photo;
+		cropRows(source, wanted.map(line => line.box!)).then(urls => {
+			if (photo !== source) return;
+			crops = { ...crops, ...Object.fromEntries(wanted.map((line, index) => [line.key, urls[index]])) };
+		}).catch(() => {});
+	});
+
 	function discard() {
+		photo = null;
 		receipt = null;
 		reviewingKey = null;
 		error = '';
@@ -270,6 +292,7 @@
 			return;
 		}
 		receipt = null;
+		photo = null;
 		phase = 'idle';
 		if (reviewingKey && batch) {
 			// A draft from the multi-file report: the report stays open with this entry updated.
@@ -361,6 +384,7 @@
 					{#if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
 					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
 					{:else if line.checked}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
+					{#if status !== 'ok' && crops[line.key]}<img class="scan-crop mb-2" src={crops[line.key]} alt={t.shopping_scan_row_photo} data-testid="scan-row-photo"/>{/if}
 					<label class="mb-1 block text-xs font-medium" for="scan-name-{line.key}">{t.shopping_scan_item_name}</label>
 					<input id="scan-name-{line.key}" class="scan-input" class:scan-invalid={problems.includes('name')} bind:value={line.name} maxlength="160"/>
 					<div class="mt-2 grid grid-cols-3 gap-2">
@@ -414,6 +438,7 @@
 	.scan-card{background:var(--color-surface-container)}
 	.scan-line{background:var(--color-surface);border:1px solid var(--color-outline-variant)}
 	.scan-gate{background:color-mix(in srgb,#d97706 12%,var(--color-surface));border:1px solid #d97706}
+	.scan-crop{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--color-outline-variant)}
 	.scan-line-ok{border-left:4px solid #16a34a}
 	.scan-line-low{border-color:#d97706;border-left-width:4px;background:color-mix(in srgb,#d97706 7%,var(--color-surface))}
 	.scan-line-missing{border-color:var(--color-error);border-left-width:4px;background:color-mix(in srgb,var(--color-error) 6%,var(--color-surface))}

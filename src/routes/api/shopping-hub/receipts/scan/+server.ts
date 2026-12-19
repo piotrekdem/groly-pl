@@ -5,7 +5,9 @@ import { shoppingError } from '#lib/shoppingErrors';
 import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, receiptLinesOf, recognizeImage, type OcrResult } from '#lib/server/ocrEngine';
 import { userProductLocale } from '#lib/server/shoppingProductNames';
 import { extractBarcode, matchReceiptItems } from '#lib/server/receiptMatching';
-import { parseReceiptText } from '#lib/receipts/index';
+import { parseReceiptText, type ReceiptWord } from '#lib/receipts/index';
+import { findPriceColumn } from '#lib/receipts/priceColumn';
+import { STRIP_WHITELIST, applyStripReread, needsStripReread } from '#lib/receipts/stripReread';
 import { PDF_LIMITS, PdfTextError, extractPdfText } from '#lib/server/pdfText';
 import { receiptFileKind } from '#lib/receipts/fileKind';
 import { MAX_SHARED_TEXT, sharedReceiptLines } from '#lib/shareTarget';
@@ -24,7 +26,16 @@ const MAX_UPLOAD_BYTES = Math.max(OCR_LIMITS.maxImageBytes, PDF_LIMITS.maxPdfByt
 type ScanInput = 'pdf' | 'image' | 'email' | 'html' | 'text';
 const LIMIT: Record<Exclude<ScanInput, 'text'>, number> = { pdf: PDF_LIMITS.maxPdfBytes, image: OCR_LIMITS.maxImageBytes, email: EMAIL_LIMITS.maxBytes, html: EMAIL_LIMITS.maxBytes };
 
-type ScanLine = { text: string; confidence: number; height?: number | null };
+type ScanLine = { text: string; confidence: number; height?: number | null; words?: ReceiptWord[] };
+
+/** Rows of an item on the photo (pixels): from the top of its highest word to the bottom of its lowest. */
+function itemBox(lines: ScanLine[], indexes: number[]): { top: number; height: number } | null {
+	const words = indexes.flatMap(index => lines[index]?.words ?? []);
+	if (!words.length) return null;
+	const top = Math.min(...words.map(word => word.top));
+	const bottom = Math.max(...words.map(word => word.top + word.height));
+	return { top, height: bottom - top };
+}
 
 /**
  * POST multipart/form-data { image: File, country?: ISO country code such as 'PL', 'FR', 'DE', 'GB' }.
@@ -70,7 +81,7 @@ export const POST: RequestHandler = async (event) => {
 	try {
 		let lines: ScanLine[];
 		let draft: ReturnType<typeof parseReceiptText>;
-		let ocr: { languages: string[]; durationMs: number } | null = null;
+		let ocr: { languages: string[]; durationMs: number; reread?: boolean } | null = null;
 		let pdf: { pages: number; durationMs: number } | null = null;
 		let email: { source: 'pdf' | 'html' | 'text'; pages?: number } | null = null;
 		if (input === 'text') {
@@ -103,7 +114,22 @@ export const POST: RequestHandler = async (event) => {
 				lines = receiptLinesOf(result.lines);
 				draft = parseReceiptText(lines, { country: draft.country, ocr: true });
 			}
-			ocr = { languages: result.languages, durationMs: result.durationMs };
+			// Amounts missing or not adding up: the price column is read once more, digits only.
+			let reread: boolean | undefined;
+			const column = needsStripReread(draft) ? findPriceColumn(lines) : null;
+			if (column) {
+				const country = forcedCountry ?? draft.country;
+				const strip = await recognizeImage(bytes, { languages: ['eng'], psm: 6, whitelist: STRIP_WHITELIST });
+				const second = applyStripReread(result.lines, draft, column, strip.lines.flatMap(line => line.words),
+					merged => parseReceiptText(receiptLinesOf(merged), { country, ocr: true }));
+				if (second.improved) {
+					draft = second.draft;
+					lines = receiptLinesOf(second.lines);
+				}
+				reread = second.improved;
+				result = { ...result, durationMs: result.durationMs + strip.durationMs };
+			}
+			ocr = { languages: result.languages, durationMs: result.durationMs, ...(reread !== undefined ? { reread } : {}) };
 		}
 		// Transaction, register and terminal numbers identify the receipt, not a product.
 		// The receipt number is a hint against saving it twice, never a product EAN.
@@ -118,7 +144,7 @@ export const POST: RequestHandler = async (event) => {
 		});
 		const matches = matchReceiptItems(db, user!.id, items);
 		return Response.json({
-			draft: { ...draft, items: items.map((item, index) => ({ ...item, match: matches[index] })) },
+			draft: { ...draft, items: items.map((item, index) => ({ ...item, match: matches[index], ...(input === 'image' ? { box: itemBox(lines, item.lines) } : {}) })) },
 			// Text and confidence only: word boxes stay on the server.
 			lines: lines.map(line => ({ text: line.text, confidence: line.confidence })),
 			input,

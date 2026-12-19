@@ -13,17 +13,18 @@ vi.mock('#lib/db', async () => {
 });
 
 // The OCR engine is replaced: tests feed the text Tesseract would return.
-const ocr = vi.hoisted(() => ({ calls: [] as Array<{ bytes: number; languages: string[] }>, results: [] as Array<string[] | Error> }));
+type WordLine = { text: string; confidence: number; words: Array<{ text: string; confidence: number; left: number; top: number; width: number; height: number }> };
+const ocr = vi.hoisted(() => ({ calls: [] as Array<{ bytes: number; languages: string[]; psm?: number; whitelist?: string }>, results: [] as Array<string[] | WordLine[] | Error> }));
 vi.mock('#lib/server/ocrEngine', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/server/ocrEngine')>();
 	return {
 		...original,
-		recognizeImage: async (image: Uint8Array, options: { languages: string[] }) => {
-			ocr.calls.push({ bytes: image.byteLength, languages: options.languages });
+		recognizeImage: async (image: Uint8Array, options: { languages: string[]; psm?: number; whitelist?: string }) => {
+			ocr.calls.push({ bytes: image.byteLength, languages: options.languages, ...(options.psm ? { psm: options.psm } : {}), ...(options.whitelist ? { whitelist: options.whitelist } : {}) });
 			const next = ocr.results.shift();
 			if (!next) throw new Error('no OCR result queued');
 			if (next instanceof Error) throw next;
-			return { lines: next.map(text => ({ text, confidence: 90, words: [] })), languages: options.languages, durationMs: 5 };
+			return { lines: next.map(line => typeof line === 'string' ? { text: line, confidence: 90, words: [] } : line), languages: options.languages, durationMs: 5 };
 		}
 	};
 });
@@ -176,6 +177,30 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		expect(ocr.calls.map(call => call.languages)).toEqual([['pol', 'eng'], ['fra', 'eng']]);
 		expect(body.draft.items[0].name).toBe('LAIT DEMI-ÉCRÉMÉ');
 		expect(body.ocr.durationMs).toBe(10);
+	});
+
+	it('reads the price column again, digits only, when amounts are missing, and sends row boxes', async () => {
+		// Words on a 700 px wide photo: names at x=40, the price column at x=600, one row per 40 px.
+		const word = (text: string, left: number, top: number, confidence = 92) => ({ text, confidence, left, top, width: text.length * 12, height: 24 });
+		const line = (...words: ReturnType<typeof word>[]) => ({ text: words.map(entry => entry.text).join(' '), confidence: Math.round(words.reduce((sum, entry) => sum + entry.confidence, 0) / words.length), words });
+		const rows: Array<[string, string]> = [['CAFE', '3,10'], ['THE', '•'], ['SUCRE', '1,20'], ['SEL', 'a']];
+		const first = [line(word('CARREFOUR', 40, 0)), ...rows.map(([name, amount], index) => line(word(name, 40, 40 + index * 40), word(amount, 600, 40 + index * 40, /\d/u.test(amount) ? 92 : 20))), line(word('TOTAL', 40, 240), word('A', 140, 240), word('PAYER', 180, 240), word('7,40', 600, 240))];
+		const strip = [line(word('3.10', 600, 41)), line(word('2.20', 601, 81)), line(word('1.20', 600, 121)), line(word('0.90', 600, 161)), line(word('7.40', 600, 241))];
+		ocr.results.push(first, strip);
+		const { body } = await scan(alice.session, { image: image(), country: 'FR' });
+		expect(ocr.calls).toEqual([{ bytes: JPEG.length, languages: ['fra', 'eng'] }, { bytes: JPEG.length, languages: ['eng'], psm: 6, whitelist: '0123456789,.-€' }]);
+		expect(body.draft.items.map((item: { name: string; grossPrice: number }) => [item.name, item.grossPrice])).toEqual([['CAFE', 3.1], ['THE', 2.2], ['SUCRE', 1.2], ['SEL', 0.9]]);
+		expect(body.draft.items[1]).toMatchObject({ lowConfidence: true, box: { top: 80, height: 25 } });
+		expect(body.draft.warnings.map((warning: { code: string }) => warning.code)).not.toContain('total_mismatch');
+		expect(body.ocr).toMatchObject({ reread: true, durationMs: 10 });
+		// Word boxes stay on the server.
+		expect(body.lines[0]).toEqual({ text: 'CARREFOUR', confidence: 92 });
+	});
+
+	it('keeps the first reading when the second pass does not read better, and skips it when nothing is missing', async () => {
+		ocr.results.push(['CARREFOUR', 'LAIT 1,15 €', 'TOTAL A PAYER 1,15 €']);
+		await scan(alice.session, { image: image(), country: 'FR' });
+		expect(ocr.calls).toHaveLength(1);
 	});
 
 	it('validates the upload', async () => {

@@ -170,16 +170,26 @@ async function withSlot<T>(task: () => Promise<T>): Promise<T> {
 	}
 }
 
-/** Recognises text on one receipt photo (JPEG or PNG bytes). */
-export async function recognizeImage(image: Uint8Array, options: { languages?: OcrLanguage[]; psm?: number } = {}): Promise<OcrResult> {
+/** Characters a whitelist may hold: digits, letters and the signs of amounts. */
+const WHITELIST = /^[0-9A-Za-z.,\-€]{1,64}$/u;
+
+/**
+ * Recognises text on one receipt photo (JPEG or PNG bytes). `whitelist` limits the
+ * characters Tesseract may read (the second pass over the price column reads digits,
+ * separators and signs only).
+ */
+export async function recognizeImage(image: Uint8Array, options: { languages?: OcrLanguage[]; psm?: number; whitelist?: string } = {}): Promise<OcrResult> {
 	if (!image.byteLength || image.byteLength > OCR_LIMITS.maxImageBytes) throw new OcrError('ocr_failed', 'invalid image size');
+	if (options.whitelist !== undefined && !WHITELIST.test(options.whitelist)) throw new OcrError('ocr_failed', 'invalid whitelist');
+	if (options.psm !== undefined && ![3, 4, 6, 11].includes(options.psm)) throw new OcrError('ocr_failed', 'invalid page mode');
 	const languages = (options.languages?.length ? options.languages : [...OCR_LANGUAGES]).filter(language => (OCR_LANGUAGES as readonly string[]).includes(language));
 	if (!languages.length) throw new OcrError('ocr_failed', 'no language');
 	// psm 4: a single column of text of variable sizes, which suits receipts.
 	const psm = options.psm ?? 4;
 	return withSlot(async () => {
 		const started = Date.now();
-		const result = await runTesseract(['stdin', 'stdout', '-l', languages.join('+'), '--oem', '1', '--psm', String(psm), 'tsv'], image, OCR_LIMITS.timeoutMs);
+		const whitelist = options.whitelist ? ['-c', `tessedit_char_whitelist=${options.whitelist}`] : [];
+		const result = await runTesseract(['stdin', 'stdout', '-l', languages.join('+'), '--oem', '1', '--psm', String(psm), ...whitelist, 'tsv'], image, OCR_LIMITS.timeoutMs);
 		if (result.code !== 0) throw new OcrError('ocr_failed', `exit ${result.code}`);
 		return { lines: parseTesseractTsv(result.stdout), languages, durationMs: Date.now() - started };
 	});

@@ -3,10 +3,12 @@
 // on them (fixtures/photo-expected.json). Used by benchmark.test.ts so that every
 // change to the parser shows how many items, amounts, totals, dates and store
 // names it gets right. Test-only: nothing here runs in the app.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseTesseractTsv, receiptLinesOf } from '#lib/server/ocrEngine';
 import { roundMoney } from '#lib/shoppingMoney';
-import { parseReceiptText, type ParsedReceipt } from './index';
+import { parseReceiptText, type ParsedReceipt, type ReceiptWord } from './index';
+import { findPriceColumn } from './priceColumn';
+import { applyStripReread, needsStripReread } from './stripReread';
 
 export type PhotoExpectation = {
 	description: string;
@@ -57,10 +59,24 @@ export function photoTsv(name: string): string {
 	return readFileSync(fixtureUrl(`${name}.tsv`), 'utf8');
 }
 
-/** Reads a photo fixture the way the scan route reads a photo. */
-export function parsePhoto(name: string): ParsedReceipt {
+/** Words of the second, digits-only pass over the price column (fixtures/<name>.strip.tsv), when recorded. */
+export function photoStripWords(name: string): ReceiptWord[] | null {
+	const url = fixtureUrl(`${name}.strip.tsv`);
+	if (!existsSync(url)) return null;
+	return parseTesseractTsv(readFileSync(url, 'utf8')).flatMap(line => line.words);
+}
+
+/**
+ * Reads a photo fixture the way the scan route reads a photo: the first pass, then,
+ * when the draft needs it and `reread` is on, the second pass over the price column.
+ */
+export function parsePhoto(name: string, reread = true): ParsedReceipt {
 	const lines = parseTesseractTsv(photoTsv(name));
-	return parseReceiptText(receiptLinesOf(lines), { ocr: true });
+	const parse = (input: typeof lines) => parseReceiptText(receiptLinesOf(input), { ocr: true });
+	const draft = parse(lines);
+	const strip = reread ? photoStripWords(name) : null;
+	const column = strip && needsStripReread(draft) ? findPriceColumn(receiptLinesOf(lines)) : null;
+	return strip && column ? applyStripReread(lines, draft, column, strip, parse).draft : draft;
 }
 
 export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoExpectation): PhotoScore {

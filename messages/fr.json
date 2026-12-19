@@ -1280,6 +1280,7 @@
   "shopping_scan_low_confidence": "Lecture incertaine – vérifiez cette ligne",
   "shopping_scan_row_missing": "Montant illisible – recopiez-le depuis le ticket",
   "shopping_scan_row_checked": "Quantité × prix correspond au montant",
+  "shopping_scan_row_photo": "Cette ligne sur la photo du ticket",
   "shopping_scan_add_line": "Ajouter une ligne",
   "shopping_scan_remove_line": "Supprimer la ligne",
   "shopping_scan_items_total": "Total des lignes : {total}",
