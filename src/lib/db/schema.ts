@@ -719,9 +719,12 @@ export const shoppingReceipts = sqliteTable('shopping_receipts', {
 	currency: text('currency').notNull().default('EUR'),
 	source: text('source').notNull().default('manual'),
 	status: text('status').notNull().default('confirmed'),
-	createdAt: integer('created_at').notNull()
+	createdAt: integer('created_at').notNull(),
+	/** Idempotency key sent by the client; a retried save returns the receipt already stored. */
+	clientRequestId: text('client_request_id')
 }, (t) => [
-	index('shopping_receipts_user_date_idx').on(t.userId, t.purchasedAt)
+	index('shopping_receipts_user_date_idx').on(t.userId, t.purchasedAt),
+	uniqueIndex('shopping_receipts_user_client_request_unique').on(t.userId, t.clientRequestId)
 ]);
 
 export const shoppingPriceObservations = sqliteTable('shopping_price_observations', {

@@ -1,0 +1,169 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('#lib/db', async () => {
+	const { default: Database } = await import('better-sqlite3');
+	const { drizzle } = await import('drizzle-orm/better-sqlite3');
+	const { migrate } = await import('drizzle-orm/better-sqlite3/migrator');
+	const schema = await import('#lib/db/schema');
+	const sqlite = new Database(':memory:');
+	sqlite.pragma('foreign_keys = ON');
+	const db = drizzle(sqlite, { schema });
+	migrate(db, { migrationsFolder: './src/lib/db/migrations' });
+	return { db, sqlite };
+});
+
+import { sqlite } from '#lib/db';
+import { createUser, login } from '#lib/auth';
+import * as hubRoute from '../../routes/api/shopping-hub/+server';
+import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
+import * as receiptRoute from '../../routes/api/shopping-hub/receipts/[id]/+server';
+
+function event(session: string, method: string, body?: unknown, params: Record<string, string> = {}) {
+	const url = new URL('/api/shopping-hub/receipts', 'http://localhost');
+	return {
+		params, url, route: { id: null }, locals: {},
+		request: new Request(url, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+		cookies: { get: (key: string) => key === 'session' ? session : undefined, set: () => {}, delete: () => {} },
+		getClientAddress: () => '127.0.0.1'
+	} as never;
+}
+
+let session: string;
+const purchasedAt = Date.UTC(2026, 11, 18, 17, 45);
+const hub = async () => (await hubRoute.GET(event(session, 'GET'))).json();
+const createReceipt = (body: Record<string, unknown>) => receiptsRoute.POST(event(session, 'POST', { storeName: 'Lidl', purchasedAt, ...body }));
+
+let bob: string;
+const asBob = (body: Record<string, unknown>) => receiptsRoute.POST(event(bob, 'POST', { storeName: 'Lidl', purchasedAt, ...body }));
+const json = async (response: Response) => ({ status: response.status, ...(await response.json()) });
+const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+const productId = async (s: string, name: string) => {
+	const { products } = await (await hubRoute.GET(event(s, 'GET'))).json();
+	return products.find((product: { name: string }) => product.name === name).id as string;
+};
+
+beforeEach(async () => {
+	sqlite.exec('DELETE FROM users');
+	await createUser('alice', 'Password123');
+	session = (await login('alice', 'Password123'))!.sessionId;
+	await createUser('bob', 'Password123');
+	bob = (await login('bob', 'Password123'))!.sessionId;
+});
+
+describe('receipt save idempotency (clientRequestId)', () => {
+	const key = '7d2f3c1e-0b4a-4c55-9a3e-5b9f0c2d1e44';
+
+	it('returns the stored receipt when the same save is retried', async () => {
+		const first = await json(await createReceipt({ clientRequestId: key, source: 'ocr', currency: 'PLN', items: [{ name: 'Chleb', price: 4.5 }, { name: 'Mleko', price: 3.2 }] }));
+		expect(first).toMatchObject({ status: 201, total: 7.7, itemCount: 2, source: 'ocr' });
+		const retry = await json(await createReceipt({ clientRequestId: key, source: 'ocr', currency: 'PLN', items: [{ name: 'Chleb', price: 4.5 }, { name: 'Mleko', price: 3.2 }] }));
+		expect(retry).toMatchObject({ status: 200, receiptId: first.receiptId, total: 7.7, itemCount: 2, currency: 'PLN', duplicate: true });
+		expect(count('shopping_receipts')).toBe(1);
+		expect(count('shopping_price_observations')).toBe(2);
+		expect(count('shopping_products')).toBe(2);
+	});
+
+	it('saves receipts without a key every time, and different keys separately', async () => {
+		await createReceipt({ items: [{ name: 'Chleb', price: 4 }] });
+		await createReceipt({ items: [{ name: 'Chleb', price: 4 }] });
+		await createReceipt({ clientRequestId: `${key}-a`, items: [{ name: 'Chleb', price: 4 }] });
+		await createReceipt({ clientRequestId: `${key}-b`, items: [{ name: 'Chleb', price: 4 }] });
+		expect(count('shopping_receipts')).toBe(4);
+	});
+
+	it('scopes the key to the user: the same key from another user creates their own receipt', async () => {
+		const alice = await json(await createReceipt({ clientRequestId: key, items: [{ name: 'Chleb', price: 4 }] }));
+		const other = await json(await asBob({ clientRequestId: key, items: [{ name: 'Ser', price: 9 }] }));
+		expect(other).toMatchObject({ status: 201, total: 9 });
+		expect(other.receiptId).not.toBe(alice.receiptId);
+		expect(other.duplicate).toBeUndefined();
+		const { receipts } = await (await hubRoute.GET(event(bob, 'GET'))).json();
+		expect(receipts.map((receipt: { id: string }) => receipt.id)).toEqual([other.receiptId]);
+	});
+
+	it('does not store anything when a retried key comes with an invalid body', async () => {
+		expect(await json(await createReceipt({ clientRequestId: 'short', items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt', field: 'clientRequestId' });
+		expect(await json(await createReceipt({ clientRequestId: 'zły klucz z spacją', items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt' });
+		expect(count('shopping_receipts')).toBe(0);
+	});
+});
+
+describe('receipt source', () => {
+	it.each(['ocr', 'qr', 'manual'])('stores source %s', async (source) => {
+		const created = await json(await createReceipt({ source, items: [{ name: 'Chleb', price: 4 }] }));
+		expect(created).toMatchObject({ status: 201, source });
+		const { receipts } = await hub();
+		expect(receipts[0]).toMatchObject({ id: created.receiptId, source });
+	});
+
+	it('defaults to manual and rejects unknown sources', async () => {
+		expect(await json(await createReceipt({ items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 201, source: 'manual' });
+		expect(await json(await createReceipt({ source: 'scanner', items: [{ name: 'Chleb', price: 4 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt', field: 'source' });
+		expect(count('shopping_receipts')).toBe(1);
+	});
+});
+
+describe('receipt line productId', () => {
+	it('stores the price on the chosen product even when the name differs', async () => {
+		await createReceipt({ items: [{ name: 'Masło extra', price: 7.99 }] });
+		const butter = await productId(session, 'Masło extra');
+		const created = await json(await createReceipt({ source: 'ocr', items: [{ name: 'MASLO EXTRA 200G', price: 8.49, productId: butter }] }));
+		expect(created.status).toBe(201);
+		const { products } = await hub();
+		expect(products).toHaveLength(1);
+		expect(products[0].priceHistory.map((price: { price: number }) => price.price).sort()).toEqual([7.99, 8.49]);
+	});
+
+	it('attaches a new EAN to the chosen product and rejects an EAN of another product', async () => {
+		await createReceipt({ items: [{ name: 'Chleb', price: 4, barcode: '5900000000017' }, { name: 'Masło', price: 7 }] });
+		const butter = await productId(session, 'Masło');
+		expect((await createReceipt({ items: [{ name: 'MASLO', price: 7, productId: butter, barcode: '5900000000024' }] })).status).toBe(201);
+		const { products } = await hub();
+		expect(products.find((product: { id: string }) => product.id === butter).barcodes).toEqual(['5900000000024']);
+		expect(await json(await createReceipt({ items: [{ name: 'MASLO', price: 7, productId: butter, barcode: '5900000000017' }] }))).toMatchObject({ status: 409, error: 'barcode_conflict', line: 0 });
+	});
+
+	it('rejects another user\'s or a missing productId without storing the receipt', async () => {
+		await asBob({ items: [{ name: 'Ser bob', price: 9 }] });
+		const foreign = await productId(bob, 'Ser bob');
+		expect(await json(await createReceipt({ items: [{ name: 'Chleb', price: 4 }, { name: 'Ser', price: 9, productId: foreign }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', line: 1, field: 'productId' });
+		expect(await json(await createReceipt({ items: [{ name: 'Ser', price: 9, productId: 'missing-product' }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', line: 0, field: 'productId' });
+		expect(await json(await createReceipt({ items: [{ name: 'Ser', price: 9, productId: 42 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', field: 'productId' });
+		const { receipts, products } = await hub();
+		expect(receipts).toHaveLength(0);
+		expect(products).toHaveLength(0);
+		expect(sqlite.prepare('SELECT COUNT(*) AS n FROM shopping_price_observations WHERE product_id = ?').get(foreign)).toEqual({ n: 1 });
+	});
+});
+
+describe('discounted lines', () => {
+	it('stores the price actually paid after the discount, rounded to cents', async () => {
+		const created = await json(await createReceipt({ source: 'ocr', currency: 'PLN', items: [
+			{ name: 'Kawa', price: 24.99, discount: 5 },
+			{ name: 'Ser', price: 0.3, discount: 0.1, quantity: 0.25, unit: 'kg' },
+			{ name: 'Chleb', price: 4 }
+		] }));
+		expect(created).toMatchObject({ status: 201, total: 24.19 });
+		const { products, receipts } = await hub();
+		const paid = Object.fromEntries(products.map((product: { name: string; latestPrice: { price: number; quantity: number } }) => [product.name, product.latestPrice]));
+		expect(paid.Kawa).toMatchObject({ price: 19.99 });
+		expect(paid.Ser).toMatchObject({ price: 0.2, quantity: 0.25 });
+		expect(paid.Chleb).toMatchObject({ price: 4 });
+		expect(receipts[0].total).toBe(24.19);
+	});
+
+	it('keeps the existing date and quantity rules and rejects invalid discounts', async () => {
+		expect(await json(await createReceipt({ items: [{ name: 'Kawa', price: 5, discount: 6 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', field: 'discount' });
+		expect(await json(await createReceipt({ items: [{ name: 'Kawa', price: 5, discount: -1 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line', field: 'discount' });
+		expect(await json(await createReceipt({ items: [{ name: 'Kawa', price: 5, discount: '1' }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line' });
+		expect(await json(await createReceipt({ items: [{ name: 'Kawa', price: 5, discount: 1, quantity: 0 }] }))).toMatchObject({ status: 400, error: 'invalid_receipt_line' });
+		expect(await json(await createReceipt({ purchasedAt: Date.UTC(1999, 0, 1), items: [{ name: 'Kawa', price: 5, discount: 1 }] }))).toMatchObject({ status: 400, error: 'invalid_date' });
+		expect(await json(await createReceipt({ items: [{ name: 'Gratis', price: 5, discount: 5 }] }))).toMatchObject({ status: 201, total: 0 });
+		expect(count('shopping_receipts')).toBe(1);
+	});
+
+	it('applies the discount when an existing receipt is edited', async () => {
+		const { receiptId } = await (await createReceipt({ items: [{ name: 'Kawa', price: 24.99 }] })).json();
+		expect(await json(await receiptRoute.PUT(event(session, 'PUT', { purchasedAt, items: [{ name: 'Kawa', price: 24.99, discount: 2.5 }] }, { id: receiptId })))).toMatchObject({ status: 200, total: 22.49 });
+	});
+});

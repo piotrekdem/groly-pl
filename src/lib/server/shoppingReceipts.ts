@@ -18,15 +18,23 @@ export const RECEIPT_MIN_PURCHASED_AT = Date.UTC(2000, 0, 1);
 /** A purchase may be at most one day in the future (time zones, clock drift). */
 export const RECEIPT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 export const BARCODE_PATTERN = /^\d{8,14}$/;
+/** Client idempotency key: a UUID or another opaque token of safe characters. */
+export const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
+export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr'] as const;
+export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
 
 export type ReceiptLine = {
 	name: string;
 	brand: string | null;
 	barcode: string | null;
 	unit: string | null;
-	/** Amount paid for the whole line, >= 0, rounded to cents. */
+	/** Amount paid for the whole line after its discount, >= 0, rounded to cents. */
 	price: number;
+	/** Discount already subtracted from `price` (0 when none). */
+	discount: number;
 	quantity: number;
+	/** Catalog product chosen by the client (checked against the user's catalog on save). */
+	productId: string | null;
 };
 
 export type ReceiptInput = {
@@ -35,6 +43,9 @@ export type ReceiptInput = {
 	/** null when the client did not send a currency. */
 	currency: ShoppingCurrency | null;
 	lines: ReceiptLine[];
+	/** Idempotency key of a new receipt (POST only); null when not sent. */
+	clientRequestId: string | null;
+	source: ReceiptSource;
 };
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: ShoppingErrorCode; details?: Record<string, unknown> };
@@ -64,6 +75,13 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 		currency = parseShoppingCurrency(input.currency);
 		if (!currency) return fail('invalid_currency');
 	}
+	let clientRequestId: string | null = null;
+	if (input.clientRequestId !== undefined && input.clientRequestId !== null) {
+		if (typeof input.clientRequestId !== 'string' || !CLIENT_REQUEST_ID_PATTERN.test(input.clientRequestId)) return fail('invalid_receipt', { field: 'clientRequestId' });
+		clientRequestId = input.clientRequestId;
+	}
+	const source = input.source === undefined || input.source === null ? 'manual' : input.source;
+	if (!RECEIPT_SOURCES.includes(source as ReceiptSource)) return fail('invalid_receipt', { field: 'source' });
 	const items = input.items;
 	if (!Array.isArray(items) || items.length < 1 || items.length > RECEIPT_MAX_LINES) return fail('invalid_receipt');
 	const lines: ReceiptLine[] = [];
@@ -87,9 +105,20 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 			if (trimmed && !BARCODE_PATTERN.test(trimmed)) return fail('invalid_barcode', { line: index });
 			barcode = trimmed || null;
 		}
-		lines.push({ name, brand: brand.value, barcode, unit: unit.value, price: roundMoney(line.price), quantity });
+		// With a discount, `price` is the amount before it and the line stores what was paid.
+		const discount = line.discount === undefined || line.discount === null ? 0 : line.discount;
+		if (typeof discount !== 'number' || !Number.isFinite(discount) || discount < 0 || roundMoney(discount) > roundMoney(line.price)) return fail('invalid_receipt_line', { line: index, field: 'discount' });
+		let productId: string | null = null;
+		if (line.productId !== undefined && line.productId !== null) {
+			if (typeof line.productId !== 'string' || !line.productId.trim() || line.productId.length > 64) return fail('invalid_receipt_line', { line: index, field: 'productId' });
+			productId = line.productId.trim();
+		}
+		lines.push({
+			name, brand: brand.value, barcode, unit: unit.value,
+			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId
+		});
 	}
-	return { ok: true, value: { storeName, purchasedAt, currency, lines } };
+	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource } };
 }
 
 type Tx = any;
@@ -131,6 +160,23 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 	const catalog: CatalogEntry[] = catalogEntries(tx, userId);
 	let fallbackLocale: ProductNameLocale | null = null;
 	for (const [index, line] of lines.entries()) {
+		if (line.productId) {
+			// Only the user's own catalog: another user's id is treated exactly like a missing one.
+			const chosen = tx.select().from(shoppingProducts)
+				.where(and(eq(shoppingProducts.id, line.productId), eq(shoppingProducts.userId, userId))).get() as Product | undefined;
+			if (!chosen) throw new ShoppingApiError('invalid_receipt_line', 400, { line: index, field: 'productId' });
+			if (line.barcode) {
+				const owner = findProductByBarcode(tx, userId, line.barcode);
+				if (owner && owner.id !== chosen.id) throw new ShoppingApiError('barcode_conflict', 409, { line: index, productId: owner.id, productName: owner.name });
+				if (!owner) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId, productId: chosen.id, barcode: line.barcode, createdAt }).run();
+			}
+			tx.insert(shoppingPriceObservations).values({
+				id: generateId(16), userId, productId: chosen.id, receiptId,
+				storeName, price: line.price, quantity: line.quantity,
+				unit: line.unit ?? chosen.unit, currency, purchasedAt, createdAt
+			}).run();
+			continue;
+		}
 		const byBarcode = line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
 		const byName = byBarcode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null })?.product;
 		if (line.barcode && !byBarcode && byName) {

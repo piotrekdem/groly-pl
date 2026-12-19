@@ -1,0 +1,2 @@
+ALTER TABLE `shopping_receipts` ADD `client_request_id` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `shopping_receipts_user_client_request_unique` ON `shopping_receipts` (`user_id`,`client_request_id`);
