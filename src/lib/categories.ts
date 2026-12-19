@@ -6,6 +6,9 @@ export type Category = {
 import { BRAND_CATEGORIES } from '#lib/brands';
 import { createItemResolver, type ItemResolution } from '#lib/itemResolver';
 import { VISUAL_GROUP_ICONS } from '#lib/itemVisualGroups';
+import { PRODUCT_NAME_LOCALES } from '#lib/productNames/dictionary';
+import { isKnownInLocale, translateProductName } from '#lib/productNames/translate';
+import { relatedProductNamesOf } from '#lib/relatedProductNames.svelte';
 
 type CategoryDef = {
 	key: string;
@@ -418,9 +421,26 @@ export const CATEGORY_LABELS: Record<string, { de: string; en: string; pl: strin
 const categoryByKey = new Map(MANUAL_CATEGORIES.map(c => [c.key, c.category]));
 const validCategoryKeys = new Set(categoryByKey.keys());
 
-const resolve = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY);
+/**
+ * The same product in the other app languages: alternative catalog names first,
+ * then the local dictionary (src/lib/productNames). Runs only for names the rules
+ * do not recognise, so a product known in one language gets the same category in all.
+ */
+export function relatedItemNames(name: string): string[] {
+	const names = [...relatedProductNamesOf(name)];
+	for (const from of PRODUCT_NAME_LOCALES) {
+		if (!isKnownInLocale(name, from)) continue;
+		for (const to of PRODUCT_NAME_LOCALES) {
+			const translated = translateProductName(name, from, to);
+			if (translated && !names.includes(translated)) names.push(translated);
+		}
+	}
+	return names;
+}
 
-/** Pure, deterministic DE/EN/PL resolution. Exported for regression tests. */
+const resolve = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY, { relatedNames: relatedItemNames });
+
+/** Deterministic PL/FR/EN/DE resolution. Exported for regression tests. */
 export function resolveItem(name: string, override?: string | null): ItemResolution {
 	return resolve(name, override);
 }

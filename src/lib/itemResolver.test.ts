@@ -129,7 +129,10 @@ const LEGACY_EXPECTATION_OVERRIDES: Record<string, string> = {
 	[normalizeItemName('vanillezucker')]: 'gewuerze',
 	[normalizeItemName('pizza')]: 'tiefkuehl',
 	[normalizeItemName('eierlikör')]: 'getraenke',
-	[normalizeItemName('peanut butter')]: 'konserven'
+	[normalizeItemName('peanut butter')]: 'konserven',
+	// Dried fruit for baking belongs with the pantry group in every language.
+	[normalizeItemName('rosinen')]: 'gewuerze',
+	[normalizeItemName('raisins')]: 'gewuerze'
 };
 
 function buildLegacyGoldenMatrix(): GoldenCase[] {

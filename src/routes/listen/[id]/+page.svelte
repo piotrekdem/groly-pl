@@ -55,6 +55,7 @@
 	import { checklistProgress, checklistDeleteLabel, currentLang, t, list_items_open, shoppingImportAvailable, shoppingImportDone, shoppingCartPriced, shoppingCartWithoutPrice, shoppingCartUnknownQuantity } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { getCategoryKey } from '#lib/categories';
+	import { setRelatedProductNames } from '#lib/relatedProductNames.svelte';
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
@@ -375,7 +376,10 @@
 			const response = await fetch(`/api/shopping-hub/display-names?listId=${encodeURIComponent(listId ?? '')}`, { cache: 'no-store' });
 			if (!response.ok) return;
 			const result = await response.json() as { entries?: DisplayNameEntry[] };
-			displayNameIndex = buildDisplayNameIndex(Array.isArray(result.entries) ? result.entries : [], catalogNameKey);
+			const entries = Array.isArray(result.entries) ? result.entries : [];
+			displayNameIndex = buildDisplayNameIndex(entries, catalogNameKey);
+			// Categories of items written in another language follow the catalog's other names.
+			setRelatedProductNames(entries);
 		} catch { /* Optional: items then show the text they were added with. */ }
 	}
 

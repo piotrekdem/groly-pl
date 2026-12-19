@@ -1,4 +1,5 @@
 import type { VisualGroup } from '#lib/itemVisualGroups';
+import { normalizeProductText } from '#lib/productText';
 
 export type ResolverSource =
 	| 'override'
@@ -51,6 +52,93 @@ type RuleMatch = {
 };
 
 const CONCEPT_RULES: ConceptRule[] = [
+	// Groups written out in all four app languages (PL, FR, EN, DE), so one product
+	// lands in the same category whatever language the list is written in.
+	{
+		id: 'garlic-clove', categoryKey: 'obst',
+		phrases: ['ząbki czosnku', 'ząbek czosnku', 'gousses d\'ail', 'gousse d\'ail', 'garlic cloves', 'garlic clove', 'knoblauchzehen', 'knoblauchzehe']
+	},
+	{
+		id: 'root-vegetable', categoryKey: 'obst',
+		phrases: [
+			'pietruszka korzeń', 'korzeń pietruszki', 'seler korzeń', 'korzeń selera', 'seler korzeniowy', 'seler naciowy',
+			'racine de persil', 'racines de persil', 'céleri-rave', 'céleri rave', 'céleri branche', 'céleri-branche',
+			'parsley root', 'parsley roots', 'celery root', 'celery stalks',
+			'chrzan korzeń', 'korzeń chrzanu'
+		],
+		headwords: [
+			'pietruszka', 'pietruszki', 'seler', 'selery', 'por', 'pory', 'pasternak', 'pasternaki', 'brukiew', 'topinambur',
+			'céleri', 'poireau', 'poireaux', 'panais', 'rutabaga',
+			'celeriac', 'leek', 'leeks', 'parsnip', 'parsnips', 'swede',
+			'petersilienwurzel', 'petersilienwurzeln', 'knollensellerie', 'staudensellerie', 'sellerie', 'lauch', 'porree', 'pastinake', 'pastinaken', 'steckrübe'
+		],
+		compoundSuffixes: ['wurzel', 'sellerie']
+	},
+	{
+		id: 'fresh-herb-bunch', categoryKey: 'obst',
+		phrases: [
+			'natka pietruszki', 'natka selera', 'świeża bazylia', 'świeża mięta', 'świeży koperek', 'pęczek pietruszki',
+			'persil plat', 'persil frisé', 'persil frais', 'botte de persil', 'coriandre fraîche', 'menthe fraîche', 'basilic frais', 'aneth frais',
+			'fresh parsley', 'flat leaf parsley', 'flat-leaf parsley', 'curly parsley', 'fresh dill', 'fresh coriander', 'fresh mint', 'fresh basil',
+			'glatte petersilie', 'krause petersilie', 'frische petersilie', 'frischer dill', 'frische minze', 'frisches basilikum'
+		],
+		headwords: ['natka', 'koperek', 'szczypiorek', 'kolendra', 'ciboulette', 'aneth', 'cerfeuil', 'chervil', 'kerbel']
+	},
+	{
+		id: 'pickles-preserves', categoryKey: 'konserven',
+		phrases: [
+			'zakwas buraczany', 'zakwas z buraków', 'barszcz kiszony', 'groszek konserwowy', 'kukurydza konserwowa', 'fasola konserwowa',
+			'ogórki kiszone', 'ogórki konserwowe', 'ogórek kiszony', 'kapusta kiszona', 'grzybki marynowane', 'papryka marynowana', 'sos tatarski',
+			'jus de betterave fermenté', 'kvas de betterave', 'petits pois en conserve', 'petit pois en conserve', 'maïs en conserve', 'haricots en conserve',
+			'sauce tartare', 'betterave lacto-fermentée',
+			'beetroot kvass', 'beet kvass', 'canned peas', 'tinned peas', 'pickled cucumbers', 'pickled gherkins', 'pickled beetroot', 'tartar sauce', 'tartare sauce',
+			'rote bete saft fermentiert', 'fermentierter rote bete saft', 'rote bete kwass', 'erbsen aus der dose', 'erbsen in der dose', 'saure gurken', 'eingelegte gurken'
+		],
+		headwords: [
+			'majonez', 'musztarda', 'chrzan', 'keczup', 'kiszonki', 'przetwory', 'konserwowy', 'konserwowa', 'konserwowe',
+			'moutarde', 'cornichon', 'cornichons', 'choucroute', 'raifort', 'conserve', 'conserves',
+			'pickles', 'gherkins', 'sauerkraut', 'horseradish', 'relish', 'kvass',
+			'gewürzgurken', 'essiggurken', 'meerrettich', 'dosenerbsen'
+		],
+		compoundSuffixes: ['senf', 'gurken']
+	},
+	{
+		id: 'baking-pantry', categoryKey: 'gewuerze',
+		phrases: [
+			'pszenica łuskana', 'mak niebieski', 'skórka pomarańczowa', 'kandyzowana skórka pomarańczowa', 'skórka pomarańczowa kandyzowana', 'kandyzowana skórka cytrynowa',
+			'ekstrakt migdałowy', 'ekstrakt waniliowy', 'aromat migdałowy', 'aromat waniliowy', 'olejek migdałowy', 'olejek waniliowy', 'cukier waniliowy',
+			'blé mondé', 'blé décortiqué', 'graines de pavot', 'pavot bleu', 'raisins secs', 'raisin sec',
+			'écorces d\'orange confites', 'écorce d\'orange confite', 'écorces d\'orange', 'zestes d\'orange confits', 'orange confite',
+			'extrait d\'amande', 'extrait d\'amande amère', 'extrait de vanille', 'arôme vanille', 'arôme amande amère',
+			'hulled wheat', 'wheat berries', 'wheat grains', 'poppy seeds', 'poppy seed', 'blue poppy seeds', 'candied orange peel', 'candied lemon peel', 'candied peel',
+			'almond extract', 'bitter almond extract', 'vanilla extract', 'vanilla essence',
+			'bittermandel aroma', 'vanille extrakt', 'mandel extrakt'
+		],
+		headwords: [
+			'pszenica', 'mak', 'rodzynki', 'rodzynek', 'bakalie', 'sułtanki', 'aromat', 'ekstrakt',
+			'arôme', 'extrait', 'aroma', 'extract', 'extrakt',
+			'blé', 'pavot',
+			'raisins', 'sultanas',
+			'weizenkörner', 'blaumohn', 'mohn', 'rosinen', 'sultaninen', 'orangeat', 'zitronat', 'mandelextrakt', 'vanilleextrakt', 'bittermandelaroma', 'backaroma'
+		],
+		compoundSuffixes: ['aroma', 'extrakt']
+	},
+	{
+		id: 'dried-spice', categoryKey: 'gewuerze',
+		phrases: [
+			'liść laurowy', 'liście laurowe', 'ziele angielskie', 'anyż gwiaździsty', 'goździki przyprawa',
+			'feuille de laurier', 'feuilles de laurier', 'piment de la jamaïque', 'clous de girofle', 'clou de girofle', 'anis étoilé', 'quatre-épices',
+			'bay leaf', 'bay leaves', 'star anise', 'whole cloves', 'ground cloves',
+			'lorbeer blatt', 'piment körner', 'gewürz nelken'
+		],
+		headwords: [
+			'majeranek', 'goździki', 'goździk', 'anyż', 'lubczyk', 'cząber',
+			'laurier', 'marjolaine', 'girofle', 'badiane', 'sarriette',
+			'allspice', 'marjoram', 'cloves', 'savory',
+			'lorbeerblatt', 'lorbeerblätter', 'lorbeer', 'piment', 'pimentkörner', 'majoran', 'gewürznelken', 'nelken', 'sternanis', 'bohnenkraut', 'liebstöckel'
+		],
+		compoundSuffixes: ['nelken']
+	},
 
 
 	// Polish names also resolve to the existing product-specific pictograms.
@@ -420,24 +508,38 @@ export function normalizeItemName(value: string): string {
 		.replace(/\s+/g, ' ');
 }
 
-function normalizeList(values: string[] | undefined): string[] {
-	return [...new Set((values ?? []).map(normalizeItemName).filter(Boolean))]
+/**
+ * Second key for the same text: `normalizeProductText` folding (ä -> a, ł -> l), so
+ * "Gewurznelken" typed without umlauts and "Gewürznelken" meet, whatever the language.
+ */
+export function foldedItemName(value: string): string {
+	return normalizeItemName(normalizeProductText(value));
+}
+
+function normalizeList(values: string[] | undefined, normalize: (value: string) => string = normalizeItemName): string[] {
+	return [...new Set((values ?? []).map(normalize).filter(Boolean))]
 		.sort((a, b) => b.length - a.length || a.localeCompare(b));
 }
 
-const COMPILED_RULES: CompiledRule[] = CONCEPT_RULES.map(rule => ({
-	...rule,
-	phrases: normalizeList(rule.phrases),
-	headwords: normalizeList(rule.headwords),
-	compoundSuffixes: normalizeList(rule.compoundSuffixes),
-	words: normalizeList(rule.words)
-}));
+function compileRules(normalize: (value: string) => string): CompiledRule[] {
+	return CONCEPT_RULES.map(rule => ({
+		...rule,
+		phrases: normalizeList(rule.phrases, normalize),
+		headwords: normalizeList(rule.headwords, normalize),
+		compoundSuffixes: normalizeList(rule.compoundSuffixes, normalize),
+		words: normalizeList(rule.words, normalize)
+	}));
+}
 
-const FLAVOR_HEADWORDS = new Set(normalizeList([
+const COMPILED_RULES: CompiledRule[] = compileRules(normalizeItemName);
+const FOLDED_RULES: CompiledRule[] = compileRules(foldedItemName);
+
+const FLAVOR_WORDS = [
 	'schokolade', 'chocolate', 'kakao', 'cocoa', 'vanille', 'vanilla', 'zimt', 'cinnamon',
 	'karamell', 'caramel', 'honig', 'honey', 'zucker', 'sugar', 'salz', 'salt', 'pfeffer', 'pepper',
 	'suess', 'suesses', 'sweet', 'sweets'
-]));
+];
+const FLAVOR_HEADWORDS = new Set([...normalizeList(FLAVOR_WORDS), ...normalizeList(FLAVOR_WORDS, foldedItemName)]);
 
 function isModifierMatch(match: RuleMatch): boolean {
 	if (match.source === 'compound') return false;
@@ -448,9 +550,9 @@ function containsPhrase(normalized: string, phrase: string): boolean {
 	return (` ${normalized} `).includes(` ${phrase} `);
 }
 
-function bestPhraseMatch(normalized: string): RuleMatch | null {
+function bestPhraseMatch(rules: CompiledRule[], normalized: string): RuleMatch | null {
 	let best: RuleMatch | null = null;
-	for (const rule of COMPILED_RULES) {
+	for (const rule of rules) {
 		for (const phrase of rule.phrases) {
 			if (!containsPhrase(normalized, phrase)) continue;
 			if (!best || phrase.length > best.matched.length) {
@@ -461,12 +563,12 @@ function bestPhraseMatch(normalized: string): RuleMatch | null {
 	return best;
 }
 
-function bestHeadwordMatch(tokens: string[]): RuleMatch | null {
+function bestHeadwordMatch(rules: CompiledRule[], tokens: string[]): RuleMatch | null {
 	let modifierFallback: RuleMatch | null = null;
 	for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex--) {
 		const token = tokens[tokenIndex];
 		let best: RuleMatch | null = null;
-		for (const rule of COMPILED_RULES) {
+		for (const rule of rules) {
 			for (const headword of rule.headwords) {
 				if (token !== headword) continue;
 				if (!best || headword.length > best.matched.length) {
@@ -487,10 +589,10 @@ function bestHeadwordMatch(tokens: string[]): RuleMatch | null {
 	return modifierFallback;
 }
 
-function bestWordMatch(tokens: string[]): RuleMatch | null {
+function bestWordMatch(rules: CompiledRule[], tokens: string[]): RuleMatch | null {
 	let best: RuleMatch | null = null;
 	for (let tokenIndex = tokens.length - 1; tokenIndex >= 0; tokenIndex--) {
-		for (const rule of COMPILED_RULES) {
+		for (const rule of rules) {
 			for (const word of rule.words) {
 				if (tokens[tokenIndex] !== word) continue;
 				if (!best || word.length > best.matched.length) {
@@ -512,29 +614,43 @@ function asResolution(match: RuleMatch): ItemResolution {
 	};
 }
 
+/** Words that join alternatives in a list entry: "majeranek lub tymianek", "persil ou coriandre". */
+const ALTERNATIVE_SEPARATOR = / (?:lub|albo|ou|or|oder) /u;
+
+export type ItemResolverOptions = {
+	/**
+	 * Other names of the same product (alternative catalog names, dictionary
+	 * translations), tried only when the name itself is not recognised.
+	 */
+	relatedNames?: (name: string) => string[];
+};
+
 export function createItemResolver(
 	categories: ResolverCategory[],
 	brandCategories: Record<string, string>,
-	defaultKey = 'default'
+	defaultKey = 'default',
+	options: ItemResolverOptions = {}
 ): (name: string, override?: string | null) => ItemResolution {
 	const validCategoryKeys = new Set([...categories.map(category => category.key), defaultKey]);
-	const hints = categories.flatMap((category, categoryIndex) =>
+	const compileHints = (normalize: (value: string) => string) => categories.flatMap((category, categoryIndex) =>
 		category.key === defaultKey
 			? []
 			: category.keywords.map(keyword => ({
 				categoryKey: category.key,
 				categoryIndex,
-				keyword: normalizeItemName(keyword)
+				keyword: normalize(keyword)
 			})).filter(hint => hint.keyword.length > 0)
 	);
+	const hints = compileHints(normalizeItemName);
+	const foldedHints = compileHints(foldedItemName);
 	const brands = Object.entries(brandCategories)
 		.map(([brand, categoryKey]) => ({ brand: normalizeItemName(brand), categoryKey }))
 		.filter(entry => entry.brand.length > 0 && validCategoryKeys.has(entry.categoryKey))
 		.sort((a, b) => b.brand.length - a.brand.length || a.brand.localeCompare(b.brand));
 
-	function bestHint(normalized: string, tokens: string[]): ItemResolution | null {
+	function bestHint(list: typeof hints, normalized: string, tokens: string[]): ItemResolution | null {
 		let best: (typeof hints)[number] | null = null;
-		for (const hint of hints) {
+		for (const hint of list) {
 			const matched = hint.keyword.includes(' ')
 				? containsPhrase(normalized, hint.keyword)
 				: tokens.some(token => token === hint.keyword || (hint.keyword.length >= 5 && token.startsWith(hint.keyword)));
@@ -563,28 +679,59 @@ export function createItemResolver(
 		} : null;
 	}
 
-	return (name: string, override?: string | null): ItemResolution => {
-		const normalized = normalizeItemName(name);
+	/** Rules, then keyword hints, for one normalisation of the text; null when nothing matches. */
+	function match(rules: CompiledRule[], hintList: typeof hints, normalized: string): ItemResolution | null {
 		const tokens = normalized ? normalized.split(' ') : [];
-		const phrase = bestPhraseMatch(normalized);
+		const phrase = bestPhraseMatch(rules, normalized);
 		const phraseIsModifier = phrase ? isModifierMatch(phrase) : false;
-		const headword = !phrase || phraseIsModifier ? bestHeadwordMatch(tokens) : null;
+		const headword = !phrase || phraseIsModifier ? bestHeadwordMatch(rules, tokens) : null;
 		const structuralMatch = phrase && !phraseIsModifier
 			? phrase
 			: headword && !isModifierMatch(headword)
 				? headword
 				: phrase ?? headword;
-		const word = structuralMatch ? null : bestWordMatch(tokens);
-		const base =
-			(structuralMatch ? asResolution(structuralMatch) : null) ??
+		const word = structuralMatch ? null : bestWordMatch(rules, tokens);
+		return (structuralMatch ? asResolution(structuralMatch) : null) ??
 			(word ? asResolution(word) : null) ??
-			bestHint(normalized, tokens) ??
-			brandMatch(normalized) ?? {
-				conceptId: 'unknown',
-				categoryKey: defaultKey,
-				source: 'fallback' as const,
-				confidence: 'low' as const
-			};
+			bestHint(hintList, normalized, tokens);
+	}
+
+	/** The text as written first; then folded with normalizeProductText. */
+	function recognise(text: string): ItemResolution | null {
+		return match(COMPILED_RULES, hints, normalizeItemName(text)) ?? match(FOLDED_RULES, foldedHints, foldedItemName(text));
+	}
+
+	/** "A lub B", "A ou B": the first alternative that is recognised decides. */
+	function recogniseWithAlternatives(text: string): ItemResolution | null {
+		const spaced = ` ${normalizeProductText(text)} `;
+		if (ALTERNATIVE_SEPARATOR.test(spaced)) {
+			for (const part of normalizeProductText(text).split(ALTERNATIVE_SEPARATOR)) {
+				const resolved = part.trim() ? recognise(part) : null;
+				if (resolved) return resolved;
+			}
+		}
+		return recognise(text);
+	}
+
+	return (name: string, override?: string | null): ItemResolution => {
+		const normalized = normalizeItemName(name);
+		// A brand name ("Persil") keeps its brand category; otherwise, when the name
+		// is not recognised, the same product under another name decides (another
+		// app language, an alternative catalog name).
+		let base = recogniseWithAlternatives(name) ?? brandMatch(normalized);
+		if (!base && options.relatedNames) {
+			for (const related of options.relatedNames(name)) {
+				if (normalizeItemName(related) === normalized) continue;
+				base = recogniseWithAlternatives(related);
+				if (base) break;
+			}
+		}
+		base ??= {
+			conceptId: 'unknown',
+			categoryKey: defaultKey,
+			source: 'fallback' as const,
+			confidence: 'low' as const
+		};
 
 		if (!override || !validCategoryKeys.has(override)) return base;
 		return { ...base, categoryKey: override, source: 'override', confidence: 'high' };
