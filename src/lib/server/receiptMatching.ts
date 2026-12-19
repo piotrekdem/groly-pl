@@ -5,6 +5,7 @@ import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matche
 import { catalogEntries, type CatalogEntry } from '#lib/server/shoppingProductNames';
 import { BARCODE_PATTERN, findProductByBarcode } from '#lib/server/shoppingReceipts';
 import { catalogNameKey } from '#lib/shoppingVoiceParser';
+import { isValidGtin } from '#lib/receipts/qr';
 
 type Tx = any;
 
@@ -12,10 +13,15 @@ export type ReceiptMatchVia = 'barcode' | 'name' | 'alias';
 export type ReceiptMatch = { productId: string; productName: string; via: ReceiptMatchVia };
 export type ReceiptMatchInput = { name: string; barcode?: string | null };
 
-/** An EAN printed inside an OCR line ("MLEKO 5900512300016 3,49C"); returns the code and the name without it. */
-export function extractBarcode(name: string): { name: string; barcode: string | null } {
+/**
+ * An EAN printed inside an OCR line ("MLEKO 5900512300016 3,49C"); returns the code and
+ * the name without it. Only a code with a valid GS1 check digit counts, and never one
+ * of the receipt-level identifiers (transaction, register or terminal numbers, links).
+ */
+export function extractBarcode(name: string, receiptIds: ReadonlySet<string> = new Set()): { name: string; barcode: string | null } {
+	if (/https?:|www\./iu.test(name)) return { name, barcode: null };
 	const match = name.match(/(?<!\d)(\d{8}|\d{12,14})(?!\d)/u);
-	if (!match || !BARCODE_PATTERN.test(match[1])) return { name, barcode: null };
+	if (!match || !BARCODE_PATTERN.test(match[1]) || !isValidGtin(match[1]) || receiptIds.has(match[1])) return { name, barcode: null };
 	return { name: name.replace(match[0], ' ').replace(/\s{2,}/g, ' ').trim(), barcode: match[1] };
 }
 

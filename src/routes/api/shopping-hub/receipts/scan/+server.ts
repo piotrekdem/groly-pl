@@ -6,6 +6,7 @@ import { OCR_LIMITS, OcrError, ocrLanguagesFor, recognizeImage, type OcrLanguage
 import { userProductLocale } from '#lib/server/shoppingProductNames';
 import { extractBarcode, matchReceiptItems } from '#lib/server/receiptMatching';
 import { parseReceiptText, type ReceiptCountry } from '#lib/receipts/index';
+import { receiptIdentifiers } from '#lib/receipts/qr';
 
 // Multipart overhead allowed on top of the image itself.
 const FORM_OVERHEAD_BYTES = 64 * 1024;
@@ -65,8 +66,10 @@ export const POST: RequestHandler = async (event) => {
 			lines = ocr.lines.map(line => ({ text: line.text, confidence: line.confidence }));
 			draft = parseReceiptText(lines, { country: draft.country });
 		}
+		// Transaction, register and terminal numbers identify the receipt, not a product.
+		const receiptIds = receiptIdentifiers(lines);
 		const items = draft.items.map(item => {
-			const { name, barcode } = extractBarcode(item.name);
+			const { name, barcode } = extractBarcode(item.name, receiptIds);
 			return { ...item, name, barcode };
 		});
 		const matches = matchReceiptItems(db, user!.id, items);

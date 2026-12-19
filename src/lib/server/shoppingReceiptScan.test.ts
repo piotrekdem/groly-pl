@@ -80,7 +80,7 @@ const createProduct = async (who: Account, body: Record<string, unknown>) =>
 	(await hubRoute.POST(jsonEvent(who.session, '/api/shopping-hub', 'POST', body))).json();
 
 const POLISH = ['Biedronka', '2026-12-18 19:22', 'PARAGON FISKALNY', 'MLEKO 3,2% 1L 2 x3,49 6,98C', 'LAIT 2,50C', 'MASLO EXTRA 200G 7,99A',
-	'CHLEB 5900000000017 4,99C', 'PIEROGI RUSKIE 12,99C', 'SUMA PLN 35,45'];
+	'CHLEB 5900000000015 4,99C', 'PIEROGI RUSKIE 12,99C', 'SUMA PLN 35,45'];
 
 let alice: Account;
 let bob: Account;
@@ -98,7 +98,7 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		await createProduct(alice, { name: 'Mleko 3,2% 1L' });
 		const butter = await createProduct(alice, { name: 'Masło extra 200g' });
 		const milk = await createProduct(alice, { name: 'Mleko' });
-		const bread = await createProduct(alice, { name: 'Chleb żytni', barcode: '5900000000017' });
+		const bread = await createProduct(alice, { name: 'Chleb żytni', barcode: '5900000000015' });
 		await namesRoute.PUT(jsonEvent(alice.session, '/api/shopping-hub/names', 'PUT', { productId: milk.id, locale: 'fr', name: 'Lait' }));
 		ocr.results.push(POLISH);
 
@@ -111,7 +111,7 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 			['MLEKO 3,2% 1L', null, 'name', 'Mleko 3,2% 1L'],
 			['LAIT', null, 'alias', 'Mleko'],
 			['MASLO EXTRA 200G', null, 'name', 'Masło extra 200g'],
-			['CHLEB', '5900000000017', 'barcode', 'Chleb żytni'],
+			['CHLEB', '5900000000015', 'barcode', 'Chleb żytni'],
 			['PIEROGI RUSKIE', null, null, null]
 		]);
 		expect(body.draft.items[2].match.productId).toBe(butter.id);
@@ -130,7 +130,7 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 	});
 
 	it('matches only the requester\'s own catalog', async () => {
-		await createProduct(bob, { name: 'Mleko 3,2% 1L', barcode: '5900000000017' });
+		await createProduct(bob, { name: 'Mleko 3,2% 1L', barcode: '5900000000015' });
 		ocr.results.push(POLISH);
 		const { body } = await scan(alice.session, { image: image() });
 		expect(body.draft.items.every((item: { match: unknown }) => item.match === null)).toBe(true);
