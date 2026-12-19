@@ -1421,5 +1421,17 @@
   "recipe_sources_check_blocked": "Tego adresu nie można sprawdzić: to adres lokalny, prywatny albo nieprawidłowy.",
   "recipe_sources_check_busy": "Za dużo sprawdzeń naraz. Spróbuj ponownie za minutę.",
   "recipe_sources_exists": "Ten serwis jest już na liście.",
-  "recipe_sources_save_failed": "Nie udało się zapisać serwisu. Spróbuj ponownie."
+  "recipe_sources_save_failed": "Nie udało się zapisać serwisu. Spróbuj ponownie.",
+  "recipe_import_mode": "Sposób importu",
+  "recipe_import_mode_url": "Adres",
+  "recipe_import_mode_file": "Plik HTML",
+  "recipe_import_mode_text": "Tekst",
+  "recipe_import_file_hint": "Wybierz zapisaną stronę z przepisem (.html) albo plik tekstowy. Plik jest czytany na serwerze Groly bez otwierania linków i bez pobierania zdjęć.",
+  "recipe_import_file_button": "Wybierz plik",
+  "recipe_import_text_placeholder": "Wklej przepis: tytuł, składniki i sposób przygotowania",
+  "recipe_import_text_hint": "Rozpoznawane są nagłówki po polsku, francusku, angielsku i niemiecku, np. „Składniki” i „Przygotowanie”.",
+  "recipe_import_text_button": "Odczytaj przepis",
+  "recipe_import_local_no_recipe": "Nie znaleziono przepisu. Sprawdź, czy tekst ma składniki albo kroki przygotowania.",
+  "recipe_import_local_too_large": "Plik albo tekst jest za duży (najwyżej 2 MB).",
+  "recipe_import_local_unsupported": "Wybierz plik .html albo plik tekstowy."
 }

@@ -1421,5 +1421,17 @@
   "recipe_sources_check_blocked": "Diese Adresse kann nicht geprüft werden: Sie ist lokal, privat oder ungültig.",
   "recipe_sources_check_busy": "Zu viele Prüfungen auf einmal. Versuch es in einer Minute noch einmal.",
   "recipe_sources_exists": "Diese Seite ist schon in der Liste.",
-  "recipe_sources_save_failed": "Die Seite konnte nicht gespeichert werden. Versuch es noch einmal."
+  "recipe_sources_save_failed": "Die Seite konnte nicht gespeichert werden. Versuch es noch einmal.",
+  "recipe_import_mode": "Importieren aus",
+  "recipe_import_mode_url": "Adresse",
+  "recipe_import_mode_file": "HTML-Datei",
+  "recipe_import_mode_text": "Text",
+  "recipe_import_file_hint": "Wähle eine gespeicherte Rezeptseite (.html) oder eine Textdatei. Die Datei wird auf dem Groly-Server gelesen, ohne Links zu öffnen oder Bilder zu laden.",
+  "recipe_import_file_button": "Datei wählen",
+  "recipe_import_text_placeholder": "Rezept einfügen: Titel, Zutaten und Zubereitung",
+  "recipe_import_text_hint": "Überschriften auf Polnisch, Französisch, Englisch und Deutsch werden erkannt, z. B. „Zutaten“ und „Zubereitung“.",
+  "recipe_import_text_button": "Rezept lesen",
+  "recipe_import_local_no_recipe": "Kein Rezept gefunden. Prüfe, ob der Text Zutaten oder Arbeitsschritte enthält.",
+  "recipe_import_local_too_large": "Datei oder Text ist zu groß (höchstens 2 MB).",
+  "recipe_import_local_unsupported": "Wähle eine .html-Datei oder eine Textdatei."
 }

@@ -1421,5 +1421,17 @@
   "recipe_sources_check_blocked": "This address cannot be checked: it is local, private or invalid.",
   "recipe_sources_check_busy": "Too many checks at once. Try again in a minute.",
   "recipe_sources_exists": "This site is already on the list.",
-  "recipe_sources_save_failed": "The site could not be saved. Try again."
+  "recipe_sources_save_failed": "The site could not be saved. Try again.",
+  "recipe_import_mode": "Import from",
+  "recipe_import_mode_url": "Address",
+  "recipe_import_mode_file": "HTML file",
+  "recipe_import_mode_text": "Text",
+  "recipe_import_file_hint": "Choose a saved recipe page (.html) or a text file. The file is read on the Groly server without opening links or downloading pictures.",
+  "recipe_import_file_button": "Choose file",
+  "recipe_import_text_placeholder": "Paste the recipe: title, ingredients and method",
+  "recipe_import_text_hint": "Section headings in Polish, French, English and German are recognised, e.g. “Ingredients” and “Method”.",
+  "recipe_import_text_button": "Read recipe",
+  "recipe_import_local_no_recipe": "No recipe found. Check that the text has ingredients or steps.",
+  "recipe_import_local_too_large": "The file or text is too large (2 MB at most).",
+  "recipe_import_local_unsupported": "Choose an .html file or a text file."
 }

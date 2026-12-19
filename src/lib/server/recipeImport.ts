@@ -1,5 +1,7 @@
 import { parsePublicRecipeUrl } from './recipeImportSecurity';
 import { findRecipeInMicrodata } from './recipeImportMicrodata';
+import { parseRecipeFromPageText } from './recipeImportHtml';
+import { LINK_WORD, isKnownUnit, leadingMultiWordUnit } from '#lib/recipeIngredientParser';
 
 export type ImportedIngredient = {
 	amount: string | null;
@@ -234,11 +236,15 @@ export function parseIngredient(raw: string): ImportedIngredient {
 	const number = String.raw`(?:\d+(?:[.,]\d+)?(?:\s+\d+\s*\/\s*\d+|\s*${vulgarFraction})?|\d+\s*\/\s*\d+|${vulgarFraction})`;
 	const leading = text.match(new RegExp(`^(${number}(?:\\s*[–-]\\s*${number})?)\\s*([\\p{L}µμ]+\\.?)?\\s+(.+)$`, 'u'));
 	if (leading) {
-		return {
-			amount: leading[1]?.trim() || null,
-			unit: cleanText(leading[2]?.replace(/\.$/, '') ?? '') || null,
-			name: cleanText(leading[3] ?? text) || text
-		};
+		const amount = leading[1]?.trim() || null;
+		// "2 c. à soupe d'huile", "1 cuillère à café de sel"
+		const multi = leadingMultiWordUnit(text.slice(leading[1].length).trim());
+		if (multi && multi.rest) return { amount, unit: multi.unit, name: cleanText(multi.rest) || multi.rest };
+		const word = leading[2]?.replace(/\.$/, '') ?? '';
+		// Only a known unit is a unit: "2 gros oeufs" keeps "gros" in the name.
+		if (word && !isKnownUnit(word)) return { amount, unit: null, name: cleanText(`${leading[2]} ${leading[3]}`) || text };
+		const name = (leading[3] ?? text).replace(LINK_WORD, '');
+		return { amount, unit: cleanText(word) || null, name: cleanText(name) || text };
 	}
 
 	// Some sites place the quantity after the ingredient name. Accept only known
@@ -324,7 +330,12 @@ export function parseRecipeHtml(html: string, baseUrl?: string): ImportedRecipe 
 		if (schema) break;
 	}
 	if (!schema) schema = findRecipeInMicrodata(html);
-	if (!schema) return null;
+	if (!schema) {
+		// No recipe markup: the page's own headings ("Składniki", "Ingrédients", "Zutaten"…).
+		const fromText = parseRecipeFromPageText(html);
+		if (!fromText || !fromText.ingredients.length) return null;
+		return { ...fromText, imageUrl: extractMetadataImage(html, baseUrl), ingredients: fromText.ingredients.map(item => ({ ...item, name: cleanText(item.name) || item.name })) };
+	}
 	const jsonLdIndex = buildJsonLdIndex(blocks, baseUrl);
 
 	const title = normalizeText(schema.name);

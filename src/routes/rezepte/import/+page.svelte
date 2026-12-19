@@ -110,6 +110,52 @@
 		loading = false;
 	}
 
+	// Local import: a saved HTML page or pasted text, read on the server without any request.
+	let mode = $state<'url' | 'file' | 'text'>('url');
+	let pastedText = $state('');
+	let fileInput = $state<HTMLInputElement | null>(null);
+
+	function localImportError(code: string | undefined): string {
+		return code === 'NO_RECIPE_FOUND' ? t.recipe_import_local_no_recipe
+			: code === 'FILE_TOO_LARGE' || code === 'TEXT_TOO_LONG' ? t.recipe_import_local_too_large
+			: code === 'UNSUPPORTED_FILE' ? t.recipe_import_local_unsupported
+			: t.recipe_import_failed;
+	}
+
+	async function importLocal(body: FormData) {
+		loading = true;
+		error = '';
+		parsed = null;
+		category = { categoryId: null };
+		try {
+			const res = await fetch('/api/recipes/import/local', { method: 'POST', body });
+			const data = await res.json().catch(() => ({ error: 'IMPORT_FAILED' }));
+			if (res.ok) parsed = data;
+			else error = localImportError(data.error);
+		} catch {
+			error = t.recipe_import_connection_error;
+		}
+		loading = false;
+	}
+
+	async function onRecipeFile(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		if (file.size > 2 * 1024 * 1024) { error = t.recipe_import_local_too_large; return; }
+		const form = new FormData();
+		form.set('file', file);
+		await importLocal(form);
+	}
+
+	async function importText() {
+		if (!pastedText.trim()) return;
+		const form = new FormData();
+		form.set('text', pastedText);
+		await importLocal(form);
+	}
+
 	async function saveRecipe() {
 		if (!parsed || saving || !categoryValid) return;
 		saving = true;
@@ -234,7 +280,28 @@
 				</div>
 			{/if}
 
+			<!-- How to import: a web address, a saved HTML page or pasted text -->
+			{#if !parsed}
+				<div class="flex gap-1.5" role="tablist" aria-label={t.recipe_import_mode}>
+					{#each [['url', t.recipe_import_mode_url], ['file', t.recipe_import_mode_file], ['text', t.recipe_import_mode_text]] as [value, label] (value)}
+						<button type="button" role="tab" aria-selected={mode === value} onclick={() => { mode = value as typeof mode; error = ''; }}
+							class="flex-1 py-2 rounded-xl text-xs font-semibold"
+							style="background-color: {mode === value ? 'var(--color-primary)' : 'var(--color-surface-container)'}; color: {mode === value ? 'var(--color-on-primary)' : 'var(--color-on-surface-variant)'}">{label}</button>
+					{/each}
+				</div>
+			{/if}
+			<input bind:this={fileInput} type="file" class="hidden" accept=".html,.htm,.txt,text/html,text/plain" onchange={onRecipeFile} aria-label={t.recipe_import_mode_file} />
+			{#if !parsed && mode === 'file'}
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.recipe_import_file_hint}</p>
+			{:else if !parsed && mode === 'text'}
+				<label class="sr-only" for="recipe-text">{t.recipe_import_mode_text}</label>
+				<textarea id="recipe-text" bind:value={pastedText} maxlength="100000" rows="9" placeholder={t.recipe_import_text_placeholder}
+					class="w-full rounded-2xl px-4 py-3 text-sm outline-none resize-y" style="background-color: var(--color-surface-container); color: var(--color-on-surface)"></textarea>
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.recipe_import_text_hint}</p>
+			{/if}
+
 			<!-- URL input -->
+			{#if mode === 'url'}
 			<div class="flex gap-2">
 				<div class="flex-1 flex items-center px-4 rounded-2xl"
 				     style="background-color: var(--color-surface-container); height: 44px">
@@ -263,6 +330,7 @@
 					style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant); height: 44px"
 				>{t.recipe_import_paste}</button>
 			</div>
+			{/if}
 
 		</div>
 
@@ -279,8 +347,8 @@
 				</button>
 			{:else}
 				<button
-					onclick={importUrl}
-					disabled={!url.trim() || loading}
+					onclick={() => mode === 'url' ? importUrl() : mode === 'text' ? importText() : fileInput?.click()}
+					disabled={(mode === 'url' ? !url.trim() : mode === 'text' ? !pastedText.trim() : false) || loading}
 					class="w-full py-3 rounded-2xl font-semibold text-sm disabled:opacity-40 active:opacity-70 transition-opacity"
 					style="background-color: var(--color-primary); color: var(--color-on-primary)"
 				>
@@ -290,7 +358,7 @@
 							{t.recipe_import_loading}
 						</div>
 					{:else}
-						{t.recipe_import_button}
+						{mode === 'file' ? t.recipe_import_file_button : mode === 'text' ? t.recipe_import_text_button : t.recipe_import_button}
 					{/if}
 				</button>
 			{/if}

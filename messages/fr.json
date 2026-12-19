@@ -1421,5 +1421,17 @@
   "recipe_sources_check_blocked": "Cette adresse ne peut pas être vérifiée : elle est locale, privée ou incorrecte.",
   "recipe_sources_check_busy": "Trop de vérifications à la fois. Réessayez dans une minute.",
   "recipe_sources_exists": "Ce site est déjà dans la liste.",
-  "recipe_sources_save_failed": "Impossible d'enregistrer le site. Réessayez."
+  "recipe_sources_save_failed": "Impossible d'enregistrer le site. Réessayez.",
+  "recipe_import_mode": "Mode d'import",
+  "recipe_import_mode_url": "Adresse",
+  "recipe_import_mode_file": "Fichier HTML",
+  "recipe_import_mode_text": "Texte",
+  "recipe_import_file_hint": "Choisissez une page de recette enregistrée (.html) ou un fichier texte. Le fichier est lu sur le serveur Groly sans ouvrir de lien ni télécharger d'image.",
+  "recipe_import_file_button": "Choisir un fichier",
+  "recipe_import_text_placeholder": "Collez la recette : titre, ingrédients et préparation",
+  "recipe_import_text_hint": "Les titres de section en polonais, français, anglais et allemand sont reconnus, par ex. « Ingrédients » et « Préparation ».",
+  "recipe_import_text_button": "Lire la recette",
+  "recipe_import_local_no_recipe": "Aucune recette trouvée. Vérifiez que le texte contient des ingrédients ou des étapes.",
+  "recipe_import_local_too_large": "Le fichier ou le texte est trop volumineux (2 Mo au maximum).",
+  "recipe_import_local_unsupported": "Choisissez un fichier .html ou un fichier texte."
 }
