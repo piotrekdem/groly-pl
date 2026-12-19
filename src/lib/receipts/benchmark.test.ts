@@ -6,10 +6,10 @@ import { formatPhotoScores, photoExpectations, runPhotoBenchmark, type PhotoScor
 // never lowered without a reason written in the commit.
 const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Partial<Record<'gateOk' | 'totalOk' | 'itemsTotalOk' | 'dateOk' | 'storeOk', boolean>>> = {
 	'photo-leclerc-fr': { items: 17, amounts: 13, totalOk: true, storeOk: true, gateOk: true },
-	'photo-aravie-fr': { amounts: 7, gateOk: true, storeOk: true },
+	'photo-aravie-fr': { items: 20, amounts: 13, gateOk: true, storeOk: true, totalOk: true },
 	'photo-aravie-fr-creased': { amounts: 11, gateOk: true, storeOk: true },
 	'photo-castorama-fr': { amounts: 3, gateOk: true, storeOk: true, dateOk: true, totalOk: true, itemsTotalOk: true },
-	'photo-kervi-fr-creased': { amounts: 4, gateOk: true, storeOk: true, totalOk: true }
+	'photo-kervi-fr-creased': { items: 9, amounts: 6, gateOk: true, storeOk: true, totalOk: true }
 };
 
 describe('receipt photo benchmark', () => {

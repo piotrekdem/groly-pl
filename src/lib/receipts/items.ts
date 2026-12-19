@@ -84,6 +84,11 @@ export function amountAtEnd(text: string): { rest: string; amount: number; vatCo
 	return null;
 }
 
+/** Amount of a total line; "TOTAL TTC:1 16,32€" (a space read after the first digit) is 116,32. */
+function totalAmount(text: string): number | null {
+	return amountAtEnd(text.replace(/:\s?(\d) (\d{1,2}[.,]\d{2})(?!\d)/u, ':$1$2'))?.amount ?? null;
+}
+
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 
 export function weighed(unit: string | undefined, quantity: string): 'kg' | null {
@@ -263,12 +268,12 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 	let total: number | null = null;
 	for (let index = end; index < lines.length && total === null; index++) {
 		const key = lineKey(lines[index].text);
-		if (isTotalLine(key)) total = amountAtEnd(lines[index].text)?.amount ?? null;
+		if (isTotalLine(key)) total = totalAmount(lines[index].text);
 	}
 	// A total printed with a stronger label later on ("SUMME" then "ZU ZAHLEN") wins.
 	for (let index = end; index < lines.length; index++) {
 		if (!STRONG_TOTAL.test(lineKey(lines[index].text))) continue;
-		const amount = amountAtEnd(lines[index].text)?.amount;
+		const amount = totalAmount(lines[index].text) ?? undefined;
 		if (amount !== undefined) { total = amount; break; }
 	}
 	// Polish receipts print deposits after the fiscal "SUMA", before "DO ZAPLATY".

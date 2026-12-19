@@ -6,6 +6,7 @@ import { finishReceipt, findPurchaseDate, printedCountFits, type PrintedCount, f
 import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
 import { parseItems, type ItemsParse } from './items';
 import { closesOn, parseByPriceColumn } from './priceColumn';
+import { parseByRecords } from './tableLayout';
 import { findStoreChain, findStoreName } from './stores';
 
 export * from './common';
@@ -29,10 +30,16 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 	const byLines = parseItems(lines, title + 1);
 	// A photo with word boxes is also read through its price column; that reading is
 	// kept only when it adds up better.
-	const byColumn = parseByPriceColumn(lines, title + 1, byLines.total);
-	const parsed = byColumn && readingScore(byColumn, printedCount) > readingScore(byLines, printedCount) + 0.5
-		? { ...byColumn, deposit: byColumn.deposit || byLines.deposit, warnings: byLines.warnings.filter(warning => warning.code !== 'discount_without_item') }
-		: byLines;
+	const alternatives = [parseByRecords(lines, title + 1, byLines.total), parseByPriceColumn(lines, title + 1, byLines.total)]
+		.filter((parse): parse is ItemsParse => parse !== null);
+	let parsed = byLines;
+	let best = readingScore(byLines, printedCount) + 0.5;
+	for (const candidate of alternatives) {
+		const score = readingScore(candidate, printedCount);
+		if (score <= best) continue;
+		best = score;
+		parsed = { ...candidate, deposit: candidate.deposit || byLines.deposit, warnings: byLines.warnings.filter(warning => warning.code !== 'discount_without_item') };
+	}
 	// Text read from a photo: weight typos at the end of names ("330q" -> "330G").
 	if (options.ocr) for (const item of parsed.items) item.name = fixWeightTypos(item.name);
 	// A VAT code printed in brackets after the name ("CREVETTE AMANO (2)").
@@ -60,13 +67,15 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 /**
  * How well a reading of the items holds together: closing on the printed total
  * counts most, then the printed item count, then the distance to the total and
- * the number of items with a price.
+ * the number of items with a price, then the items whose own arithmetic checks out.
  */
 export function readingScore(parse: ItemsParse, printedCount: PrintedCount | null): number {
 	const { closes, distance } = closesOn(parse);
 	const priced = parse.items.filter(item => !item.priceMissing).length;
 	const missing = parse.items.length - priced;
 	let score = (closes ? 100 : 0) + priced * 0.2 - missing * 0.1;
+	// Quantity x unit price = amount, checked on the receipt itself, settles a tie.
+	score += parse.items.filter(item => item.arithmetic === 'ok').length * 0.3;
 	if (printedCount && parse.items.length && printedCountFits(printedCount, parse.items)) score += 20;
 	if (parse.total !== null && !closes) score -= Math.min(10, (distance / Math.max(parse.total, 1)) * 10);
 	return score;

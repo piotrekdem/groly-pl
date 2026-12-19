@@ -46,6 +46,14 @@ export type ParsedReceiptItem = {
 	 * preview leaves the price empty for the user to fill in (grossPrice is 0).
 	 */
 	priceMissing?: boolean;
+	/** Article code or EAN printed with the item on table receipts ("MO88203", "3410532200668"). */
+	code?: string | null;
+	/**
+	 * Quantity x unit price = amount on receipts that print all three: 'ok' when it
+	 * holds, 'restored' when a misread number was rebuilt from the other two,
+	 * 'failed' when it does not hold. null when not checked.
+	 */
+	arithmetic?: 'ok' | 'restored' | 'failed' | null;
 };
 
 export type ReceiptWarning =

@@ -112,7 +112,9 @@ export const POST: RequestHandler = async (event) => {
 		if (receiptDigits && receiptDigits.length >= 8) receiptIds.add(receiptDigits);
 		const items = draft.items.map(item => {
 			const { name, barcode } = extractBarcode(item.name, receiptIds);
-			return { ...item, name, barcode };
+			// An EAN printed on its own line of a table receipt ("3410532200668 479,90").
+			const coded = barcode ?? (item.code ? extractBarcode(item.code, receiptIds).barcode : null);
+			return { ...item, name, barcode: coded };
 		});
 		const matches = matchReceiptItems(db, user!.id, items);
 		return Response.json({
