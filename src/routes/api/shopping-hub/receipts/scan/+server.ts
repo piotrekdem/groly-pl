@@ -4,7 +4,8 @@ import { db } from '#lib/db';
 import { shoppingError } from '#lib/shoppingErrors';
 import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, receiptLinesOf, recognizeImage, type OcrResult } from '#lib/server/ocrEngine';
 import { userProductLocale } from '#lib/server/shoppingProductNames';
-import { extractBarcode, matchReceiptItems } from '#lib/server/receiptMatching';
+import { extractBarcode, matchReceiptItems, receiptNameDictionary } from '#lib/server/receiptMatching';
+import { suggestName } from '#lib/receipts/nameDictionary';
 import { parseReceiptText, type ReceiptWord } from '#lib/receipts/index';
 import { findPriceColumn } from '#lib/receipts/priceColumn';
 import { STRIP_WHITELIST, applyStripReread, needsStripReread } from '#lib/receipts/stripReread';
@@ -143,8 +144,15 @@ export const POST: RequestHandler = async (event) => {
 			return { ...item, name, barcode: coded };
 		});
 		const matches = matchReceiptItems(db, user!.id, items);
+		// A name to check (photo read with doubt) gets the nearest name the user already knows, as a suggestion.
+		const doubtful = input === 'image' && items.some(item => item.lowConfidence);
+		const dictionary = doubtful ? receiptNameDictionary(db, user!.id, draft.storeName) : [];
 		return Response.json({
-			draft: { ...draft, items: items.map((item, index) => ({ ...item, match: matches[index], ...(input === 'image' ? { box: itemBox(lines, item.lines) } : {}) })) },
+			draft: { ...draft, items: items.map((item, index) => ({
+				...item, match: matches[index],
+				...(input === 'image' ? { box: itemBox(lines, item.lines) } : {}),
+				...(item.lowConfidence && dictionary.length ? { suggestion: suggestName(item.name, dictionary) } : {})
+			})) },
 			// Text and confidence only: word boxes stay on the server.
 			lines: lines.map(line => ({ text: line.text, confidence: line.confidence })),
 			input,

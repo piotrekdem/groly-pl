@@ -8,7 +8,9 @@ import type { ReceiptQrResult } from './qr';
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
 /** Rows of the item on the prepared photo (pixels), for a picture of the row in the preview. */
 export type ItemBox = { top: number; height: number };
-export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch; box?: ItemBox | null };
+/** A name the user already knows that is close to a doubtful read name, offered on the row. */
+export type NameSuggestion = { name: string; productId: string | null };
+export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch; box?: ItemBox | null; suggestion?: NameSuggestion | null };
 export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' | 'text' };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
@@ -30,6 +32,8 @@ export type EditableLine = {
 	checked?: boolean;
 	/** Where the line is on the photo sent for OCR, when it was a photo. */
 	box?: ItemBox | null;
+	/** Known name close to the read one, until taken or the name is edited. */
+	suggestion?: NameSuggestion | null;
 };
 
 export type EditableReceipt = {
@@ -112,9 +116,21 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			matchedVia: item.match?.via ?? null,
 			lowConfidence: item.lowConfidence,
 			checked: item.arithmetic === 'ok',
-			box: item.box ?? null
+			box: item.box ?? null,
+			suggestion: item.suggestion ?? null
 		}))
 	};
+}
+
+/** Takes the suggested name; its product too, when the line has none chosen. */
+export function takeSuggestion(line: EditableLine): void {
+	if (!line.suggestion) return;
+	line.name = line.suggestion.name;
+	if (line.suggestion.productId && line.productId === NEW_PRODUCT) {
+		line.productId = line.suggestion.productId;
+		line.matchedVia = 'name';
+	}
+	line.suggestion = null;
 }
 
 export type LineStatus = 'ok' | 'check' | 'missing';

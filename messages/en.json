@@ -1281,6 +1281,8 @@
   "shopping_scan_row_missing": "Amount not read – copy it from the receipt",
   "shopping_scan_row_checked": "Quantity × price matches the amount",
   "shopping_scan_row_photo": "This line on the receipt photo",
+  "shopping_scan_suggest": "Did you mean: {name}?",
+  "shopping_scan_suggest_use": "Use this name",
   "shopping_scan_add_line": "Add line",
   "shopping_scan_remove_line": "Remove line",
   "shopping_scan_items_total": "Lines total: {total}",

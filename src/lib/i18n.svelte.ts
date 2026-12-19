@@ -258,6 +258,11 @@ export function shoppingScanItemsTotal(total: string): string {
 	return m.shopping_scan_items_total({ total }, { locale: currentLang() });
 }
 
+export function shoppingScanSuggest(name: string): string {
+	void _lang;
+	return m.shopping_scan_suggest({ name }, { locale: currentLang() });
+}
+
 export function shoppingScanGateTotal(amount: string): string {
 	void _lang;
 	return m.shopping_scan_gate_total({ amount }, { locale: currentLang() });

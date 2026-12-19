@@ -203,6 +203,18 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		expect(ocr.calls).toHaveLength(1);
 	});
 
+	it('suggests a known name of the requester only, on a row read with doubt', async () => {
+		const pierogi = await createProduct(alice, { name: 'Pierogi ruskie' });
+		await createProduct(bob, { name: 'Pierogi ruskiee' });
+		const doubtful = { text: 'PIEROGI RUSKLE 12,99', confidence: 40, words: [] };
+		ocr.results.push(['Biedronka', 'PARAGON FISKALNY', doubtful, 'MASLO 7,99', 'SUMA PLN 20,98'], ['Biedronka', 'PARAGON FISKALNY', doubtful, 'MASLO 7,99', 'SUMA PLN 20,98']);
+		const mine = (await scan(alice.session, { image: image(), country: 'PL' })).body;
+		expect(mine.draft.items[0].suggestion).toEqual({ name: 'Pierogi ruskie', productId: pierogi.id });
+		expect(mine.draft.items[1]).not.toHaveProperty('suggestion');
+		const theirs = (await scan(bob.session, { image: image(), country: 'PL' })).body;
+		expect(theirs.draft.items[0].suggestion?.productId).not.toBe(pierogi.id);
+	});
+
 	it('validates the upload', async () => {
 		expect((await scan(alice.session, {})).body.error).toBe('invalid_request');
 		expect((await scan(alice.session, { image: 'text' })).body.error).toBe('invalid_request');

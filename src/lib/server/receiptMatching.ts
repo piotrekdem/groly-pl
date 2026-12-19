@@ -6,6 +6,9 @@ import { catalogEntries, type CatalogEntry } from '#lib/server/shoppingProductNa
 import { BARCODE_PATTERN, findProductByBarcode } from '#lib/server/shoppingReceipts';
 import { catalogNameKey } from '#lib/shoppingVoiceParser';
 import { isValidGtin } from '#lib/receipts/qr';
+import { dictionaryKey, type DictionaryEntry } from '#lib/receipts/nameDictionary';
+import { shoppingPriceObservations, shoppingReceiptItemSnapshots } from '#lib/db/schema';
+import { desc, eq } from 'drizzle-orm';
 
 type Tx = any;
 
@@ -45,4 +48,28 @@ export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInp
 		if (!fuzzy) return null;
 		return { productId: fuzzy.product.id, productName: fuzzy.product.name, via: fuzzy.name === fuzzy.product.name ? 'name' : 'alias' };
 	});
+}
+
+/** Most names of old receipts read into the dictionary (newest first). */
+const DICTIONARY_RECEIPT_NAMES = 1000;
+
+/**
+ * The user's local name dictionary: base and alternative names of their products and
+ * the names kept from earlier receipts, with the names bought at `storeName` marked.
+ * Only the given user's rows are read.
+ */
+export function receiptNameDictionary(tx: Tx, userId: string, storeName: string | null): DictionaryEntry[] {
+	const store = storeName ? dictionaryKey(storeName) : '';
+	const atStore = new Set<string>();
+	if (store) {
+		const seen = tx.select({ productId: shoppingPriceObservations.productId, storeName: shoppingPriceObservations.storeName })
+			.from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, userId)).all() as Array<{ productId: string; storeName: string | null }>;
+		for (const row of seen) if (row.storeName && dictionaryKey(row.storeName) === store) atStore.add(row.productId);
+	}
+	const entries: DictionaryEntry[] = catalogEntries(tx, userId).map(entry => ({ name: entry.name, productId: entry.product.id, sameStore: atStore.has(entry.product.id) }));
+	const kept = tx.select({ name: shoppingReceiptItemSnapshots.productName, storeName: shoppingReceiptItemSnapshots.storeName })
+		.from(shoppingReceiptItemSnapshots).where(eq(shoppingReceiptItemSnapshots.userId, userId))
+		.orderBy(desc(shoppingReceiptItemSnapshots.purchasedAt)).limit(DICTIONARY_RECEIPT_NAMES).all() as Array<{ name: string; storeName: string | null }>;
+	for (const row of kept) entries.push({ name: row.name, productId: null, sameStore: Boolean(store) && row.storeName !== null && dictionaryKey(row.storeName) === store });
+	return entries;
 }

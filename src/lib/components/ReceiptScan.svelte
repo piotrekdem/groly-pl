@@ -4,7 +4,7 @@
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
 	import { onMount } from 'svelte';
 	import {
-		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit,
+		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
 		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
@@ -12,7 +12,7 @@
 	import { displayDate } from '#lib/dateDisplay';
 	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
@@ -384,6 +384,12 @@
 					{#if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
 					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
 					{:else if line.checked}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
+					{#if status !== 'ok' && line.suggestion && line.suggestion.name !== line.name}
+						<div class="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="scan-suggestion">
+							<span>{shoppingScanSuggest(line.suggestion.name)}</span>
+							<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="background: var(--color-surface-container); color: var(--color-primary)" onclick={() => takeSuggestion(line)}>{t.shopping_scan_suggest_use}</button>
+						</div>
+					{/if}
 					{#if status !== 'ok' && crops[line.key]}<img class="scan-crop mb-2" src={crops[line.key]} alt={t.shopping_scan_row_photo} data-testid="scan-row-photo"/>{/if}
 					<label class="mb-1 block text-xs font-medium" for="scan-name-{line.key}">{t.shopping_scan_item_name}</label>
 					<input id="scan-name-{line.key}" class="scan-input" class:scan-invalid={problems.includes('name')} bind:value={line.name} maxlength="160"/>

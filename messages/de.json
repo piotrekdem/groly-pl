@@ -1281,6 +1281,8 @@
   "shopping_scan_row_missing": "Betrag nicht gelesen – bitte vom Bon abschreiben",
   "shopping_scan_row_checked": "Menge × Preis stimmt mit dem Betrag überein",
   "shopping_scan_row_photo": "Diese Zeile auf dem Foto des Kassenbons",
+  "shopping_scan_suggest": "Meinten Sie: {name}?",
+  "shopping_scan_suggest_use": "Diesen Namen verwenden",
   "shopping_scan_add_line": "Position hinzufügen",
   "shopping_scan_remove_line": "Position entfernen",
   "shopping_scan_items_total": "Summe der Positionen: {total}",
