@@ -239,3 +239,94 @@ describe('estimate access and sharing', () => {
 		expect(count()).toEqual(before);
 	});
 });
+
+describe('store comparison', () => {
+	type Store = { storeName: string; totals: Array<{ currency: string; total: number }>; priced: number; missing: number; missingItemIds: string[]; complete: boolean; cheapest: boolean; stale: number; oldestPriceAt: number; newestPriceAt: number };
+	const storeOf = (body: { stores: Store[] }, name: string) => body.stores.find(store => store.storeName === name)!;
+
+	it('prices the whole list store by store and marks the cheapest complete basket', async () => {
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Mleko', price: 3.49 }, { name: 'Jabłka', price: 4.99, quantity: 1, unit: 'kg' }, { name: 'Chleb', price: 5.5 }]);
+		await receipt(alice, 'Biedronka', RECENT, 'PLN', [{ name: 'Mleko', price: 3.29 }, { name: 'Jabłka', price: 5.49, quantity: 1, unit: 'kg' }, { name: 'Chleb', price: 4.99 }]);
+		await receipt(alice, 'Żabka', RECENT, 'PLN', [{ name: 'Mleko', price: 4.49 }]);
+		const milk = addItem(aliceList, 'Mleko', '2');
+		const apples = addItem(aliceList, 'Jabłka', '2 kg');
+		const bread = addItem(aliceList, 'Chleb');
+
+		const { body } = await estimate(alice, aliceList);
+		expect(body.stores.map((store: Store) => store.storeName)).toEqual(['Lidl', 'Biedronka', 'Żabka']);
+		expect(storeOf(body, 'Lidl')).toEqual({
+			storeName: 'Lidl', totals: [{ currency: 'PLN', total: 22.46 }], priced: 3, missing: 0, missingItemIds: [],
+			complete: true, cheapest: true, stale: 0, oldestPriceAt: OLDER, newestPriceAt: OLDER
+		});
+		expect(storeOf(body, 'Biedronka')).toMatchObject({ totals: [{ currency: 'PLN', total: 22.55 }], complete: true, cheapest: false });
+		// A partial basket is shown with what is missing and is never the cheapest.
+		expect(storeOf(body, 'Żabka')).toMatchObject({ totals: [{ currency: 'PLN', total: 8.98 }], priced: 1, missing: 2, missingItemIds: [apples, bread], complete: false, cheapest: false });
+		// The line estimate still uses the newest price of any store.
+		expect(body.totals).toEqual([expect.objectContaining({ currency: 'PLN', total: 24.95 })]);
+		expect(milk).toBeTruthy();
+	});
+
+	it('groups spellings of one store, uses its newest price per entry and leaves out prices without a store', async () => {
+		await receipt(alice, 'E. LECLERC', OLDER, 'EUR', [{ name: 'Beurre', price: 2.19 }]);
+		await receipt(alice, 'E.Leclerc', RECENT, 'EUR', [{ name: 'Beurre', price: 2.49 }]);
+		await receipt(alice, null, RECENT, 'EUR', [{ name: 'Lait', price: 0.99 }]);
+		addItem(aliceList, 'Beurre');
+		addItem(aliceList, 'Lait');
+		const { body } = await estimate(alice, aliceList);
+		expect(body.stores).toHaveLength(1);
+		expect(body.stores[0]).toMatchObject({ storeName: 'E.Leclerc', totals: [{ currency: 'EUR', total: 2.49 }], priced: 1, missing: 1, complete: false });
+		expect(lineOf(body, 'Lait')).toMatchObject({ status: 'priced', price: { storeName: null } });
+	});
+
+	it('picks a store price that fits the quantity, and counts entries it cannot price as missing', async () => {
+		await receipt(alice, 'Lidl', RECENT, 'PLN', [{ name: 'Ser żółty', price: 6.49, quantity: 1, unit: 'szt.' }]);
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Ser żółty', price: 29.9, quantity: 1, unit: 'kg' }]);
+		await receipt(alice, 'Aldi', RECENT, 'PLN', [{ name: 'Ser żółty', price: 5.99, quantity: 1, unit: 'szt.' }]);
+		const cheese = addItem(aliceList, 'Ser żółty', '300 g');
+		addItem(aliceList, 'Pieprz', 'trochę');
+		const { body } = await estimate(alice, aliceList);
+		expect(storeOf(body, 'Lidl')).toMatchObject({ totals: [{ currency: 'PLN', total: 8.97 }], priced: 1, missing: 1 });
+		expect(body.stores.find((store: Store) => store.storeName === 'Aldi')).toBeUndefined();
+		expect(cheese).toBeTruthy();
+	});
+
+	it('keeps a store with prices in two currencies apart and never compares PLN with EUR', async () => {
+		await receipt(alice, 'Lidl', OLDER, 'PLN', [{ name: 'Mleko', price: 3.49 }]);
+		await receipt(alice, 'Lidl', RECENT, 'EUR', [{ name: 'Masło', price: 2.49 }]);
+		await receipt(alice, 'Carrefour', RECENT, 'EUR', [{ name: 'Mleko', price: 1.15 }, { name: 'Masło', price: 2.69 }]);
+		await receipt(alice, 'Biedronka', RECENT, 'PLN', [{ name: 'Mleko', price: 3.29 }, { name: 'Masło', price: 7.99 }]);
+		addItem(aliceList, 'Mleko');
+		addItem(aliceList, 'Masło');
+		const { body } = await estimate(alice, aliceList);
+		expect(storeOf(body, 'Lidl')).toMatchObject({ totals: [{ currency: 'EUR', total: 2.49 }, { currency: 'PLN', total: 3.49 }], priced: 2, missing: 0, complete: false, cheapest: false });
+		// Each complete basket is the cheapest of its own currency.
+		expect(storeOf(body, 'Carrefour')).toMatchObject({ totals: [{ currency: 'EUR', total: 3.84 }], complete: true, cheapest: true });
+		expect(storeOf(body, 'Biedronka')).toMatchObject({ totals: [{ currency: 'PLN', total: 11.28 }], complete: true, cheapest: true });
+		expect(body.stores.map((store: Store) => store.storeName)).toEqual(['Carrefour', 'Biedronka', 'Lidl']);
+	});
+
+	it('flags stale store prices and limits the comparison to 8 stores', async () => {
+		await receipt(alice, 'Stary Sklep', STALE, 'PLN', [{ name: 'Mleko', price: 2.99 }]);
+		for (let index = 1; index <= 9; index++) await receipt(alice, `Sklep ${index}`, RECENT - index * 1000, 'PLN', [{ name: 'Mleko', price: 3 + index / 100 }]);
+		addItem(aliceList, 'Mleko');
+		const { body } = await estimate(alice, aliceList);
+		expect(body.stores).toHaveLength(8);
+		expect(body.stores.find((store: Store) => store.storeName === 'Stary Sklep')).toBeUndefined();
+		expect(body.stores[0]).toMatchObject({ storeName: 'Sklep 1', cheapest: true, stale: 0 });
+
+		await receipt(alice, 'Stary Sklep', STALE, 'PLN', [{ name: 'Chleb', price: 4 }]);
+		addItem(aliceList, 'Chleb');
+		const { body: withBread } = await estimate(alice, aliceList);
+		expect(withBread.stores[0]).toMatchObject({ storeName: 'Stary Sklep', priced: 2, complete: true, cheapest: true, stale: 2, oldestPriceAt: STALE });
+	});
+
+	it('includes other users\' stores only with their price consent, without their ids', async () => {
+		await receipt(bob, 'Netto', RECENT, 'PLN', [{ name: 'Mleko', price: 2.99 }]);
+		addItem(aliceList, 'Mleko');
+		expect((await estimate(alice, aliceList)).body.stores).toEqual([]);
+		share(bob, { prices: { global: true } });
+		const { body } = await estimate(alice, aliceList);
+		expect(body.stores).toEqual([expect.objectContaining({ storeName: 'Netto', totals: [{ currency: 'PLN', total: 2.99 }], complete: true })]);
+		expect(JSON.stringify(body.stores)).not.toContain(bob.id);
+	});
+});

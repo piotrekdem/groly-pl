@@ -33,13 +33,42 @@ export type EstimateLine = {
 
 export type EstimateTotal = { currency: string; total: number; priced: number; stale: number; oldestPriceAt: number; newestPriceAt: number };
 
+export type StoreEstimate = {
+	/** Store name as most recently written ("E.Leclerc" and "E. LECLERC" are one store). */
+	storeName: string;
+	/** Sums per currency of the entries this store has a price for; PLN and EUR stay apart. */
+	totals: Array<{ currency: string; total: number }>;
+	/** Entries priced from this store's history, and entries without a usable price there. */
+	priced: number;
+	missing: number;
+	/** Entries of the list without a price in this store, in list order. */
+	missingItemIds: string[];
+	/** Every entry priced, in one currency: only such stores can be compared as a whole basket. */
+	complete: boolean;
+	/** The lowest complete basket in its currency. */
+	cheapest: boolean;
+	stale: number;
+	oldestPriceAt: number;
+	newestPriceAt: number;
+};
+
 export type ListEstimate = {
 	lines: EstimateLine[];
 	/** One entry per currency: PLN and EUR are never added together. */
 	totals: EstimateTotal[];
 	missing: { no_price: number; unit_mismatch: number; unknown_quantity: number };
+	/** The list's cost store by store, complete baskets first (cheapest first), then partial ones. */
+	stores: StoreEstimate[];
 	staleAfterMonths: number;
 };
+
+/** Stores shown in the comparison, those with the most priced entries first. */
+export const MAX_COMPARED_STORES = 8;
+
+/** Key that groups spellings of one store: case, accents, spaces and punctuation ignored. */
+export function storeKey(name: string | null | undefined): string {
+	return (name ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, '');
+}
 
 type Product = { id: string; userId: string; name: string; unit: string | null };
 type Observation = typeof shoppingPriceObservations.$inferSelect;
@@ -99,6 +128,7 @@ export function estimateList(userId: string, listId: string, access: SharingAcce
 		return { ...toSharedPrice(row, nameFor(product), username(row.userId)), stale: isStalePrice(row.purchasedAt, now) };
 	};
 
+	const rowsByItem = new Map<string, Observation[]>();
 	const lines: EstimateLine[] = matched.map(({ entry, products, approximate }) => {
 		const quantity = parseListQuantity(entry.quantityInfo);
 		const base: Omit<EstimateLine, 'status' | 'match' | 'price' | 'cost' | 'currency'> = {
@@ -108,6 +138,7 @@ export function estimateList(userId: string, listId: string, access: SharingAcce
 		// Newest first across every product the entry may mean.
 		const rows = products.flatMap(product => byProduct.get(product.id) ?? [])
 			.sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
+		rowsByItem.set(entry.id, rows);
 		if (!rows.length) return { ...base, status: 'no_price', match: null, price: null, cost: null, currency: null };
 		const describe = (row: Observation) => {
 			const product = productById.get(row.productId)!;
@@ -136,6 +167,77 @@ export function estimateList(userId: string, listId: string, access: SharingAcce
 	return {
 		lines, totals,
 		missing: { no_price: count('no_price'), unit_mismatch: count('unit_mismatch'), unknown_quantity: count('unknown_quantity') },
+		stores: compareStores(lines, rowsByItem, productById, now),
 		staleAfterMonths: STALE_PRICE_MONTHS
 	};
+}
+
+/**
+ * For every store and entry: the newest price of that product in that store that
+ * fits the entry's quantity. Prices without a store are left out. Totals with
+ * missing entries are partial and never marked as the cheapest.
+ */
+function compareStores(lines: EstimateLine[], rowsByItem: Map<string, Observation[]>, productById: Map<string, Product>, now: number): StoreEstimate[] {
+	type Priced = { itemId: string; cost: number; currency: string; purchasedAt: number; stale: boolean };
+	const stores = new Map<string, { name: string; namedAt: number; priced: Map<string, Priced> }>();
+	for (const line of lines) {
+		const quantity = parseListQuantity(line.quantityInfo);
+		if (!quantity) continue;
+		for (const row of rowsByItem.get(line.itemId) ?? []) {
+			const key = storeKey(row.storeName);
+			if (!key) continue;
+			let store = stores.get(key);
+			if (!store) {
+				store = { name: row.storeName!.trim(), namedAt: row.purchasedAt, priced: new Map() };
+				stores.set(key, store);
+			} else if (row.purchasedAt > store.namedAt) {
+				store.name = row.storeName!.trim();
+				store.namedAt = row.purchasedAt;
+			}
+			// Rows come newest first: the first fitting price of each entry wins.
+			if (store.priced.has(line.itemId)) continue;
+			const cost = lineCost(quantity, priceRates({ price: row.price, quantity: row.quantity, unit: row.unit }, productById.get(row.productId)!));
+			if (cost.status !== 'priced') continue;
+			store.priced.set(line.itemId, { itemId: line.itemId, cost: cost.cost, currency: row.currency, purchasedAt: row.purchasedAt, stale: isStalePrice(row.purchasedAt, now) });
+		}
+	}
+
+	const result: StoreEstimate[] = [...stores.values()].filter(store => store.priced.size).map(store => {
+		const priced = [...store.priced.values()];
+		const byCurrency = new Map<string, number[]>();
+		for (const entry of priced) byCurrency.set(entry.currency, [...(byCurrency.get(entry.currency) ?? []), entry.cost]);
+		const totals = [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, costs]) => ({ currency, total: sumMoney(costs) }));
+		const missingItemIds = lines.filter(line => !store.priced.has(line.itemId)).map(line => line.itemId);
+		return {
+			storeName: store.name,
+			totals,
+			priced: priced.length,
+			missing: missingItemIds.length,
+			missingItemIds,
+			complete: missingItemIds.length === 0 && totals.length === 1,
+			cheapest: false,
+			stale: priced.filter(entry => entry.stale).length,
+			oldestPriceAt: Math.min(...priced.map(entry => entry.purchasedAt)),
+			newestPriceAt: Math.max(...priced.map(entry => entry.purchasedAt))
+		};
+	});
+
+	// Keep the stores with the most priced entries (then the freshest prices).
+	const shown = result.sort((a, b) => b.priced - a.priced || b.newestPriceAt - a.newestPriceAt || a.storeName.localeCompare(b.storeName))
+		.slice(0, MAX_COMPARED_STORES);
+	const firstTotal = (store: StoreEstimate) => store.totals[0]?.total ?? 0;
+	shown.sort((a, b) =>
+		Number(b.complete) - Number(a.complete) ||
+		(a.complete && b.complete ? a.totals[0].currency.localeCompare(b.totals[0].currency) || firstTotal(a) - firstTotal(b) : 0) ||
+		b.priced - a.priced ||
+		firstTotal(a) - firstTotal(b) ||
+		a.storeName.localeCompare(b.storeName));
+	// The cheapest complete basket per currency; ties share the mark.
+	const lowest = new Map<string, number>();
+	for (const store of shown) if (store.complete) {
+		const { currency, total } = store.totals[0];
+		if (!lowest.has(currency) || total < lowest.get(currency)!) lowest.set(currency, total);
+	}
+	for (const store of shown) if (store.complete && lowest.get(store.totals[0].currency) === store.totals[0].total) store.cheapest = true;
+	return shown;
 }
