@@ -8,8 +8,8 @@
 	import { onMount } from 'svelte';
 	import { currentLang, t } from '#lib/i18n.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
-	import RecipeSourcesPanel, { type OwnRecipeSource } from '#lib/components/recipe/RecipeSourcesPanel.svelte';
-	import { RECIPE_SOURCE_LOCALES, RECIPE_SOURCES_PER_USER, type RecipeSourceInput } from '#lib/recipeSources';
+	import RecipeSourcesPanel, { type OwnRecipeSource, type SourceCheck } from '#lib/components/recipe/RecipeSourcesPanel.svelte';
+	import { RECIPE_SOURCE_LOCALES, type RecipeSourceInput } from '#lib/recipeSources';
 
 	type ParsedRecipe = {
 		title: string;
@@ -30,19 +30,51 @@
 	const categoryValid = $derived(recipeCategoryChoiceValid(category));
 	let parsed = $state<ParsedRecipe | null>(null);
 	let saving = $state(false);
-	// The person's own recipe sites (5.1: kept in the account settings, per language).
-	const ownSources = $derived(RECIPE_SOURCE_LOCALES.flatMap(locale => userSettings.getCustomRecipeSources(locale)
-		.map((source, index) => ({ id: `${locale}-${index}`, name: source.name, url: source.url, locale }))));
+	// The person's own recipe sites, kept per account on the server (recipe_sources).
+	let ownSources = $state<OwnRecipeSource[]>([]);
+	async function loadOwnSources() {
+		const response = await fetch('/api/recipe-sources').catch(() => null);
+		if (response?.ok) ownSources = (await response.json()).sources;
+	}
+	/** Sites kept in the account settings by earlier versions move to the server once. */
+	async function moveSettingsSources() {
+		for (const locale of RECIPE_SOURCE_LOCALES) {
+			const old = userSettings.getCustomRecipeSources(locale);
+			if (!old.length) continue;
+			const kept = [];
+			for (const source of old) {
+				const response = await fetch('/api/recipe-sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...source, locale }) }).catch(() => null);
+				// Saved, already there, or not valid any more: done with it. Otherwise keep it for the next visit.
+				if (!response || response.status >= 500) kept.push(source);
+			}
+			userSettings.setCustomRecipeSources(locale, kept);
+		}
+	}
 	async function addOwnSource(source: RecipeSourceInput): Promise<string | null> {
-		const existing = userSettings.getCustomRecipeSources(source.locale);
-		if (existing.length >= RECIPE_SOURCES_PER_USER) return t.recipe_sources_limit;
-		userSettings.setCustomRecipeSources(source.locale, [...existing, { name: source.name, url: source.url }]);
-		return null;
+		try {
+			const response = await fetch('/api/recipe-sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(source) });
+			const body = await response.json().catch(() => null);
+			if (response.ok) { ownSources = [...ownSources, body]; return null; }
+			return body?.error === 'recipe_source_exists' ? t.recipe_sources_exists : body?.error === 'recipe_source_limit' ? t.recipe_sources_limit
+				: body?.field === 'url' ? t.recipe_sources_invalid_url : body?.field === 'name' ? t.recipe_sources_invalid_name : t.recipe_sources_save_failed;
+		} catch {
+			return t.recipe_sources_save_failed;
+		}
 	}
 	async function removeOwnSource(source: OwnRecipeSource) {
-		const index = Number(source.id.split('-').pop());
-		userSettings.setCustomRecipeSources(source.locale, userSettings.getCustomRecipeSources(source.locale).filter((_, i) => i !== index));
+		const response = await fetch(`/api/recipe-sources/${encodeURIComponent(source.id)}`, { method: 'DELETE' }).catch(() => null);
+		if (response && (response.ok || response.status === 404)) ownSources = ownSources.filter(item => item.id !== source.id);
 	}
+	async function checkOwnSource(target: string): Promise<SourceCheck> {
+		try {
+			const response = await fetch('/api/recipe-sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: target }) });
+			if (response.status === 429) return { result: 'busy' };
+			return response.ok ? await response.json() : { result: 'failed' };
+		} catch {
+			return { result: 'failed' };
+		}
+	}
+	onMount(() => { void moveSettingsSources().then(loadOwnSources); });
 
 	function translateImportError(code: string): string {
 		const map: Record<string, () => string> = {
@@ -188,7 +220,7 @@
 
 			<!-- Recipe sites as plain links (nothing is fetched from them in the background). -->
 			{#if !parsed && !loading}
-				<RecipeSourcesPanel own={ownSources} onAdd={addOwnSource} onRemove={removeOwnSource} />
+				<RecipeSourcesPanel own={ownSources} onAdd={addOwnSource} onRemove={removeOwnSource} onCheck={checkOwnSource} />
 			{/if}
 
 			<!-- Error -->

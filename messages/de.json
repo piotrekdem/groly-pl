@@ -1411,5 +1411,15 @@
   "recipe_sources_invalid_name": "Gib den Namen der Seite ein (höchstens 80 Zeichen).",
   "recipe_sources_invalid_url": "Gib eine gültige Adresse ein, die mit http:// oder https:// beginnt.",
   "recipe_sources_invalid_locale": "Wähle die Sprache der Rezepte.",
-  "recipe_sources_limit": "Du hast schon die höchste Zahl eigener Seiten (50)."
+  "recipe_sources_limit": "Du hast schon die höchste Zahl eigener Seiten (50).",
+  "recipe_sources_check": "Seite prüfen",
+  "recipe_sources_checking": "Wird geprüft…",
+  "recipe_sources_check_hint": "Die Prüfung lädt diese Seite einmal über den Groly-Server; nichts wird gespeichert.",
+  "recipe_sources_check_recipe": "Die Seite funktioniert, Rezept gefunden: „{title}“.",
+  "recipe_sources_check_page": "Die Seite funktioniert, enthält aber kein Rezept. Füge für den Import die Adresse eines bestimmten Rezepts ein.",
+  "recipe_sources_check_unreachable": "Diese Seite konnte nicht geöffnet werden.",
+  "recipe_sources_check_blocked": "Diese Adresse kann nicht geprüft werden: Sie ist lokal, privat oder ungültig.",
+  "recipe_sources_check_busy": "Zu viele Prüfungen auf einmal. Versuch es in einer Minute noch einmal.",
+  "recipe_sources_exists": "Diese Seite ist schon in der Liste.",
+  "recipe_sources_save_failed": "Die Seite konnte nicht gespeichert werden. Versuch es noch einmal."
 }

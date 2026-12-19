@@ -44,7 +44,10 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 		const newTableRows = {
 			checklist_favorites: [], checklist_reminders: [], recipe_categories: [...favoriteCategories.values()],
 			uploaded_image_access: [...uploadedImageAccess.values()],
-			shopping_products: [], shopping_receipts: [], shopping_price_observations: [], shopping_product_barcodes: [], shopping_product_names: [], shopping_receipt_item_snapshots: []
+			shopping_products: [], shopping_receipts: [], shopping_price_observations: [], shopping_product_barcodes: [], shopping_product_names: [], shopping_receipt_item_snapshots: [],
+			// Own recipe sites start empty: sites kept in the account settings before are
+			// moved by the app through the API after the upgrade, never by the migration.
+			recipe_sources: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;

@@ -1411,5 +1411,15 @@
   "recipe_sources_invalid_name": "Podaj nazwę serwisu (najwyżej 80 znaków).",
   "recipe_sources_invalid_url": "Podaj prawidłowy adres zaczynający się od http:// lub https://.",
   "recipe_sources_invalid_locale": "Wybierz język przepisów.",
-  "recipe_sources_limit": "Masz już najwięcej możliwych własnych serwisów (50)."
+  "recipe_sources_limit": "Masz już najwięcej możliwych własnych serwisów (50).",
+  "recipe_sources_check": "Sprawdź stronę",
+  "recipe_sources_checking": "Sprawdzam…",
+  "recipe_sources_check_hint": "Sprawdzenie raz pobiera tę stronę przez serwer Groly; nic nie jest zapisywane.",
+  "recipe_sources_check_recipe": "Strona działa, znaleziono przepis „{title}”.",
+  "recipe_sources_check_page": "Strona działa, ale nie ma na niej przepisu. Do importu wklejaj adres konkretnego przepisu.",
+  "recipe_sources_check_unreachable": "Nie udało się otworzyć tej strony.",
+  "recipe_sources_check_blocked": "Tego adresu nie można sprawdzić: to adres lokalny, prywatny albo nieprawidłowy.",
+  "recipe_sources_check_busy": "Za dużo sprawdzeń naraz. Spróbuj ponownie za minutę.",
+  "recipe_sources_exists": "Ten serwis jest już na liście.",
+  "recipe_sources_save_failed": "Nie udało się zapisać serwisu. Spróbuj ponownie."
 }

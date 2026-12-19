@@ -793,3 +793,16 @@ export const shoppingReceiptItemSnapshots = sqliteTable('shopping_receipt_item_s
 }, (t) => [
 	index('shopping_receipt_item_snapshots_receipt_idx').on(t.receiptId)
 ]);
+
+/** Recipe sites a person added to the recipe import page (plain links, per language). */
+export const recipeSources = sqliteTable('recipe_sources', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	name: text('name').notNull(),
+	url: text('url').notNull(),
+	locale: text('locale', { enum: ['pl', 'fr', 'en', 'de'] }).notNull(),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	uniqueIndex('recipe_sources_user_url_locale_unique').on(t.userId, t.url, t.locale),
+	index('recipe_sources_user_idx').on(t.userId, t.createdAt)
+]);

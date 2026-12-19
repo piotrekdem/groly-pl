@@ -382,3 +382,8 @@ export function recipeSourcesDelete(name: string): string {
 	void _lang;
 	return m.recipe_sources_delete({ name }, { locale: currentLang() });
 }
+
+export function recipeSourcesCheckRecipe(title: string): string {
+	void _lang;
+	return m.recipe_sources_check_recipe({ title }, { locale: currentLang() });
+}

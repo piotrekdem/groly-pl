@@ -1411,5 +1411,15 @@
   "recipe_sources_invalid_name": "Enter the site name (80 characters at most).",
   "recipe_sources_invalid_url": "Enter a valid address starting with http:// or https://.",
   "recipe_sources_invalid_locale": "Choose the recipe language.",
-  "recipe_sources_limit": "You already have the maximum number of your own sites (50)."
+  "recipe_sources_limit": "You already have the maximum number of your own sites (50).",
+  "recipe_sources_check": "Check page",
+  "recipe_sources_checking": "Checking…",
+  "recipe_sources_check_hint": "The check loads this page once through the Groly server; nothing is saved.",
+  "recipe_sources_check_recipe": "The page works, recipe found: “{title}”.",
+  "recipe_sources_check_page": "The page works but has no recipe on it. For the import, paste the address of a specific recipe.",
+  "recipe_sources_check_unreachable": "This page could not be opened.",
+  "recipe_sources_check_blocked": "This address cannot be checked: it is local, private or invalid.",
+  "recipe_sources_check_busy": "Too many checks at once. Try again in a minute.",
+  "recipe_sources_exists": "This site is already on the list.",
+  "recipe_sources_save_failed": "The site could not be saved. Try again."
 }

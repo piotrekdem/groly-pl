@@ -1411,5 +1411,15 @@
   "recipe_sources_invalid_name": "Saisissez le nom du site (80 caractères au maximum).",
   "recipe_sources_invalid_url": "Saisissez une adresse valide commençant par http:// ou https://.",
   "recipe_sources_invalid_locale": "Choisissez la langue des recettes.",
-  "recipe_sources_limit": "Vous avez déjà le nombre maximal de sites personnels (50)."
+  "recipe_sources_limit": "Vous avez déjà le nombre maximal de sites personnels (50).",
+  "recipe_sources_check": "Vérifier la page",
+  "recipe_sources_checking": "Vérification…",
+  "recipe_sources_check_hint": "La vérification charge cette page une seule fois via le serveur Groly ; rien n'est enregistré.",
+  "recipe_sources_check_recipe": "La page fonctionne, recette trouvée : « {title} ».",
+  "recipe_sources_check_page": "La page fonctionne, mais elle ne contient pas de recette. Pour l'import, collez l'adresse d'une recette précise.",
+  "recipe_sources_check_unreachable": "Impossible d'ouvrir cette page.",
+  "recipe_sources_check_blocked": "Cette adresse ne peut pas être vérifiée : elle est locale, privée ou incorrecte.",
+  "recipe_sources_check_busy": "Trop de vérifications à la fois. Réessayez dans une minute.",
+  "recipe_sources_exists": "Ce site est déjà dans la liste.",
+  "recipe_sources_save_failed": "Impossible d'enregistrer le site. Réessayez."
 }
