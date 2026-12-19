@@ -1278,6 +1278,8 @@
   "shopping_scan_product": "Produkt im Katalog",
   "shopping_scan_new_product": "Neues Produkt",
   "shopping_scan_low_confidence": "Unsicher gelesen – bitte prüfen",
+  "shopping_scan_row_missing": "Betrag nicht gelesen – bitte vom Bon abschreiben",
+  "shopping_scan_row_checked": "Menge × Preis stimmt mit dem Betrag überein",
   "shopping_scan_add_line": "Position hinzufügen",
   "shopping_scan_remove_line": "Position entfernen",
   "shopping_scan_items_total": "Summe der Positionen: {total}",

@@ -1278,6 +1278,8 @@
   "shopping_scan_product": "Catalog product",
   "shopping_scan_new_product": "New product",
   "shopping_scan_low_confidence": "Uncertain reading – check this line",
+  "shopping_scan_row_missing": "Amount not read – copy it from the receipt",
+  "shopping_scan_row_checked": "Quantity × price matches the amount",
   "shopping_scan_add_line": "Add line",
   "shopping_scan_remove_line": "Remove line",
   "shopping_scan_items_total": "Lines total: {total}",

@@ -12,7 +12,7 @@
 	import { displayDate } from '#lib/dateDisplay';
 	import { prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
@@ -356,8 +356,11 @@
 			{#each receipt.lines as line, index (line.key)}
 				{@const problems = showProblems ? lineProblems(line) : []}
 				{@const paid = linePaid(line)}
-				<li class="scan-line rounded-xl p-3" class:scan-line-low={line.lowConfidence}>
-					{#if line.lowConfidence}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>{/if}
+				{@const status = lineStatus(line)}
+				<li class="scan-line rounded-xl p-3" class:scan-line-ok={status === 'ok'} class:scan-line-low={status === 'check'} class:scan-line-missing={status === 'missing'} data-status={status}>
+					{#if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
+					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
+					{:else if line.checked}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
 					<label class="mb-1 block text-xs font-medium" for="scan-name-{line.key}">{t.shopping_scan_item_name}</label>
 					<input id="scan-name-{line.key}" class="scan-input" class:scan-invalid={problems.includes('name')} bind:value={line.name} maxlength="160"/>
 					<div class="mt-2 grid grid-cols-3 gap-2">
@@ -411,7 +414,9 @@
 	.scan-card{background:var(--color-surface-container)}
 	.scan-line{background:var(--color-surface);border:1px solid var(--color-outline-variant)}
 	.scan-gate{background:color-mix(in srgb,#d97706 12%,var(--color-surface));border:1px solid #d97706}
-	.scan-line-low{border-color:#d97706;background:color-mix(in srgb,#d97706 7%,var(--color-surface))}
+	.scan-line-ok{border-left:4px solid #16a34a}
+	.scan-line-low{border-color:#d97706;border-left-width:4px;background:color-mix(in srgb,#d97706 7%,var(--color-surface))}
+	.scan-line-missing{border-color:var(--color-error);border-left-width:4px;background:color-mix(in srgb,var(--color-error) 6%,var(--color-surface))}
 	.scan-input{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.scan-input:focus{outline:2px solid var(--color-primary);outline-offset:1px}
 	.scan-invalid{border-color:var(--color-error);outline-color:var(--color-error)}

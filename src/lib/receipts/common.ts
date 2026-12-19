@@ -98,6 +98,8 @@ export type ParsedReceipt = {
 	 * never of a product price. 0 when the receipt has none.
 	 */
 	deposit?: number;
+	/** Layout strategy that read the items: one per line, by the price column, or as records. */
+	strategy?: 'lines' | 'price_column' | 'records';
 	/** Item lines or articles counted by the receipt itself, when printed. */
 	printedCount?: PrintedCount | null;
 	warnings: ReceiptWarning[];

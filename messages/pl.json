@@ -1278,6 +1278,8 @@
   "shopping_scan_product": "Produkt w katalogu",
   "shopping_scan_new_product": "Nowy produkt",
   "shopping_scan_low_confidence": "Niepewny odczyt – sprawdź tę pozycję",
+  "shopping_scan_row_missing": "Brak kwoty – przepisz ją z paragonu",
+  "shopping_scan_row_checked": "Ilość × cena zgadza się z kwotą",
   "shopping_scan_add_line": "Dodaj pozycję",
   "shopping_scan_remove_line": "Usuń pozycję",
   "shopping_scan_items_total": "Suma pozycji: {total}",

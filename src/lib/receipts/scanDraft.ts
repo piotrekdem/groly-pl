@@ -24,6 +24,8 @@ export type EditableLine = {
 	productId: string;
 	matchedVia: 'barcode' | 'name' | 'alias' | null;
 	lowConfidence: boolean;
+	/** The receipt itself confirms the line: quantity x unit price = amount. */
+	checked?: boolean;
 };
 
 export type EditableReceipt = {
@@ -104,9 +106,21 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			barcode: item.barcode,
 			productId: item.match?.productId ?? NEW_PRODUCT,
 			matchedVia: item.match?.via ?? null,
-			lowConfidence: item.lowConfidence
+			lowConfidence: item.lowConfidence,
+			checked: item.arithmetic === 'ok'
 		}))
 	};
+}
+
+export type LineStatus = 'ok' | 'check' | 'missing';
+
+/**
+ * Traffic light of a preview line: missing (red) while it has no valid amount,
+ * check (yellow) when the reading was uncertain or restored, ok (green) otherwise.
+ */
+export function lineStatus(line: EditableLine): LineStatus {
+	if (parseDecimal(line.grossPrice) === null) return 'missing';
+	return line.lowConfidence ? 'check' : 'ok';
 }
 
 export type LineProblem = 'name' | 'quantity' | 'price' | 'discount';
