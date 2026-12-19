@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
 	import { MANUAL_CATEGORIES, CATEGORY_LABELS, getCategoryForItem } from '#lib/categories';
 	import ItemEditSheet from './ItemEditSheet.svelte';
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
@@ -36,7 +36,7 @@
 		? [...listSelection.options, destination] : listSelection?.options ?? []);
 
 	const lang = $derived(userSettings.lang ?? 'de');
-	const effectiveCategory = $derived(getCategoryForItem(name || item?.name || '', categoryOverride));
+	const effectiveCategory = $derived(getCategoryForItem(name || item?.name || '', categoryOverride, currentLang()));
 	const categoryLabel = $derived(
 		categoryOverride ? CATEGORY_LABELS[categoryOverride]?.[lang] ?? categoryOverride : (lang === 'pl' ? 'Automatycznie' : lang === 'fr' ? 'Automatique' : lang === 'en' ? 'Automatic' : 'Automatisch')
 	);

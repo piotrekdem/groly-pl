@@ -441,12 +441,13 @@ export function relatedItemNames(name: string): string[] {
 const resolve = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY, { relatedNames: relatedItemNames });
 
 /** Deterministic PL/FR/EN/DE resolution. Exported for regression tests. */
-export function resolveItem(name: string, override?: string | null): ItemResolution {
-	return resolve(name, override);
+export function resolveItem(name: string, override?: string | null, locale?: string | null): ItemResolution {
+	return resolve(name, override, locale);
 }
 
-export function getCategoryForItem(name: string, override?: string | null): Category {
-	const resolution = resolve(name, override);
+/** `locale` (pl, fr, en, de), when given, lets words of that language win: French "raisins" are grapes. */
+export function getCategoryForItem(name: string, override?: string | null, locale?: string | null): Category {
+	const resolution = resolve(name, override, locale);
 	const category = categoryByKey.get(resolution.categoryKey) ?? DEFAULT;
 	const svgContent = resolution.confidence === 'high' && resolution.visualGroup
 		? VISUAL_GROUP_ICONS[resolution.visualGroup]
@@ -454,8 +455,8 @@ export function getCategoryForItem(name: string, override?: string | null): Cate
 	return svgContent === category.svgContent ? category : { ...category, svgContent };
 }
 
-export function getCategoryKey(name: string, override?: string | null): string {
-	return resolve(name, override).categoryKey;
+export function getCategoryKey(name: string, override?: string | null, locale?: string | null): string {
+	return resolve(name, override, locale).categoryKey;
 }
 
 export function getCategoryByKey(key: string): Category {

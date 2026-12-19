@@ -154,8 +154,8 @@
 		const order = listCategorySettings?.order ?? userSettings.categoryOrder;
 		const orderIndex = new Map(order.map((key, index) => [key, index]));
 		return [...unchecked].sort((a, b) => {
-			const ai = orderIndex.get(getCategoryKey(a.name, a.categoryOverride)) ?? -1;
-			const bi = orderIndex.get(getCategoryKey(b.name, b.categoryOverride)) ?? -1;
+			const ai = orderIndex.get(getCategoryKey(a.name, a.categoryOverride, currentLang())) ?? -1;
+			const bi = orderIndex.get(getCategoryKey(b.name, b.categoryOverride, currentLang())) ?? -1;
 			// Higher index = top of grid (earlier in array), lower index = bottom (later in array)
 			return bi - ai;
 		});

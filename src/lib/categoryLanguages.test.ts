@@ -115,3 +115,18 @@ describe('related names of the same product', () => {
 		expect(resolveItem('poireau', 'gewuerze')).toMatchObject({ categoryKey: 'gewuerze', source: 'override' });
 	});
 });
+
+describe('language-specific words', () => {
+	it('reads French "raisins" as grapes only when the French locale is passed', () => {
+		expect(resolveItem('raisins', null, 'fr')).toMatchObject({ categoryKey: 'obst', visualGroup: 'grapes' });
+		expect(resolveItem('Raisins blancs', null, 'fr').categoryKey).toBe('obst');
+		expect(resolveItem('raisins secs', null, 'fr').categoryKey).toBe('gewuerze');
+		expect(resolveItem('Raisins secs bio', null, 'fr').categoryKey).toBe('gewuerze');
+		for (const locale of [null, undefined, 'pl', 'en', 'de']) {
+			expect(resolveItem('raisins', null, locale).categoryKey, String(locale)).toBe('gewuerze');
+		}
+		// Other words are not affected by the locale, and an override still wins.
+		expect(getCategoryKey('poireau', null, 'fr')).toBe('obst');
+		expect(getCategoryKey('raisins', 'snacks', 'fr')).toBe('snacks');
+	});
+});

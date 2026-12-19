@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getCategoryForItem } from '#lib/categories';
+	import { currentLang } from '#lib/i18n.svelte';
 	import { onMount } from 'svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 
@@ -26,7 +27,7 @@
 	let pressTimer: ReturnType<typeof setTimeout> | null = null;
 	let longFired = $state(false);
 
-	const category = $derived(getCategoryForItem(item.name, item.categoryOverride));
+	const category = $derived(getCategoryForItem(item.name, item.categoryOverride, currentLang()));
 
 	// Truncation detection
 	let nameEl: HTMLElement | null = null;

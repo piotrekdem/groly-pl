@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { t } from '#lib/i18n.svelte';
+	import { t, currentLang } from '#lib/i18n.svelte';
 	import { getCategoryForItem } from '#lib/categories';
 	import ItemRow from '#lib/components/ItemRow.svelte';
 
@@ -64,7 +64,7 @@
 			-->
 			<div id={contentId} class="mb-3" style="display: flex; flex-wrap: wrap-reverse; gap: 0.75rem;">
 				{#each dedupedItems as { item } (item.id)}
-					{@const category = getCategoryForItem(item.name, item.categoryOverride)}
+					{@const category = getCategoryForItem(item.name, item.categoryOverride, currentLang())}
 					<button
 						onclick={() => onUncheck(item)}
 						class="rounded-3xl relative overflow-hidden opacity-40 active:opacity-25 transition-opacity flex-shrink-0"

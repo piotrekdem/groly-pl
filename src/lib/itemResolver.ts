@@ -534,6 +534,24 @@ function compileRules(normalize: (value: string) => string): CompiledRule[] {
 const COMPILED_RULES: CompiledRule[] = compileRules(normalizeItemName);
 const FOLDED_RULES: CompiledRule[] = compileRules(foldedItemName);
 
+/**
+ * Words that mean something else in one app language. Checked before the shared
+ * rules only when the caller passes that language: French "raisins" are grapes,
+ * while "raisins secs" (a phrase, which always wins) and English "raisins" are dried fruit.
+ */
+const LOCALE_RULES: Record<string, ConceptRule[]> = {
+	fr: [{ id: 'fr-grapes', categoryKey: 'obst', visualGroup: 'grapes', headwords: ['raisin', 'raisins'] }]
+};
+const compileLocale = (normalize: (value: string) => string) => Object.fromEntries(Object.entries(LOCALE_RULES).map(([locale, rules]) => [locale, rules.map(rule => ({
+	...rule,
+	phrases: normalizeList(rule.phrases, normalize),
+	headwords: normalizeList(rule.headwords, normalize),
+	compoundSuffixes: normalizeList(rule.compoundSuffixes, normalize),
+	words: normalizeList(rule.words, normalize)
+}))])) as Record<string, CompiledRule[]>;
+const LOCALE_COMPILED = compileLocale(normalizeItemName);
+const LOCALE_FOLDED = compileLocale(foldedItemName);
+
 const FLAVOR_WORDS = [
 	'schokolade', 'chocolate', 'kakao', 'cocoa', 'vanille', 'vanilla', 'zimt', 'cinnamon',
 	'karamell', 'caramel', 'honig', 'honey', 'zucker', 'sugar', 'salz', 'salt', 'pfeffer', 'pepper',
@@ -630,7 +648,7 @@ export function createItemResolver(
 	brandCategories: Record<string, string>,
 	defaultKey = 'default',
 	options: ItemResolverOptions = {}
-): (name: string, override?: string | null) => ItemResolution {
+): (name: string, override?: string | null, locale?: string | null) => ItemResolution {
 	const validCategoryKeys = new Set([...categories.map(category => category.key), defaultKey]);
 	const compileHints = (normalize: (value: string) => string) => categories.flatMap((category, categoryIndex) =>
 		category.key === defaultKey
@@ -696,33 +714,36 @@ export function createItemResolver(
 			bestHint(hintList, normalized, tokens);
 	}
 
-	/** The text as written first; then folded with normalizeProductText. */
-	function recognise(text: string): ItemResolution | null {
-		return match(COMPILED_RULES, hints, normalizeItemName(text)) ?? match(FOLDED_RULES, foldedHints, foldedItemName(text));
+	/** The text as written first; then folded with normalizeProductText. Language-specific words come first. */
+	function recognise(text: string, locale?: string | null): ItemResolution | null {
+		const own = locale ? LOCALE_COMPILED[locale] : undefined;
+		const folded = locale ? LOCALE_FOLDED[locale] : undefined;
+		return match(own ? [...own, ...COMPILED_RULES] : COMPILED_RULES, hints, normalizeItemName(text))
+			?? match(folded ? [...folded, ...FOLDED_RULES] : FOLDED_RULES, foldedHints, foldedItemName(text));
 	}
 
 	/** "A lub B", "A ou B": the first alternative that is recognised decides. */
-	function recogniseWithAlternatives(text: string): ItemResolution | null {
+	function recogniseWithAlternatives(text: string, locale?: string | null): ItemResolution | null {
 		const spaced = ` ${normalizeProductText(text)} `;
 		if (ALTERNATIVE_SEPARATOR.test(spaced)) {
 			for (const part of normalizeProductText(text).split(ALTERNATIVE_SEPARATOR)) {
-				const resolved = part.trim() ? recognise(part) : null;
+				const resolved = part.trim() ? recognise(part, locale) : null;
 				if (resolved) return resolved;
 			}
 		}
-		return recognise(text);
+		return recognise(text, locale);
 	}
 
-	return (name: string, override?: string | null): ItemResolution => {
+	return (name: string, override?: string | null, locale?: string | null): ItemResolution => {
 		const normalized = normalizeItemName(name);
 		// A brand name ("Persil") keeps its brand category; otherwise, when the name
 		// is not recognised, the same product under another name decides (another
 		// app language, an alternative catalog name).
-		let base = recogniseWithAlternatives(name) ?? brandMatch(normalized);
+		let base = recogniseWithAlternatives(name, locale) ?? brandMatch(normalized);
 		if (!base && options.relatedNames) {
 			for (const related of options.relatedNames(name)) {
 				if (normalizeItemName(related) === normalized) continue;
-				base = recogniseWithAlternatives(related);
+				base = recogniseWithAlternatives(related, locale);
 				if (base) break;
 			}
 		}

@@ -218,8 +218,8 @@
 	const CATEGORY_ORDER = new Map<string, number>(CATEGORIES.map((c, i) => [c.key, i]));
 	const sortedFavorites = $derived(
 		checklist ? favorites : [...favorites].sort((a, b) => {
-			const aIdx = CATEGORY_ORDER.get(getCategoryKey(a.name, a.categoryOverride)) ?? CATEGORIES.length;
-			const bIdx = CATEGORY_ORDER.get(getCategoryKey(b.name, b.categoryOverride)) ?? CATEGORIES.length;
+			const aIdx = CATEGORY_ORDER.get(getCategoryKey(a.name, a.categoryOverride, currentLang())) ?? CATEGORIES.length;
+			const bIdx = CATEGORY_ORDER.get(getCategoryKey(b.name, b.categoryOverride, currentLang())) ?? CATEGORIES.length;
 			return aIdx - bIdx;
 		})
 	);
@@ -795,7 +795,7 @@
 							<div class="aspect-square"></div>
 						{/each}
 						{#each sortedFavorites as fav}
-							{@const cat = getCategoryForItem(fav.name, fav.categoryOverride)}
+							{@const cat = getCategoryForItem(fav.name, fav.categoryOverride, currentLang())}
 							<div class="relative aspect-square" style="direction: ltr">
 								<button
 									type="button"

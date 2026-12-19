@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getCategoryForItem } from '#lib/categories';
+	import { currentLang } from '#lib/i18n.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 
 	let { item, onTap, onLongPress = null, createdByUsername = null, currentUsername = null, isFavorite = false, checked = false, alreadyOnList = false, added = false, displayName = null }: {
@@ -16,7 +17,7 @@
 		displayName?: string | null;
 	} = $props();
 
-	const category = $derived(getCategoryForItem(item.name, item.categoryOverride));
+	const category = $derived(getCategoryForItem(item.name, item.categoryOverride, currentLang()));
 	const showCreator = $derived(!!createdByUsername && createdByUsername !== currentUsername);
 	const displayCreator = $derived(
 		createdByUsername
