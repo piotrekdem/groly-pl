@@ -71,12 +71,13 @@ function jsonEvent(session: string, path: string, method: string, body: unknown)
 	} as never;
 }
 
-function scanEvent(session: string, fields: { image?: Blob | string; country?: string } = {}) {
+function scanEvent(session: string, fields: { image?: Blob | string; country?: string; text?: string } = {}) {
 	const url = new URL('/api/shopping-hub/receipts/scan', 'http://localhost');
 	const form = new FormData();
 	if (typeof fields.image === 'string') form.set('image', fields.image);
 	else if (fields.image !== undefined) form.set('image', fields.image, fields.image.type === 'application/pdf' ? 'receipt.pdf' : 'receipt.jpg');
 	if (fields.country !== undefined) form.set('country', fields.country);
+	if (fields.text !== undefined) form.set('text', fields.text);
 	return {
 		params: {}, url, route: { id: null }, locals: {},
 		request: new Request(url, { method: 'POST', body: form }),
@@ -359,5 +360,33 @@ describe('e-mail and HTML e-receipts', () => {
 		expect(await scan(alice.session, { image: text('just some text', 'text/plain') })).toMatchObject({ status: 415, body: { error: 'unsupported_image' } });
 		pdf.results.push(new PdfTextError('pdf_unavailable'));
 		expect(await scan(alice.session, { image: file('leclerc-e-mail.eml', 'message/rfc822') })).toMatchObject({ status: 503, body: { error: 'pdf_unavailable' } });
+	});
+});
+
+describe('receipt text shared from another app', () => {
+	const fetchSpy = () => vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
+
+	it('parses shared text without OCR and never opens the addresses in it', async () => {
+		const spy = fetchSpy();
+		const text = ['Biedronka', 'https://example.invalid/e-paragon?id=1', '2026-12-18 19:22', 'PARAGON FISKALNY',
+			'MASLO EXTRA 200G 7,99A', 'Zobacz www.example.invalid/x', 'SUMA PLN 7,99'].join('\n');
+		const { status, body } = await scan(alice.session, { text });
+		expect(status).toBe(200);
+		expect(body.input).toBe('text');
+		expect(body.draft).toMatchObject({ storeName: 'Biedronka', total: 7.99, itemsTotal: 7.99 });
+		expect(JSON.stringify(body)).not.toContain('example.invalid');
+		expect(ocr.calls).toEqual([]);
+		expect(pdf.calls).toEqual([]);
+		expect(spy).not.toHaveBeenCalled();
+		spy.mockRestore();
+	});
+
+	it('rejects empty and oversized shared text', async () => {
+		expect((await scan(alice.session, { text: '   ' })).status).toBe(400);
+		expect((await scan(alice.session, { text: 'A'.repeat(100_001) })).status).toBe(413);
+	});
+
+	it('needs a signed-in user', async () => {
+		expect((await scan('nope', { text: 'Biedronka\nSUMA PLN 7,99' })).status).toBe(401);
 	});
 });

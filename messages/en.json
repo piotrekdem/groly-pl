@@ -1328,5 +1328,8 @@
   "shopping_scan_deposit": "Deposit (not in product prices): {amount}",
   "shopping_scan_hint_email_only": "Load a receipt e-mail (.eml) or an e-receipt page (.html). Photos and PDFs are not available on this server; the file is not stored.",
   "shopping_error_email_failed": "This message could not be read. Save the receipt e-mail as an .eml file and try again.",
-  "shopping_error_email_no_receipt": "This file holds no receipt text and no PDF attachment."
+  "shopping_error_email_no_receipt": "This file holds no receipt text and no PDF attachment.",
+  "shopping_share_unavailable": "The shared receipt could not be received. Share the file again or load it with the scan button.",
+  "shopping_share_empty": "The shared content holds no receipt. Share a PDF, an e-mail (.eml), an HTML page or a photo of the receipt.",
+  "shopping_share_rejected": "Shared files that are not receipts (PDF, .eml, .html, JPEG, PNG) or are larger than 8 MB were skipped."
 }

@@ -6,6 +6,7 @@ import { registerRoute, NavigationRoute, setCatchHandler } from 'workbox-routing
 import { NetworkFirst, CacheFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 declare const __GROLY_PAGE_CACHE__: string;
+import { SHARE_CACHE, SHARE_PATH, classifyShare, pruneShares, storeShare } from '../lib/shareTarget';
 
 // self.__WB_MANIFEST is injected by vite-plugin-pwa at build time.
 precacheAndRoute(self.__WB_MANIFEST);
@@ -124,6 +125,27 @@ registerRoute(
 	},
 	'POST'
 );
+
+// "Share to Groly": a shop app shares a receipt file or text (manifest share_target).
+// It is kept in this device's Cache Storage for the receipt preview; nothing is sent
+// anywhere and no address in the shared text is opened. A lone web address keeps
+// going to the recipe import, as before.
+registerRoute(({ url, request }) => url.origin === self.location.origin && url.pathname === SHARE_PATH && request.method === 'POST', async ({ request }) => {
+	const redirect = (path: string) => Response.redirect(new URL(path, self.location.origin).href, 303);
+	let form: FormData;
+	try { form = await request.formData(); } catch { return redirect('/zakupy-ceny?share=failed'); }
+	const files = form.getAll('files').filter((value): value is File => value instanceof File && value.size > 0);
+	const text = [form.get('title'), form.get('text')].filter((value): value is string => typeof value === 'string' && !!value.trim()).join('\n') || null;
+	const url = typeof form.get('url') === 'string' ? String(form.get('url')) : null;
+	const target = classifyShare({ files: files.length, text, url });
+	if (target.kind === 'recipe') return redirect(`/rezepte/import?url=${encodeURIComponent(target.url)}`);
+	if (target.kind === 'empty') return redirect('/zakupy-ceny?share=empty');
+	const cache = await caches.open(SHARE_CACHE);
+	await pruneShares(cache);
+	const id = crypto.randomUUID();
+	await storeShare(cache, { id, userId: await account, files, text });
+	return redirect(`/zakupy-ceny?share=${encodeURIComponent(id)}`);
+}, 'POST');
 
 registerRoute(
 	({ url }) => url.pathname.endsWith('/__data.json') && !/^\/(login|invite)(\/|$)/.test(url.pathname),

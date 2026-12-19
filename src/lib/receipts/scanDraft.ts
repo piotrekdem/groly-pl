@@ -7,7 +7,7 @@ import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
 export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch };
-export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' };
+export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] }; input?: 'image' | 'pdf' | 'email' | 'html' | 'text' };
 
 /** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
 export const NEW_PRODUCT = '';
@@ -34,7 +34,7 @@ export type EditableReceipt = {
 	/** Currency printed on the receipt, any ISO code; the saved one must be PLN or EUR. */
 	detectedCurrency: string | null;
 	currency: 'PLN' | 'EUR';
-	source: 'ocr' | 'qr' | 'pdf' | 'email';
+	source: 'ocr' | 'qr' | 'pdf' | 'email' | 'text';
 	lines: EditableLine[];
 	total: number | null;
 	/** Deposits charged minus returned (kaucja, Pfand, consigne): in the total, in no price. */
@@ -87,7 +87,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
 		detectedCurrency,
 		currency,
-		source: response.input === 'pdf' ? 'pdf' : response.input === 'email' || response.input === 'html' ? 'email' : fiscal ? 'qr' : 'ocr',
+		source: response.input === 'pdf' ? 'pdf' : response.input === 'email' || response.input === 'html' ? 'email' : response.input === 'text' ? 'text' : fiscal ? 'qr' : 'ocr',
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
 		deposit: draft.deposit ?? 0,
 		lines: draft.items.map(item => ({

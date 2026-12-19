@@ -14,6 +14,9 @@
 	import ListEstimatePanel from '#lib/components/ListEstimatePanel.svelte';
 	import EstimateLineInfo from '#lib/components/EstimateLineInfo.svelte';
 	import { fetchListEstimate, type ListEstimate } from '#lib/listEstimate';
+	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
+	import { SHARE_CACHE, takeShare } from '#lib/shareTarget';
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
@@ -206,6 +209,30 @@
 		finally { loading = false; }
 	}
 	onMount(loadData);
+
+	// "Share to Groly": the service worker kept a shared receipt on this device and
+	// opened /zakupy-ceny?share=<id>. It is read once for this account and deleted.
+	let sharedReceipt = $state<{ files: File[]; text: string | null } | null>(null);
+	onMount(() => {
+		const id = page.url.searchParams.get('share');
+		if (!id) return;
+		const clean = new URL(page.url.href);
+		clean.searchParams.delete('share');
+		replaceState(clean, page.state);
+		section = 'receipt';
+		void (async () => {
+			if (id === 'unavailable' || id === 'failed' || id === 'empty' || !('caches' in window)) {
+				notice = id === 'empty' ? t.shopping_share_empty : t.shopping_share_unavailable;
+				return;
+			}
+			const userId = (page.data as { user?: { id?: string } | null }).user?.id ?? null;
+			const share = await takeShare(await caches.open(SHARE_CACHE), id, userId).catch(() => null);
+			if (!share) { notice = t.shopping_share_unavailable; return; }
+			if (share.manifest.rejected.length) error = t.shopping_share_rejected;
+			if (share.files.length || share.manifest.text) sharedReceipt = { files: share.files, text: share.manifest.text };
+			else if (!share.manifest.rejected.length) notice = t.shopping_share_empty;
+		})();
+	});
 
 	// Estimate of one of the user's shopping lists, worked out by the server.
 	type ShoppingListOption = { id: string; name: string; openCount: number };
@@ -886,7 +913,7 @@
 					</div>
 				</section>
 			{:else}
-				<div class="mb-3"><ReceiptScan products={scanProducts} receipts={data.receipts} fallbackCurrency={receiptCurrency} bind:active={scanPreviewOpen} onSaved={receiptScanned}/></div>
+				<div class="mb-3"><ReceiptScan products={scanProducts} receipts={data.receipts} fallbackCurrency={receiptCurrency} bind:active={scanPreviewOpen} onSaved={receiptScanned} shared={sharedReceipt}/></div>
 				{#if !scanPreviewOpen}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
 					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_add_receipt}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {t.shopping_hub_receipts}</button></div>

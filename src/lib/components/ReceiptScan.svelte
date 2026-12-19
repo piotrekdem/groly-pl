@@ -17,12 +17,14 @@
 
 	type ProductOption = { id: string; label: string };
 	type Saved = { receiptId: string; itemCount: number; duplicate: boolean };
-	let { products, receipts, fallbackCurrency, active = $bindable(false), onSaved }: {
+	let { products, receipts, fallbackCurrency, active = $bindable(false), onSaved, shared = null }: {
 		products: ProductOption[];
 		receipts: StoredReceipt[];
 		fallbackCurrency: 'PLN' | 'EUR';
 		active?: boolean;
 		onSaved: (saved: Saved) => void;
+		/** A file or text shared to Groly from another app (read once it arrives). */
+		shared?: { files: File[]; text: string | null } | null;
 	} = $props();
 
 	let available = $state<boolean | null>(null);
@@ -78,7 +80,28 @@
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = '';
-		if (!file) return;
+		if (file) await scanFile(file);
+	}
+
+	// A share is read once, as soon as the server says what it can read.
+	let sharedTaken: typeof shared = null;
+	$effect(() => {
+		if (!shared || shared === sharedTaken || available === null || phase !== 'idle') return;
+		sharedTaken = shared;
+		if (shared.files[0]) void scanFile(shared.files[0]);
+		else if (shared.text) void scanText(shared.text);
+	});
+
+	/** Receipt text shared from another app: read as lines on the server, addresses dropped. */
+	async function scanText(text: string) {
+		error = '';
+		phase = 'reading';
+		const form = new FormData();
+		form.set('text', text);
+		await sendScan(form, []);
+	}
+
+	async function scanFile(file: File) {
 		error = '';
 		const email = !isPdfFile(file) && isEmailFile(file);
 		const pdf = isPdfFile(file) || email;
@@ -107,6 +130,11 @@
 		const link = prepared.qr.find(code => code.kind === 'store_link');
 		const country = fiscal ? 'PL' : link?.kind === 'store_link' ? link.country : null;
 		if (country) form.set('country', country);
+		await sendScan(form, prepared.qr);
+	}
+
+	async function sendScan(form: FormData, qr: PreparedReceiptImage['qr']) {
+		const prepared = { qr };
 		try {
 			const response = await fetch('/api/shopping-hub/receipts/scan', { method: 'POST', body: form });
 			const body = await response.json().catch(() => null);

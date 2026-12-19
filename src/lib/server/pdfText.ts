@@ -4,6 +4,9 @@
 // is used, and the file is not kept or logged after the call. Only the text
 // layer is read; a PDF that is just a scanned picture has none (pdf_no_text).
 import { spawn } from 'node:child_process';
+import { isPdf } from '#lib/receipts/fileKind';
+
+export { isPdf };
 
 export type PdfErrorCode = 'pdf_unavailable' | 'pdf_failed' | 'pdf_no_text' | 'pdf_busy';
 
@@ -38,14 +41,6 @@ function childEnv(): NodeJS.ProcessEnv {
 	return { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin' };
 }
 
-/** `%PDF-` within the first kilobyte, as readers accept a little leading junk. */
-export function isPdf(bytes: Uint8Array): boolean {
-	const limit = Math.min(bytes.length, 1024) - 5;
-	for (let index = 0; index <= limit; index++) {
-		if (bytes[index] === 0x25 && bytes[index + 1] === 0x50 && bytes[index + 2] === 0x44 && bytes[index + 3] === 0x46 && bytes[index + 4] === 0x2d) return true;
-	}
-	return false;
-}
 
 type RunResult = { code: number | null; stdout: string };
 

@@ -7,7 +7,8 @@
 //   stylesheet in the message is ever opened (there is no network code here);
 // - the file is not written to disk or logged.
 
-import { extractPdfText, isPdf, type PdfTextResult } from '#lib/server/pdfText';
+import { extractPdfText, type PdfTextResult } from '#lib/server/pdfText';
+import { isEmail, isHtml, isPdf } from '#lib/receipts/fileKind';
 
 export type EmailErrorCode = 'email_failed' | 'email_no_receipt';
 
@@ -257,25 +258,10 @@ function plainTextLines(text: string): string[] {
 	return text.split(/\r?\n/u).map(line => line.replace(/\s+$/u, '')).filter(line => /\S/u.test(line)).slice(0, EMAIL_LIMITS.maxLines);
 }
 
-// ---------------------------------------------------------------- detection
+// File detection lives in #lib/receipts/fileKind (shared with the browser).
+export { isEmail, isHtml };
 
 const head = (bytes: Uint8Array, size = 4096) => latin1(bytes.subarray(0, Math.min(bytes.length, size)));
-
-/** A saved e-mail: RFC 822 header lines first, with at least one typical mail header. */
-export function isEmail(bytes: Uint8Array): boolean {
-	const start = head(bytes).replace(/^\uFEFF|^\xEF\xBB\xBF/u, '');
-	const block = start.split(/\r?\n\r?\n/u)[0];
-	if (!/^[A-Za-z][A-Za-z0-9-]*:/u.test(block)) return false;
-	const names = [...block.matchAll(/^([A-Za-z][A-Za-z0-9-]*):/gmu)].map(match => match[1].toLowerCase());
-	return names.some(name => ['from', 'mime-version', 'subject', 'date', 'message-id', 'content-type', 'to'].includes(name))
-		&& names.filter(name => ['from', 'to', 'subject', 'date', 'mime-version', 'message-id'].includes(name)).length >= 2;
-}
-
-/** An HTML page: a doctype or an <html>, <body> or <table> tag near the start. */
-export function isHtml(bytes: Uint8Array): boolean {
-	const start = head(bytes, 2048).replace(/^\uFEFF|^\xEF\xBB\xBF/u, '').trimStart().toLowerCase();
-	return /^<!doctype html|^<html\b|^<\?xml[^>]*>\s*<html\b|^<(?:meta|head|body|table|div)\b/u.test(start);
-}
 
 // ---------------------------------------------------------------- receipt text
 

@@ -1328,5 +1328,8 @@
   "shopping_scan_deposit": "Pfand (nicht in den Produktpreisen): {amount}",
   "shopping_scan_hint_email_only": "Lade eine Bon-E-Mail (.eml) oder eine E-Bon-Seite (.html). Fotos und PDFs sind auf diesem Server nicht verfügbar; die Datei wird nicht gespeichert.",
   "shopping_error_email_failed": "Diese Nachricht konnte nicht gelesen werden. Speichere die Bon-E-Mail als .eml-Datei und versuche es erneut.",
-  "shopping_error_email_no_receipt": "Diese Datei enthält weder einen Bon noch einen PDF-Anhang."
+  "shopping_error_email_no_receipt": "Diese Datei enthält weder einen Bon noch einen PDF-Anhang.",
+  "shopping_share_unavailable": "Der geteilte Bon konnte nicht empfangen werden. Teile die Datei erneut oder lade sie mit der Scan-Schaltfläche.",
+  "shopping_share_empty": "Der geteilte Inhalt enthält keinen Bon. Teile ein PDF, eine E-Mail (.eml), eine HTML-Seite oder ein Foto des Bons.",
+  "shopping_share_rejected": "Geteilte Dateien, die keine Bons sind (PDF, .eml, .html, JPEG, PNG) oder größer als 8 MB sind, wurden übersprungen."
 }

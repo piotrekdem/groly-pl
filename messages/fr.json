@@ -1328,5 +1328,8 @@
   "shopping_scan_deposit": "Consigne (hors prix des produits) : {amount}",
   "shopping_scan_hint_email_only": "Importez un e-mail de ticket (.eml) ou la page d’un e-ticket (.html). Photos et PDF ne sont pas disponibles sur ce serveur ; le fichier n’est pas conservé.",
   "shopping_error_email_failed": "Impossible de lire ce message. Enregistrez l’e-mail du ticket en fichier .eml et réessayez.",
-  "shopping_error_email_no_receipt": "Ce fichier ne contient ni ticket ni pièce jointe PDF."
+  "shopping_error_email_no_receipt": "Ce fichier ne contient ni ticket ni pièce jointe PDF.",
+  "shopping_share_unavailable": "Le ticket partagé n’a pas pu être reçu. Partagez le fichier à nouveau ou importez-le avec le bouton de scan.",
+  "shopping_share_empty": "Le contenu partagé ne contient pas de ticket. Partagez un PDF, un e-mail (.eml), une page HTML ou une photo du ticket.",
+  "shopping_share_rejected": "Les fichiers partagés qui ne sont pas des tickets (PDF, .eml, .html, JPEG, PNG) ou qui dépassent 8 Mo ont été ignorés."
 }

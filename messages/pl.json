@@ -1328,5 +1328,8 @@
   "shopping_scan_deposit": "Kaucja (bez cen produktów): {amount}",
   "shopping_scan_hint_email_only": "Wczytaj e-mail z paragonem (.eml) albo stronę e-paragonu (.html). Zdjęcia i PDF nie są dostępne na tym serwerze; plik nie jest zapisywany.",
   "shopping_error_email_failed": "Nie udało się odczytać tej wiadomości. Zapisz e-mail z paragonem jako plik .eml i spróbuj ponownie.",
-  "shopping_error_email_no_receipt": "W tym pliku nie ma treści paragonu ani załącznika PDF."
+  "shopping_error_email_no_receipt": "W tym pliku nie ma treści paragonu ani załącznika PDF.",
+  "shopping_share_unavailable": "Nie udało się odebrać udostępnionego paragonu. Udostępnij plik ponownie albo wczytaj go przyciskiem skanowania.",
+  "shopping_share_empty": "Udostępniona treść nie zawiera paragonu. Udostępnij plik PDF, e-mail (.eml), stronę HTML lub zdjęcie paragonu.",
+  "shopping_share_rejected": "Pominięto udostępnione pliki, które nie są paragonem (PDF, .eml, .html, JPEG, PNG) albo są większe niż 8 MB."
 }
