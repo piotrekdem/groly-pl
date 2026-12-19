@@ -4,7 +4,8 @@
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
 	import { onMount } from 'svelte';
 	import {
-		t, currentLang, shoppingScanCurrencyOther, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit
+		t, currentLang, shoppingScanCurrencyOther, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit,
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
@@ -14,15 +15,18 @@
 		NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
+	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
 
 	type ProductOption = { id: string; label: string };
 	type Saved = { receiptId: string; itemCount: number; duplicate: boolean };
-	let { products, receipts, fallbackCurrency, active = $bindable(false), onSaved, shared = null }: {
+	let { products, receipts, fallbackCurrency, active = $bindable(false), onSaved, onImported, shared = null }: {
 		products: ProductOption[];
 		receipts: StoredReceipt[];
 		fallbackCurrency: 'PLN' | 'EUR';
 		active?: boolean;
 		onSaved: (saved: Saved) => void;
+		/** Receipts were saved from a multi-file import (the list should be reloaded). */
+		onImported?: () => void;
 		/** A file or text shared to Groly from another app (read once it arrives). */
 		shared?: { files: File[]; text: string | null } | null;
 	} = $props();
@@ -40,6 +44,13 @@
 	// returns the receipt saved first instead of creating a duplicate.
 	let clientRequestId = '';
 	let fileInput = $state<HTMLInputElement | null>(null);
+	// Several files at once: read one after another, with a report at the end.
+	let batch = $state<BatchEntry[] | null>(null);
+	let batchRunning = $state(false);
+	let batchStopped = $state(false);
+	let stopRequested = false;
+	// The batch entry whose draft is open in the preview.
+	let reviewingKey = $state<string | null>(null);
 
 	const messages = t as unknown as Record<string, string>;
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
@@ -47,6 +58,14 @@
 	const similar = $derived(receipt ? similarReceipts(receipt, receipts) : []);
 	const itemsTotal = $derived(receipt ? editableTotal(receipt) : 0);
 	const otherCurrency = $derived(receipt?.detectedCurrency && receipt.detectedCurrency !== receipt.currency ? receipt.detectedCurrency : null);
+	const report = $derived(batch ? batchReport(batch) : null);
+	const batchDone = $derived(batch ? batch.filter(entry => entry.status !== 'waiting' && entry.status !== 'reading').length : 0);
+	const statusLabel = (entry: BatchEntry) => entry.status === 'waiting' ? t.shopping_batch_status_waiting
+		: entry.status === 'reading' ? t.shopping_batch_status_reading
+		: entry.status === 'imported' ? shoppingBatchImportedItems(entry.itemCount ?? 0)
+		: entry.status === 'duplicate' ? t.shopping_batch_status_duplicate
+		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
+		: entry.error || t.shopping_error_generic;
 	const viaLabel = (via: string | null) => via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
@@ -78,9 +97,10 @@
 
 	async function onFile(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
+		const files = [...(input.files ?? [])];
 		input.value = '';
-		if (file) await scanFile(file);
+		if (files.length > 1) await importMany(files);
+		else if (files[0]) await scanFile(files[0]);
 	}
 
 	// A share is read once, as soon as the server says what it can read.
@@ -88,9 +108,12 @@
 	$effect(() => {
 		if (!shared || shared === sharedTaken || available === null || phase !== 'idle') return;
 		sharedTaken = shared;
-		if (shared.files[0]) void scanFile(shared.files[0]);
+		if (shared.files.length > 1) void importMany(shared.files);
+		else if (shared.files[0]) void scanFile(shared.files[0]);
 		else if (shared.text) void scanText(shared.text);
 	});
+
+	type ReadResult = { ok: true; receipt: EditableReceipt; qr: PreparedReceiptImage['qr'] } | { ok: false; error: string };
 
 	/** Receipt text shared from another app: read as lines on the server, addresses dropped. */
 	async function scanText(text: string) {
@@ -98,64 +121,118 @@
 		phase = 'reading';
 		const form = new FormData();
 		form.set('text', text);
-		await sendScan(form, []);
+		openPreview(await requestScan(form, []));
 	}
 
 	async function scanFile(file: File) {
 		error = '';
-		const email = !isPdfFile(file) && isEmailFile(file);
-		const pdf = isPdfFile(file) || email;
-		if (pdf && file.size > PDF_MAX_BYTES) {
-			error = t.shopping_error_image_too_large;
+		openPreview(await readFile(file, step => { phase = step; }));
+	}
+
+	function openPreview(result: ReadResult) {
+		if (!result.ok) {
+			error = result.error;
+			phase = 'idle';
 			return;
 		}
+		receipt = result.receipt;
+		qrFound = result.qr.length > 0;
+		clientRequestId = newClientRequestId();
+		showProblems = false;
+		phase = 'preview';
+	}
+
+	/** One file to a draft: local photo preparation and QR reading, then the server reads it. */
+	async function readFile(file: File, onStep: (step: 'preparing' | 'reading') => void = () => {}): Promise<ReadResult> {
+		const email = !isPdfFile(file) && isEmailFile(file);
+		const pdf = isPdfFile(file) || email;
+		if (pdf && file.size > PDF_MAX_BYTES) return { ok: false, error: t.shopping_error_image_too_large };
 		// A PDF or e-mail goes to the server as it is; it has no picture to prepare or QR to read here.
 		let prepared: Pick<PreparedReceiptImage, 'blob' | 'qr'> = { blob: file, qr: [] };
 		if (!pdf) {
-			phase = 'preparing';
+			onStep('preparing');
 			try {
 				prepared = await prepareReceiptImage(file);
 			} catch {
-				error = t.shopping_scan_photo_failed;
-				phase = 'idle';
-				return;
+				return { ok: false, error: t.shopping_scan_photo_failed };
 			}
 		}
-		phase = 'reading';
+		onStep('reading');
 		const form = new FormData();
-		// The server checks the content (%PDF- or JPEG/PNG), not the name or type.
+		// The server checks the content (%PDF-, JPEG/PNG, e-mail, HTML), not the name or type.
 		form.set('image', prepared.blob, email ? 'receipt.eml' : pdf ? 'receipt.pdf' : 'receipt.jpg');
 		// A QR code tells the country before OCR: the right language data is loaded at once.
 		const fiscal = prepared.qr.find(code => code.kind === 'pl_fiscal');
 		const link = prepared.qr.find(code => code.kind === 'store_link');
 		const country = fiscal ? 'PL' : link?.kind === 'store_link' ? link.country : null;
 		if (country) form.set('country', country);
-		await sendScan(form, prepared.qr);
+		return requestScan(form, prepared.qr);
 	}
 
-	async function sendScan(form: FormData, qr: PreparedReceiptImage['qr']) {
-		const prepared = { qr };
+	async function requestScan(form: FormData, qr: PreparedReceiptImage['qr']): Promise<ReadResult> {
 		try {
 			const response = await fetch('/api/shopping-hub/receipts/scan', { method: 'POST', body: form });
 			const body = await response.json().catch(() => null);
-			if (!response.ok) {
-				error = shoppingErrorText(body, messages);
-				phase = 'idle';
-				return;
-			}
-			receipt = editableFromScan(body as ScanResponse, prepared.qr, fallbackCurrency);
-			qrFound = prepared.qr.length > 0;
-			clientRequestId = newClientRequestId();
-			showProblems = false;
-			phase = 'preview';
+			if (!response.ok) return { ok: false, error: shoppingErrorText(body, messages) };
+			return { ok: true, receipt: editableFromScan(body as ScanResponse, qr, fallbackCurrency), qr };
 		} catch {
-			error = t.shopping_error_generic;
-			phase = 'idle';
+			return { ok: false, error: t.shopping_error_generic };
 		}
+	}
+
+	async function postReceipt(payload: NonNullable<ReturnType<typeof savePayload>>) {
+		try {
+			const response = await fetch('/api/shopping-hub/receipts', {
+				method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+			});
+			const body = await response.json().catch(() => null);
+			if (!response.ok) return { ok: false as const, error: shoppingErrorText(body, messages) };
+			return { ok: true as const, receiptId: String(body.receiptId), itemCount: Number(body.itemCount) || 0, duplicate: Boolean(body.duplicate) };
+		} catch {
+			return { ok: false as const, error: t.shopping_error_generic };
+		}
+	}
+
+	/** Several files: one at a time (the server OCR is never asked twice at once), then a report. */
+	async function importMany(files: File[]) {
+		error = '';
+		if (files.length > MAX_BATCH_FILES) {
+			error = shoppingBatchTooMany(MAX_BATCH_FILES);
+			return;
+		}
+		batchRunning = true;
+		batchStopped = false;
+		stopRequested = false;
+		reviewingKey = null;
+		const entries = await runBatch(files, {
+			scan: file => readFile(file),
+			save: postReceipt,
+			stored: receipts,
+			fileName: file => file.name || '—',
+			cancelled: () => stopRequested,
+			onUpdate: next => { batch = next; }
+		});
+		batch = entries;
+		batchStopped = stopRequested && entries.some(entry => entry.status === 'waiting');
+		batchRunning = false;
+		if (entries.some(entry => entry.status === 'imported')) onImported?.();
+	}
+
+	function review(entry: BatchEntry) {
+		if (!entry.draft) return;
+		reviewingKey = entry.key;
+		error = '';
+		openPreview({ ok: true, receipt: structuredClone($state.snapshot(entry.draft)) as EditableReceipt, qr: [] });
+	}
+
+	function closeBatch() {
+		batch = null;
+		batchStopped = false;
 	}
 
 	function discard() {
 		receipt = null;
+		reviewingKey = null;
 		error = '';
 		phase = 'idle';
 	}
@@ -175,35 +252,60 @@
 		}
 		phase = 'saving';
 		error = '';
-		try {
-			const response = await fetch('/api/shopping-hub/receipts', {
-				method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-			});
-			const body = await response.json().catch(() => null);
-			if (!response.ok) {
-				error = shoppingErrorText(body, messages);
-				phase = 'preview';
-				return;
-			}
-			receipt = null;
-			phase = 'idle';
-			onSaved({ receiptId: body.receiptId, itemCount: body.itemCount, duplicate: Boolean(body.duplicate) });
-		} catch {
-			error = t.shopping_error_generic;
+		const saved = await postReceipt(payload);
+		if (!saved.ok) {
+			error = saved.error;
 			phase = 'preview';
+			return;
 		}
+		receipt = null;
+		phase = 'idle';
+		if (reviewingKey && batch) {
+			// A draft from the multi-file report: the report stays open with this entry updated.
+			const key = reviewingKey;
+			batch = batch.map(entry => entry.key !== key ? entry : saved.duplicate
+				? { ...entry, status: 'duplicate', receiptId: saved.receiptId, draft: undefined }
+				: { ...entry, status: 'imported', receiptId: saved.receiptId, itemCount: saved.itemCount, draft: undefined, review: undefined, error: undefined });
+			reviewingKey = null;
+			onImported?.();
+			return;
+		}
+		onSaved({ receiptId: saved.receiptId, itemCount: saved.itemCount, duplicate: saved.duplicate });
 	}
 </script>
 
 {#if available !== null && phase !== 'preview' && phase !== 'saving'}
 	<section class="scan-card rounded-2xl p-4" aria-busy={phase === 'preparing' || phase === 'reading'}>
 		<button type="button" class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)"
-			disabled={!available || phase !== 'idle'} onclick={() => fileInput?.click()}>
-			{phase === 'preparing' ? t.shopping_scan_preparing : phase === 'reading' ? t.shopping_scan_reading : t.shopping_scan_button}
+			disabled={!available || phase !== 'idle' || batchRunning} onclick={() => fileInput?.click()}>
+			{batchRunning && batch ? shoppingBatchProgress(batchDone, batch.length) : phase === 'preparing' ? t.shopping_scan_preparing : phase === 'reading' ? t.shopping_scan_reading : t.shopping_scan_button}
 		</button>
-		<input bind:this={fileInput} class="hidden" type="file" {accept} capture={pdfAvailable || emailAvailable ? undefined : 'environment'} onchange={onFile} aria-label={t.shopping_scan_button}/>
+		<input bind:this={fileInput} class="hidden" type="file" multiple {accept} capture={pdfAvailable || emailAvailable ? undefined : 'environment'} onchange={onFile} aria-label={t.shopping_scan_button}/>
 		<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{ocrAvailable && pdfAvailable ? t.shopping_scan_hint_pdf : ocrAvailable ? t.shopping_scan_hint : pdfAvailable ? t.shopping_scan_hint_pdf_only : emailAvailable ? t.shopping_scan_hint_email_only : t.shopping_scan_unavailable}</p>
+		{#if available}<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_batch_hint}</p>{/if}
 		{#if error}<p class="mt-2 text-sm" role="alert" style="color: var(--color-error)">{error}</p>{/if}
+		{#if batch && report}
+			<div class="mt-3 space-y-2" aria-live="polite">
+				<h3 class="text-sm font-semibold">{t.shopping_batch_title}</h3>
+				<ol class="space-y-1">
+					{#each batch as entry (entry.key)}
+						<li class="scan-line flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs" data-status={entry.status}>
+							<span class="min-w-0 flex-1"><span class="block truncate font-medium">{entry.name}</span><span style="color: {entry.status === 'failed' ? 'var(--color-error)' : entry.status === 'review' || entry.status === 'duplicate' ? '#b45309' : 'var(--color-on-surface-variant)'}">{statusLabel(entry)}</span></span>
+							{#if entry.draft && (entry.status === 'review' || entry.status === 'failed') && !batchRunning}
+								<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="color: var(--color-primary)" onclick={() => review(entry)}>{t.shopping_batch_check}</button>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+				{#if batchRunning}
+					<button type="button" class="w-full rounded-xl py-2 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={() => { stopRequested = true; }}>{t.shopping_batch_stop}</button>
+				{:else}
+					<p class="text-sm font-semibold" role="status">{shoppingBatchReport(report.imported, report.duplicates, report.review, report.failed)}</p>
+					{#if batchStopped}<p class="text-xs" style="color: #b45309">{t.shopping_batch_stopped}</p>{/if}
+					<button type="button" class="w-full rounded-xl py-2 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" onclick={closeBatch}>{t.shopping_batch_close}</button>
+				{/if}
+			</div>
+		{/if}
 	</section>
 {/if}
 

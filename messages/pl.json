@@ -1331,5 +1331,21 @@
   "shopping_error_email_no_receipt": "W tym pliku nie ma treści paragonu ani załącznika PDF.",
   "shopping_share_unavailable": "Nie udało się odebrać udostępnionego paragonu. Udostępnij plik ponownie albo wczytaj go przyciskiem skanowania.",
   "shopping_share_empty": "Udostępniona treść nie zawiera paragonu. Udostępnij plik PDF, e-mail (.eml), stronę HTML lub zdjęcie paragonu.",
-  "shopping_share_rejected": "Pominięto udostępnione pliki, które nie są paragonem (PDF, .eml, .html, JPEG, PNG) albo są większe niż 8 MB."
+  "shopping_share_rejected": "Pominięto udostępnione pliki, które nie są paragonem (PDF, .eml, .html, JPEG, PNG) albo są większe niż 8 MB.",
+  "shopping_batch_title": "Import wielu plików",
+  "shopping_batch_hint": "Możesz wybrać kilka plików naraz – zostaną odczytane po kolei. Kompletne paragony zapiszą się same, wątpliwe poczekają na sprawdzenie.",
+  "shopping_batch_progress": "Odczytano {done} z {total}…",
+  "shopping_batch_stop": "Zatrzymaj po bieżącym pliku",
+  "shopping_batch_stopped": "Import zatrzymano – pozostałe pliki nie zostały odczytane.",
+  "shopping_batch_status_waiting": "czeka w kolejce",
+  "shopping_batch_status_reading": "odczytuję…",
+  "shopping_batch_status_duplicate": "duplikat – ten paragon jest już zapisany (numer, sklep i dzień)",
+  "shopping_batch_review_lines": "do sprawdzenia – uzupełnij pozycje",
+  "shopping_batch_review_total": "do sprawdzenia – suma pozycji różni się od sumy na paragonie",
+  "shopping_batch_review_low_confidence": "do sprawdzenia – niepewny odczyt części pozycji",
+  "shopping_batch_imported_items": "zaimportowano, pozycji: {count}",
+  "shopping_batch_report": "Zaimportowano: {imported} · duplikaty: {duplicates} · do sprawdzenia: {review} · błędy: {failed}",
+  "shopping_batch_check": "Sprawdź",
+  "shopping_batch_close": "Zamknij raport",
+  "shopping_batch_too_many": "Wybierz najwyżej {max} plików naraz."
 }

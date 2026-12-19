@@ -1331,5 +1331,21 @@
   "shopping_error_email_no_receipt": "This file holds no receipt text and no PDF attachment.",
   "shopping_share_unavailable": "The shared receipt could not be received. Share the file again or load it with the scan button.",
   "shopping_share_empty": "The shared content holds no receipt. Share a PDF, an e-mail (.eml), an HTML page or a photo of the receipt.",
-  "shopping_share_rejected": "Shared files that are not receipts (PDF, .eml, .html, JPEG, PNG) or are larger than 8 MB were skipped."
+  "shopping_share_rejected": "Shared files that are not receipts (PDF, .eml, .html, JPEG, PNG) or are larger than 8 MB were skipped.",
+  "shopping_batch_title": "Importing several files",
+  "shopping_batch_hint": "You can pick several files at once; they are read one after another. Complete receipts are saved straight away, doubtful ones wait for you to check them.",
+  "shopping_batch_progress": "Read {done} of {total}…",
+  "shopping_batch_stop": "Stop after the current file",
+  "shopping_batch_stopped": "Import stopped: the remaining files were not read.",
+  "shopping_batch_status_waiting": "waiting",
+  "shopping_batch_status_reading": "reading…",
+  "shopping_batch_status_duplicate": "duplicate: this receipt is already saved (number, store and day)",
+  "shopping_batch_review_lines": "to check: complete the items",
+  "shopping_batch_review_total": "to check: the items add up to a different total than the receipt",
+  "shopping_batch_review_low_confidence": "to check: some items were read with low confidence",
+  "shopping_batch_imported_items": "imported, items: {count}",
+  "shopping_batch_report": "Imported: {imported} · duplicates: {duplicates} · to check: {review} · errors: {failed}",
+  "shopping_batch_check": "Check",
+  "shopping_batch_close": "Close report",
+  "shopping_batch_too_many": "Pick at most {max} files at once."
 }

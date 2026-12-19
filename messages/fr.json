@@ -1331,5 +1331,21 @@
   "shopping_error_email_no_receipt": "Ce fichier ne contient ni ticket ni pièce jointe PDF.",
   "shopping_share_unavailable": "Le ticket partagé n’a pas pu être reçu. Partagez le fichier à nouveau ou importez-le avec le bouton de scan.",
   "shopping_share_empty": "Le contenu partagé ne contient pas de ticket. Partagez un PDF, un e-mail (.eml), une page HTML ou une photo du ticket.",
-  "shopping_share_rejected": "Les fichiers partagés qui ne sont pas des tickets (PDF, .eml, .html, JPEG, PNG) ou qui dépassent 8 Mo ont été ignorés."
+  "shopping_share_rejected": "Les fichiers partagés qui ne sont pas des tickets (PDF, .eml, .html, JPEG, PNG) ou qui dépassent 8 Mo ont été ignorés.",
+  "shopping_batch_title": "Import de plusieurs fichiers",
+  "shopping_batch_hint": "Vous pouvez choisir plusieurs fichiers à la fois : ils sont lus l'un après l'autre. Les tickets complets sont enregistrés directement, les autres attendent votre vérification.",
+  "shopping_batch_progress": "{done} sur {total} lus…",
+  "shopping_batch_stop": "Arrêter après le fichier en cours",
+  "shopping_batch_stopped": "Import arrêté : les fichiers restants n'ont pas été lus.",
+  "shopping_batch_status_waiting": "en attente",
+  "shopping_batch_status_reading": "lecture…",
+  "shopping_batch_status_duplicate": "doublon – ce ticket est déjà enregistré (numéro, magasin et jour)",
+  "shopping_batch_review_lines": "à vérifier – complétez les lignes",
+  "shopping_batch_review_total": "à vérifier – la somme des lignes diffère du total du ticket",
+  "shopping_batch_review_low_confidence": "à vérifier – lecture incertaine de certaines lignes",
+  "shopping_batch_imported_items": "importé, lignes : {count}",
+  "shopping_batch_report": "Importés : {imported} · doublons : {duplicates} · à vérifier : {review} · erreurs : {failed}",
+  "shopping_batch_check": "Vérifier",
+  "shopping_batch_close": "Fermer le rapport",
+  "shopping_batch_too_many": "Choisissez au plus {max} fichiers à la fois."
 }

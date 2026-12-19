@@ -913,7 +913,7 @@
 					</div>
 				</section>
 			{:else}
-				<div class="mb-3"><ReceiptScan products={scanProducts} receipts={data.receipts} fallbackCurrency={receiptCurrency} bind:active={scanPreviewOpen} onSaved={receiptScanned} shared={sharedReceipt}/></div>
+				<div class="mb-3"><ReceiptScan products={scanProducts} receipts={data.receipts} fallbackCurrency={receiptCurrency} bind:active={scanPreviewOpen} onSaved={receiptScanned} onImported={loadData} shared={sharedReceipt}/></div>
 				{#if !scanPreviewOpen}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
 					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_add_receipt}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {t.shopping_hub_receipts}</button></div>

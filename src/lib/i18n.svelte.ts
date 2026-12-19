@@ -312,3 +312,23 @@ export function shoppingScanDeposit(amount: string): string {
 	void _lang;
 	return m.shopping_scan_deposit({ amount }, { locale: currentLang() });
 }
+
+export function shoppingBatchProgress(done: number, total: number): string {
+	void _lang;
+	return m.shopping_batch_progress({ done: String(done), total: String(total) }, { locale: currentLang() });
+}
+
+export function shoppingBatchReport(imported: number, duplicates: number, review: number, failed: number): string {
+	void _lang;
+	return m.shopping_batch_report({ imported: String(imported), duplicates: String(duplicates), review: String(review), failed: String(failed) }, { locale: currentLang() });
+}
+
+export function shoppingBatchImportedItems(count: number): string {
+	void _lang;
+	return m.shopping_batch_imported_items({ count: String(count) }, { locale: currentLang() });
+}
+
+export function shoppingBatchTooMany(max: number): string {
+	void _lang;
+	return m.shopping_batch_too_many({ max: String(max) }, { locale: currentLang() });
+}

@@ -1331,5 +1331,21 @@
   "shopping_error_email_no_receipt": "Diese Datei enthält weder einen Bon noch einen PDF-Anhang.",
   "shopping_share_unavailable": "Der geteilte Bon konnte nicht empfangen werden. Teile die Datei erneut oder lade sie mit der Scan-Schaltfläche.",
   "shopping_share_empty": "Der geteilte Inhalt enthält keinen Bon. Teile ein PDF, eine E-Mail (.eml), eine HTML-Seite oder ein Foto des Bons.",
-  "shopping_share_rejected": "Geteilte Dateien, die keine Bons sind (PDF, .eml, .html, JPEG, PNG) oder größer als 8 MB sind, wurden übersprungen."
+  "shopping_share_rejected": "Geteilte Dateien, die keine Bons sind (PDF, .eml, .html, JPEG, PNG) oder größer als 8 MB sind, wurden übersprungen.",
+  "shopping_batch_title": "Import mehrerer Dateien",
+  "shopping_batch_hint": "Du kannst mehrere Dateien auf einmal wählen; sie werden nacheinander gelesen. Vollständige Belege werden direkt gespeichert, unsichere warten auf deine Prüfung.",
+  "shopping_batch_progress": "{done} von {total} gelesen…",
+  "shopping_batch_stop": "Nach der aktuellen Datei anhalten",
+  "shopping_batch_stopped": "Import angehalten: Die übrigen Dateien wurden nicht gelesen.",
+  "shopping_batch_status_waiting": "wartet",
+  "shopping_batch_status_reading": "wird gelesen…",
+  "shopping_batch_status_duplicate": "Duplikat: Dieser Beleg ist schon gespeichert (Nummer, Geschäft und Tag)",
+  "shopping_batch_review_lines": "prüfen: Positionen ergänzen",
+  "shopping_batch_review_total": "prüfen: Die Positionen ergeben eine andere Summe als der Beleg",
+  "shopping_batch_review_low_confidence": "prüfen: Einige Positionen wurden unsicher gelesen",
+  "shopping_batch_imported_items": "importiert, Positionen: {count}",
+  "shopping_batch_report": "Importiert: {imported} · Duplikate: {duplicates} · zu prüfen: {review} · Fehler: {failed}",
+  "shopping_batch_check": "Prüfen",
+  "shopping_batch_close": "Bericht schließen",
+  "shopping_batch_too_many": "Wähle höchstens {max} Dateien auf einmal."
 }
