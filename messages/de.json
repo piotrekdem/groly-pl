@@ -1445,5 +1445,10 @@
   "meal_plan_preview_add": "Zur Liste hinzufügen ({count})",
   "meal_plan_preview_back": "Zurück zur Listenauswahl",
   "meal_plan_preview_failed": "Die Vorschau konnte nicht erstellt werden.",
-  "meal_plan_preview_servings_hint": "Die Portionen gelten nur für diese Liste, der Plan bleibt unverändert."
+  "meal_plan_preview_servings_hint": "Die Portionen gelten nur für diese Liste, der Plan bleibt unverändert.",
+  "recipe_cost_title": "Geschätzte Kosten",
+  "recipe_cost_per_serving": "{amount} pro Portion",
+  "recipe_cost_none": "Noch keine Preise für diese Zutaten. Preise stammen aus Kassenbons im Einkauf.",
+  "recipe_cost_partial": "Ohne Preis: {count} Zut.",
+  "meal_plan_cost_title": "Kosten des Plans"
 }

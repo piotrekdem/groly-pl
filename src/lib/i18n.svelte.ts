@@ -392,3 +392,13 @@ export function mealPlanPreviewAdd(count: number): string {
 	void _lang;
 	return m.meal_plan_preview_add({ count }, { locale: currentLang() });
 }
+
+export function recipeCostPerServing(amount: string): string {
+	void _lang;
+	return m.recipe_cost_per_serving({ amount }, { locale: currentLang() });
+}
+
+export function recipeCostPartial(count: number): string {
+	void _lang;
+	return m.recipe_cost_partial({ count }, { locale: currentLang() });
+}

@@ -1445,5 +1445,10 @@
   "meal_plan_preview_add": "Add to list ({count})",
   "meal_plan_preview_back": "Back to choosing a list",
   "meal_plan_preview_failed": "Could not prepare the preview.",
-  "meal_plan_preview_servings_hint": "Servings change for this list only; the plan stays as it is."
+  "meal_plan_preview_servings_hint": "Servings change for this list only; the plan stays as it is.",
+  "recipe_cost_title": "Estimated cost",
+  "recipe_cost_per_serving": "{amount} per serving",
+  "recipe_cost_none": "No prices for these ingredients yet. Prices come from receipts in Shopping.",
+  "recipe_cost_partial": "Without price: {count} ingr.",
+  "meal_plan_cost_title": "Plan cost"
 }

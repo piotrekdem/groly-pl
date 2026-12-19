@@ -60,21 +60,21 @@ function candidatesFor(name: string, userId: string, catalog: ReturnType<typeof 
 	return { products: fuzzy ? [fuzzy] : [], approximate: !!fuzzy };
 }
 
-/** Estimate of the unchecked entries of `listId` for `userId` (access already checked). */
-export function estimateList(userId: string, listId: string, access: SharingAccess, now: number = Date.now()): ListEstimate {
-	const entries = db.select({ id: items.id, name: items.name, quantityInfo: items.quantityInfo }).from(items)
-		.where(and(eq(items.listId, listId), eq(items.isChecked, false)))
-		.orderBy(asc(items.createdAt), asc(items.id)).all();
-	const catalog = loadCatalog(userId, access);
-	const matched = entries.map(entry => ({ entry, ...candidatesFor(entry.name, userId, catalog) }));
-	const productIds = [...new Set(matched.flatMap(line => line.products.map(product => product.id)))];
-	const observations: Observation[] = productIds.length ? db.select().from(shoppingPriceObservations)
-		.where(and(inArray(shoppingPriceObservations.userId, catalog.owners), inArray(shoppingPriceObservations.productId, productIds)))
-		.orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all() : [];
-	const byProduct = new Map<string, Observation[]>();
-	for (const row of observations) byProduct.set(row.productId, [...(byProduct.get(row.productId) ?? []), row]);
-	const productById = new Map(catalog.products.map(product => [product.id, product]));
+/** Something to price: a list entry, or a recipe ingredient written like one ("1,5 kg", "3"). */
+export type EstimateEntry = { id: string; name: string; quantityInfo: string | null };
 
+export type EntriesEstimate = Pick<ListEstimate, 'lines' | 'totals' | 'missing' | 'staleAfterMonths'> & { rowsByItem: Map<string, Observation[]>; productById: Map<string, Product> };
+
+/**
+ * Prices entries from the requester's catalog and from owners who share prices
+ * (`access`, from loadSharingAccess). The catalog is read once; prices are read
+ * per product as needed, so one estimator can price a recipe, every meal of a
+ * week and the week's summed shopping. PLN and EUR are never added together.
+ */
+export function createEstimator(userId: string, access: SharingAccess, now: number = Date.now()) {
+	const catalog = loadCatalog(userId, access);
+	const productById = new Map(catalog.products.map(product => [product.id, product]));
+	const byProduct = new Map<string, Observation[]>();
 	const username = (ownerId: string) => ownerId === userId ? null : access.usernameById.get(ownerId) ?? null;
 	const nameFor = (product: Product) => product.userId === userId || access.allowsProductName(product.userId) ? product.name : null;
 	const priceDto = (row: Observation): EstimatePrice => {
@@ -82,48 +82,76 @@ export function estimateList(userId: string, listId: string, access: SharingAcce
 		return { ...toSharedPrice(row, nameFor(product), username(row.userId)), stale: isStalePrice(row.purchasedAt, now) };
 	};
 
-	const rowsByItem = new Map<string, Observation[]>();
-	const lines: EstimateLine[] = matched.map(({ entry, products, approximate }) => {
-		const quantity = parseListQuantity(entry.quantityInfo);
-		const base: Omit<EstimateLine, 'status' | 'match' | 'price' | 'cost' | 'currency'> = {
-			itemId: entry.id, name: entry.name, quantityInfo: entry.quantityInfo,
-			quantity: quantity ? { amount: quantity.amount, base: quantity.base, unit: quantity.unit } : null
-		};
-		// Newest first across every product the entry may mean.
-		const rows = products.flatMap(product => byProduct.get(product.id) ?? [])
-			.sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
-		rowsByItem.set(entry.id, rows);
-		if (!rows.length) return { ...base, status: 'no_price', match: null, price: null, cost: null, currency: null };
-		const describe = (row: Observation) => {
-			const product = productById.get(row.productId)!;
-			return { productName: nameFor(product), approximate, sourceUsername: username(product.userId) };
-		};
-		if (!quantity) return { ...base, status: 'unknown_quantity', match: describe(rows[0]), price: priceDto(rows[0]), cost: null, currency: rows[0].currency };
-		// The newest price that can price this quantity; a mass is never turned into pieces without a package size.
-		for (const row of rows) {
-			const cost = lineCost(quantity, priceRates({ price: row.price, quantity: row.quantity, unit: row.unit }, productById.get(row.productId)!));
-			if (cost.status === 'priced') return { ...base, status: 'priced', match: describe(row), price: priceDto(row), cost: cost.cost, currency: row.currency };
-		}
-		return { ...base, status: 'unit_mismatch', match: describe(rows[0]), price: priceDto(rows[0]), cost: null, currency: rows[0].currency };
-	});
+	function loadPrices(productIds: string[]) {
+		const missing = productIds.filter(id => !byProduct.has(id));
+		if (!missing.length) return;
+		for (const id of missing) byProduct.set(id, []);
+		const rows: Observation[] = db.select().from(shoppingPriceObservations)
+			.where(and(inArray(shoppingPriceObservations.userId, catalog.owners), inArray(shoppingPriceObservations.productId, missing)))
+			.orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all();
+		for (const row of rows) byProduct.get(row.productId)!.push(row);
+	}
 
+	function estimate(entries: EstimateEntry[]): EntriesEstimate {
+		const matched = entries.map(entry => ({ entry, ...candidatesFor(entry.name, userId, catalog) }));
+		loadPrices([...new Set(matched.flatMap(line => line.products.map(product => product.id)))]);
+		const rowsByItem = new Map<string, Observation[]>();
+		const lines: EstimateLine[] = matched.map(({ entry, products, approximate }) => {
+			const quantity = parseListQuantity(entry.quantityInfo);
+			const base: Omit<EstimateLine, 'status' | 'match' | 'price' | 'cost' | 'currency'> = {
+				itemId: entry.id, name: entry.name, quantityInfo: entry.quantityInfo,
+				quantity: quantity ? { amount: quantity.amount, base: quantity.base, unit: quantity.unit } : null
+			};
+			// Newest first across every product the entry may mean.
+			const rows = products.flatMap(product => byProduct.get(product.id) ?? [])
+				.sort((a, b) => b.purchasedAt - a.purchasedAt || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
+			rowsByItem.set(entry.id, rows);
+			if (!rows.length) return { ...base, status: 'no_price', match: null, price: null, cost: null, currency: null };
+			const describe = (row: Observation) => {
+				const product = productById.get(row.productId)!;
+				return { productName: nameFor(product), approximate, sourceUsername: username(product.userId) };
+			};
+			if (!quantity) return { ...base, status: 'unknown_quantity', match: describe(rows[0]), price: priceDto(rows[0]), cost: null, currency: rows[0].currency };
+			// The newest price that can price this quantity; a mass is never turned into pieces without a package size.
+			for (const row of rows) {
+				const cost = lineCost(quantity, priceRates({ price: row.price, quantity: row.quantity, unit: row.unit }, productById.get(row.productId)!));
+				if (cost.status === 'priced') return { ...base, status: 'priced', match: describe(row), price: priceDto(row), cost: cost.cost, currency: row.currency };
+			}
+			return { ...base, status: 'unit_mismatch', match: describe(rows[0]), price: priceDto(rows[0]), cost: null, currency: rows[0].currency };
+		});
+		const count = (status: EstimateStatus) => lines.filter(line => line.status === status).length;
+		return {
+			lines, totals: estimateTotals(lines),
+			missing: { no_price: count('no_price'), unit_mismatch: count('unit_mismatch'), unknown_quantity: count('unknown_quantity') },
+			staleAfterMonths: STALE_PRICE_MONTHS,
+			rowsByItem, productById
+		};
+	}
+
+	return { estimate };
+}
+
+/** One total per currency of the priced lines, with how many prices are stale. */
+export function estimateTotals(lines: EstimateLine[]): EstimateTotal[] {
 	const byCurrency = new Map<string, EstimateLine[]>();
 	for (const line of lines) if (line.status === 'priced' && line.currency) byCurrency.set(line.currency, [...(byCurrency.get(line.currency) ?? []), line]);
-	const totals: EstimateTotal[] = [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, priced]) => ({
+	return [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, priced]) => ({
 		currency,
 		total: sumMoney(priced.map(line => line.cost!)),
 		priced: priced.length,
 		stale: priced.filter(line => line.price!.stale).length,
-		oldestPriceAt: Math.min(...priced.map(line => line.price!.purchasedAt)),
-		newestPriceAt: Math.max(...priced.map(line => line.price!.purchasedAt))
+		oldestPriceAt: priced.reduce((min, line) => Math.min(min, line.price!.purchasedAt), Number.POSITIVE_INFINITY),
+		newestPriceAt: priced.reduce((max, line) => Math.max(max, line.price!.purchasedAt), Number.NEGATIVE_INFINITY)
 	}));
-	const count = (status: EstimateStatus) => lines.filter(line => line.status === status).length;
-	return {
-		lines, totals,
-		missing: { no_price: count('no_price'), unit_mismatch: count('unit_mismatch'), unknown_quantity: count('unknown_quantity') },
-		stores: compareStores(lines, rowsByItem, productById, now),
-		staleAfterMonths: STALE_PRICE_MONTHS
-	};
+}
+
+/** Estimate of the unchecked entries of `listId` for `userId` (access already checked). */
+export function estimateList(userId: string, listId: string, access: SharingAccess, now: number = Date.now()): ListEstimate {
+	const entries = db.select({ id: items.id, name: items.name, quantityInfo: items.quantityInfo }).from(items)
+		.where(and(eq(items.listId, listId), eq(items.isChecked, false)))
+		.orderBy(asc(items.createdAt), asc(items.id)).all();
+	const { lines, totals, missing, staleAfterMonths, rowsByItem, productById } = createEstimator(userId, access, now).estimate(entries);
+	return { lines, totals, missing, stores: compareStores(lines, rowsByItem, productById, now), staleAfterMonths };
 }
 
 /**

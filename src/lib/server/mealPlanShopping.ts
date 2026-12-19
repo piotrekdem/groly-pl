@@ -76,7 +76,7 @@ function formatAmount(value: number, lang: Lang): string {
 }
 
 /** One ingredient of one planned meal, already scaled to the planned servings. */
-export type PlannedIngredient = { ingredientId: string; recipeTitle: string; name: string; amount: number | null; unit: string | null; excluded: boolean };
+export type PlannedIngredient = { ingredientId: string; entryId: string; recipeTitle: string; name: string; amount: number | null; unit: string | null; excluded: boolean };
 
 /**
  * Lines of planned ingredients: one per product (name in any spelling, word order and
@@ -128,7 +128,7 @@ export function loadPlannedIngredients(userId: string, request: PlanShoppingRequ
 
 	const days = new Map<string, PlanShoppingDay>();
 	const notes: string[] = [];
-	const meals: Array<{ recipeId: string; title: string; factor: number }> = [];
+	const meals: Array<{ entryId: string; recipeId: string; title: string; factor: number }> = [];
 	for (const entry of entries) {
 		const day = days.get(entry.date) ?? { date: entry.date, entries: [] };
 		days.set(entry.date, day);
@@ -136,7 +136,7 @@ export function loadPlannedIngredients(userId: string, request: PlanShoppingRequ
 			const recipeServings = Math.max(1, entry.recipeServings ?? 1);
 			const servings = request.servings?.[entry.id] ?? entry.servings ?? recipeServings;
 			day.entries.push({ id: entry.id, title: entry.recipeTitle, servings, recipeServings, recipeId: entry.recipeId });
-			meals.push({ recipeId: entry.recipeId, title: entry.recipeTitle, factor: servings / recipeServings });
+			meals.push({ entryId: entry.id, recipeId: entry.recipeId, title: entry.recipeTitle, factor: servings / recipeServings });
 		} else if (entry.note?.trim()) {
 			day.entries.push({ id: entry.id, title: entry.note.trim(), servings: 0, recipeServings: 0, recipeId: null });
 			notes.push(entry.note.trim());
@@ -156,7 +156,7 @@ export function loadPlannedIngredients(userId: string, request: PlanShoppingRequ
 	for (const meal of meals) for (const row of byRecipe.get(meal.recipeId) ?? []) {
 		const value = amountValue(row.amount);
 		ingredients.push({
-			ingredientId: row.id, recipeTitle: meal.title, name: row.name, unit: row.unit,
+			ingredientId: row.id, entryId: meal.entryId, recipeTitle: meal.title, name: row.name, unit: row.unit,
 			amount: value === null ? null : value * meal.factor, excluded: excluded.has(row.id)
 		});
 	}

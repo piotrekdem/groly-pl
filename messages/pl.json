@@ -1445,5 +1445,10 @@
   "meal_plan_preview_add": "Dodaj na listę ({count})",
   "meal_plan_preview_back": "Wróć do wyboru listy",
   "meal_plan_preview_failed": "Nie udało się przygotować podglądu.",
-  "meal_plan_preview_servings_hint": "Porcje zmieniasz tylko dla tej listy, plan zostaje bez zmian."
+  "meal_plan_preview_servings_hint": "Porcje zmieniasz tylko dla tej listy, plan zostaje bez zmian.",
+  "recipe_cost_title": "Szacowany koszt",
+  "recipe_cost_per_serving": "{amount} za porcję",
+  "recipe_cost_none": "Brak cen dla tych składników. Ceny pochodzą z paragonów w Zakupach.",
+  "recipe_cost_partial": "Bez ceny: {count} skł.",
+  "meal_plan_cost_title": "Koszt planu"
 }

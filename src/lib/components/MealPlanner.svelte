@@ -5,6 +5,9 @@
 	import { tick, onMount } from 'svelte';
 	import { t, currentLang, mealPlanPreviewAdd } from '#lib/i18n.svelte';
 	import type { PlanShoppingPreview } from '#lib/mealPlanShoppingTypes';
+	import type { PlanCost } from '#lib/recipeCostTypes';
+	import CostTotals from '#lib/components/recipe/CostTotals.svelte';
+	import { formatMoney } from '#lib/shoppingMoney';
 	import { getListIcon } from '#lib/listIcons';
 
 	type RecipeOption = { id: string; title: string; imageUrl: string | null; servings: number };
@@ -112,6 +115,35 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	// --- Cost of the week's planned meals (own and shared receipt prices) ---
+	let planCost = $state<PlanCost | null>(null);
+	let planCostRequest = 0;
+	const planCostKey = $derived(JSON.stringify(Object.values(entries).flat().filter(e => e.recipeId && e.recipeTitle).map(e => [e.id, e.date, e.servings])));
+	$effect(() => {
+		const meals = JSON.parse(planCostKey) as Array<[string, string, number | null]>;
+		const current = ++planCostRequest;
+		if (!meals.length) { planCost = null; return; }
+		const timer = setTimeout(async () => {
+			try {
+				const res = await fetch('/api/meal-plan/cost', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ dates: [...new Set(meals.map(meal => meal[1]))] })
+				});
+				if (!res.ok) throw new Error();
+				const data = await res.json() as PlanCost;
+				if (current === planCostRequest) planCost = data;
+			} catch {
+				if (current === planCostRequest) planCost = null;
+			}
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+	function mealCost(entryId: string): string {
+		const meal = planCost?.meals.find(m => m.entryId === entryId);
+		return meal ? meal.totals.map(total => '≈ ' + formatMoney(total.total, total.currency, currentLang())).join(' · ') : '';
 	}
 
 	let weekListEl = $state<HTMLElement | null>(null);
@@ -503,6 +535,12 @@
 	{/if}
 
 </div>
+{#if planCost && planCost.totals.length}
+	<div class="flex items-center gap-2 px-3 py-2 mb-3 rounded-xl" data-plan-cost style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
+		<span class="text-xs font-semibold flex-shrink-0" style="color: var(--color-on-surface-variant)">{t.meal_plan_cost_title}</span>
+		<CostTotals totals={planCost.totals} missing={planCost.missing} staleAfterMonths={planCost.staleAfterMonths} />
+	</div>
+{/if}
 
 <!-- Day cards — unified bubble, always-visible meals -->
 {#if loading}
@@ -567,6 +605,7 @@
 									</div>
 									<div class="flex-1 min-w-0">
 										<div class="text-sm font-semibold truncate" style="color: var(--color-on-surface)">{entry.recipeTitle}</div>
+										{#if mealCost(entry.id)}<div class="text-[11px]" style="color: var(--color-on-surface-variant)" data-meal-cost>{mealCost(entry.id)}</div>{/if}
 									</div>
 								{:else}
 									<div class="w-8 h-8 rounded-lg flex-shrink-0 flex items-center justify-center"

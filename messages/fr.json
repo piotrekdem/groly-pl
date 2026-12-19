@@ -1445,5 +1445,10 @@
   "meal_plan_preview_add": "Ajouter à la liste ({count})",
   "meal_plan_preview_back": "Retour au choix de la liste",
   "meal_plan_preview_failed": "Impossible de préparer l'aperçu.",
-  "meal_plan_preview_servings_hint": "Les portions ne changent que pour cette liste, le planning reste tel quel."
+  "meal_plan_preview_servings_hint": "Les portions ne changent que pour cette liste, le planning reste tel quel.",
+  "recipe_cost_title": "Coût estimé",
+  "recipe_cost_per_serving": "{amount} par portion",
+  "recipe_cost_none": "Aucun prix pour ces ingrédients. Les prix viennent des tickets dans Courses.",
+  "recipe_cost_partial": "Sans prix : {count} ingr.",
+  "meal_plan_cost_title": "Coût du planning"
 }

@@ -17,6 +17,7 @@
 	import UnavailableView from '#lib/components/UnavailableView.svelte';
 	import { cacheRecipeCategoryAssignment, cacheRecipeDetail, getOfflineRecipeCategories, getOfflineRecipeDetail, fetchWithTimeout } from '#lib/sync/manager';
 	import { userSettings } from '#lib/userSettings.svelte';
+	import RecipeCostPanel from '#lib/components/recipe/RecipeCostPanel.svelte';
 	import { acquireWakeLock, releaseWakeLock } from '#lib/wakeLock';
 
 	let wakeLockHeld = false;
@@ -703,6 +704,7 @@
 
 				<!-- Zutaten -->
 				{#if activeTab === 'zutaten'}
+					{#if !isOfflineFallback && recipe.ingredients.length}<RecipeCostPanel recipeId={recipe.id} servings={currentServings} />{/if}
 					{#if recipe.ingredients.length === 0}
 						<p class="text-sm text-center py-6" style="color: var(--color-on-surface-variant)">{t.recipe_no_ingredients}</p>
 					{:else}

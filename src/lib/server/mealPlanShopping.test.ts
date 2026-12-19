@@ -40,7 +40,7 @@ const add = async (session: string, body: unknown) => {
 };
 
 const ingredient = (name: string, amount: number | null, unit: string | null, recipeTitle = 'A', excluded = false): PlannedIngredient =>
-	({ ingredientId: name, recipeTitle, name, amount, unit, excluded });
+	({ ingredientId: name, entryId: recipeTitle, recipeTitle, name, amount, unit, excluded });
 
 describe('summing planned ingredients', () => {
 	it('adds masses in g/kg, volumes in ml/l and pieces, keeping other units apart', () => {
