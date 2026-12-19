@@ -1,6 +1,8 @@
 // Browser-side preparation of a receipt photo before it is sent for OCR:
-// EXIF orientation, scaling to about 2000 px on the longer side, greyscale and
-// JPEG. QR codes are read locally with ZBar (WebAssembly bundled with the app);
+// EXIF orientation, scaling to about 2000 px on the longer side, greyscale,
+// removal of shadows from creases and folds (background normalisation with an
+// adaptive contrast stretch), straightening of a slight tilt, and JPEG. All of
+// it is plain canvas and array code: no library and no service. QR codes are read locally with ZBar (WebAssembly bundled with the app);
 // their text is only parsed, a link in a QR code is never opened.
 import { parseReceiptQr, type ReceiptQrResult } from './qr';
 
@@ -92,6 +94,163 @@ export function toGrayscale(pixels: Uint8ClampedArray): Uint8ClampedArray {
 	return pixels;
 }
 
+/** Luma channel of greyscale RGBA pixels (one byte per pixel). */
+export function lumaOf(pixels: Uint8ClampedArray): Uint8ClampedArray {
+	const luma = new Uint8ClampedArray(pixels.length / 4);
+	for (let index = 0; index < luma.length; index++) luma[index] = pixels[index * 4];
+	return luma;
+}
+
+/** Writes a luma channel back into RGBA pixels (alpha kept). */
+export function writeLuma(pixels: Uint8ClampedArray, luma: Uint8ClampedArray): Uint8ClampedArray {
+	for (let index = 0; index < luma.length; index++) pixels[index * 4] = pixels[index * 4 + 1] = pixels[index * 4 + 2] = luma[index];
+	return pixels;
+}
+
+/** Brightest-but-robust value of a histogram: its `share` quantile from the top. */
+function upperQuantile(histogram: Uint32Array, count: number, share: number): number {
+	let seen = 0;
+	const target = count * share;
+	for (let value = 255; value >= 0; value--) {
+		seen += histogram[value];
+		if (seen >= target) return value;
+	}
+	return 0;
+}
+
+/**
+ * Removes shading from creases, folds and uneven light. The paper brightness is
+ * estimated on a coarse grid (a bright quantile per cell, so print does not count
+ * as background; a cell far darker than its neighbours takes their median), then every
+ * pixel is divided by the background under it (interpolated between cells). Finally the contrast is
+ * stretched so the darkest print is black. Works in place on a luma channel.
+ */
+export function normalizeBackground(luma: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray {
+	if (!luma.length) return luma;
+	const cell = Math.max(8, Math.round(Math.max(width, height) / 64));
+	const columns = Math.ceil(width / cell);
+	const rows = Math.ceil(height / cell);
+	const grid = new Float32Array(columns * rows);
+	const histogram = new Uint32Array(256);
+	for (let gy = 0; gy < rows; gy++) {
+		for (let gx = 0; gx < columns; gx++) {
+			histogram.fill(0);
+			let count = 0;
+			for (let y = gy * cell; y < Math.min(height, (gy + 1) * cell); y++) {
+				for (let x = gx * cell; x < Math.min(width, (gx + 1) * cell); x++) { histogram[luma[y * width + x]]++; count++; }
+			}
+			grid[gy * columns + gx] = upperQuantile(histogram, count, 0.3);
+		}
+	}
+	const pass = (source: Float32Array, reduce: (values: number[]) => number) => {
+		const out = new Float32Array(source.length);
+		for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < columns; gx++) {
+			const values: number[] = [];
+			for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+				const x = gx + dx, y = gy + dy;
+				if (x >= 0 && y >= 0 && x < columns && y < rows) values.push(source[y * columns + x]);
+			}
+			out[gy * columns + gx] = reduce(values);
+		}
+		return out;
+	};
+	// A cell much darker than its neighbours is covered by a logo or bold print, not by
+	// a shadow: it takes their median. Shadow gradients pass unchanged.
+	const medians = pass(grid, values => values.sort((a, b) => a - b)[values.length >> 1]);
+	const background = grid.map((value, index) => value < medians[index] * 0.6 ? medians[index] : value);
+	const at = (gx: number, gy: number) => background[Math.min(rows - 1, Math.max(0, gy)) * columns + Math.min(columns - 1, Math.max(0, gx))];
+	const result = new Uint8ClampedArray(luma.length);
+	const darkest = new Uint32Array(256);
+	for (let y = 0; y < height; y++) {
+		const fy = (y + 0.5) / cell - 0.5;
+		const gy = Math.floor(fy);
+		const ty = fy - gy;
+		for (let x = 0; x < width; x++) {
+			const fx = (x + 0.5) / cell - 0.5;
+			const gx = Math.floor(fx);
+			const tx = fx - gx;
+			const paper = (at(gx, gy) * (1 - tx) + at(gx + 1, gy) * tx) * (1 - ty) + (at(gx, gy + 1) * (1 - tx) + at(gx + 1, gy + 1) * tx) * ty;
+			const value = Math.min(255, Math.round((luma[y * width + x] * 255) / Math.max(paper, 24)));
+			result[y * width + x] = value;
+			darkest[value]++;
+		}
+	}
+	// Adaptive contrast: the darkest 1 % of pixels (the print) becomes black.
+	let low = 0;
+	for (let seen = 0; low < 255; low++) { seen += darkest[low]; if (seen >= luma.length * 0.01) break; }
+	low = Math.min(low, 200);
+	for (let index = 0; index < luma.length; index++) luma[index] = Math.round(Math.max(0, result[index] - low) * 255 / (255 - low));
+	return luma;
+}
+
+/** Largest tilt corrected, in degrees; a photo turned further is the reader's job. */
+export const MAX_DESKEW_DEGREES = 6;
+
+/**
+ * Tilt of the text lines in degrees (positive: lines fall to the right), by the
+ * projection profile: the angle at which rows of dark pixels line up best.
+ * Returns 0 for less than a quarter of a degree.
+ */
+export function estimateSkew(luma: Uint8ClampedArray, width: number, height: number): number {
+	const step = Math.max(1, Math.ceil(Math.max(width, height) / 700));
+	const points: number[] = [];
+	for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) if (luma[y * width + x] < 128) points.push(x, y);
+	if (points.length < 40) return 0;
+	const score = (degrees: number) => {
+		const tan = Math.tan((degrees * Math.PI) / 180);
+		const bins = new Map<number, number>();
+		for (let index = 0; index < points.length; index += 2) {
+			const bin = Math.round((points[index + 1] - points[index] * tan) / step);
+			bins.set(bin, (bins.get(bin) ?? 0) + 1);
+		}
+		let total = 0;
+		for (const value of bins.values()) total += value * value;
+		return total;
+	};
+	let best = 0, bestScore = score(0);
+	for (let degrees = -MAX_DESKEW_DEGREES; degrees <= MAX_DESKEW_DEGREES; degrees += 0.5) {
+		const value = score(degrees);
+		if (value > bestScore) { best = degrees; bestScore = value; }
+	}
+	const coarse = best;
+	for (let degrees = coarse - 0.5; degrees <= coarse + 0.5; degrees += 0.1) {
+		const value = score(degrees);
+		if (value > bestScore) { best = degrees; bestScore = value; }
+	}
+	best = Math.round(best * 10) / 10;
+	return Math.abs(best) < 0.25 ? 0 : best;
+}
+
+/** Turns a luma channel by `degrees` about its centre (bilinear, white outside); same size. */
+export function rotateLuma(luma: Uint8ClampedArray, width: number, height: number, degrees: number): Uint8ClampedArray {
+	if (!degrees) return luma;
+	const radians = (degrees * Math.PI) / 180;
+	const cos = Math.cos(radians), sin = Math.sin(radians);
+	const cx = width / 2, cy = height / 2;
+	const out = new Uint8ClampedArray(luma.length);
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			// Source of this pixel: the inverse rotation.
+			const sx = cos * (x - cx) + sin * (y - cy) + cx;
+			const sy = -sin * (x - cx) + cos * (y - cy) + cy;
+			const x0 = Math.floor(sx), y0 = Math.floor(sy);
+			if (x0 < 0 || y0 < 0 || x0 + 1 >= width || y0 + 1 >= height) { out[y * width + x] = 255; continue; }
+			const tx = sx - x0, ty = sy - y0;
+			const top = luma[y0 * width + x0] * (1 - tx) + luma[y0 * width + x0 + 1] * tx;
+			const bottom = luma[(y0 + 1) * width + x0] * (1 - tx) + luma[(y0 + 1) * width + x0 + 1] * tx;
+			out[y * width + x] = Math.round(top * (1 - ty) + bottom * ty);
+		}
+	}
+	return out;
+}
+
+/** Crease shadows out, then the tilt straightened; returns the new luma channel and the angle. */
+export function cleanReceiptLuma(luma: Uint8ClampedArray, width: number, height: number): { luma: Uint8ClampedArray; skew: number } {
+	normalizeBackground(luma, width, height);
+	const skew = estimateSkew(luma, width, height);
+	return { luma: skew ? rotateLuma(luma, width, height, -skew) : luma, skew };
+}
+
 export type PreparedReceiptImage = {
 	/** Greyscale JPEG to send to /api/shopping-hub/receipts/scan. */
 	blob: Blob;
@@ -125,8 +284,9 @@ async function readQrCodes(data: ImageData): Promise<ReceiptQrResult[]> {
 }
 
 /**
- * Prepares a photo: upright (EXIF), at most 2000 px, greyscale JPEG, and reads
- * the QR codes on it. Runs in the browser only; nothing leaves the device here.
+ * Prepares a photo: upright (EXIF), at most 2000 px, greyscale, crease shadows
+ * removed and a slight tilt straightened, as JPEG, and reads the QR codes on it.
+ * Runs in the browser only; nothing leaves the device here.
  */
 export async function prepareReceiptImage(file: File): Promise<PreparedReceiptImage> {
 	const buffer = await file.arrayBuffer();
@@ -150,8 +310,11 @@ export async function prepareReceiptImage(file: File): Promise<PreparedReceiptIm
 	image.close();
 	const data = context.getImageData(0, 0, size.width, size.height);
 	toGrayscale(data.data);
-	context.putImageData(data, 0, 0);
+	// QR codes are read from the plain greyscale picture, before any clean-up.
 	const qr = await readQrCodes(data);
+	const cleaned = cleanReceiptLuma(lumaOf(data.data), size.width, size.height);
+	writeLuma(data.data, cleaned.luma);
+	context.putImageData(data, 0, 0);
 	const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('unsupported_image')), 'image/jpeg', PREP_JPEG_QUALITY));
 	return { blob, width: size.width, height: size.height, qr };
 }

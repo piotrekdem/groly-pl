@@ -4,6 +4,7 @@
 // kept or logged after the call.
 import { spawn } from 'node:child_process';
 import { languageOfCountry } from '#lib/receipts/detect';
+import { groupWordsIntoLines } from '#lib/receipts/ocrLines';
 
 export const OCR_LANGUAGES = ['pol', 'fra', 'eng', 'deu'] as const;
 export type OcrLanguage = typeof OCR_LANGUAGES[number];
@@ -65,9 +66,13 @@ export function ocrLanguagesFor(country: string | null | undefined, appLang?: st
 /** Tesseract data of each app / receipt language. */
 export const OCR_FOR_LANGUAGE: Record<string, OcrLanguage> = { pl: 'pol', fr: 'fra', en: 'eng', de: 'deu' };
 
-/** Groups Tesseract TSV words (level 5) into text lines, in reading order. */
+/**
+ * Tesseract TSV words (level 5) as text lines in reading order. Lines are rebuilt
+ * from the word boxes (top / height, corrected for the slant of the photo), so a
+ * price column read as a separate block stays on the line of its item name.
+ */
 export function parseTesseractTsv(tsv: string): OcrLine[] {
-	const lines = new Map<string, OcrWord[]>();
+	const words: Array<OcrWord & { group: string }> = [];
 	const rows = tsv.split(/\r?\n/);
 	const header = rows.shift()?.split('\t') ?? [];
 	const column = (name: string) => header.indexOf(name);
@@ -80,23 +85,17 @@ export function parseTesseractTsv(tsv: string): OcrLine[] {
 		const text = (cells[at.text] ?? '').trim();
 		const confidence = Number(cells[at.conf]);
 		if (!text || !Number.isFinite(confidence) || confidence < 0) continue;
-		const key = `${cells[at.block]}.${cells[at.par]}.${cells[at.line]}`;
-		const words = lines.get(key) ?? [];
 		words.push({
-			text, confidence,
+			text, confidence, group: `${cells[at.block]}.${cells[at.par]}.${cells[at.line]}`,
 			left: Number(cells[at.left]) || 0, top: Number(cells[at.top]) || 0,
 			width: Number(cells[at.width]) || 0, height: Number(cells[at.height]) || 0
 		});
-		lines.set(key, words);
 	}
-	return [...lines.values()].map(words => {
-		words.sort((a, b) => a.left - b.left);
-		return {
-			text: words.map(word => word.text).join(' '),
-			confidence: Math.round(words.reduce((sum, word) => sum + word.confidence, 0) / words.length),
-			words
-		};
-	}).sort((a, b) => Math.min(...a.words.map(word => word.top)) - Math.min(...b.words.map(word => word.top)));
+	return groupWordsIntoLines(words).map(line => ({
+		text: line.text,
+		confidence: line.confidence,
+		words: line.words.map(({ group: _group, ...word }) => word)
+	}));
 }
 
 type RunResult = { code: number | null; stdout: string; stderr: string };

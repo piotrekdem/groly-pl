@@ -84,6 +84,9 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 	const warnings: ReceiptWarning[] = [];
 	let pending: { text: string; index: number } | null = null;
 	let previous: ParsedReceiptItem | null = null;
+	// A multiplier printed above its item ("3 X 1,10   3,30" / "EAU MINERALE 1,5L 3,30"),
+	// or one whose item lost its place on a creased photo: used by the next line only.
+	let orphan: { index: number; quantity: number; unit: 'kg' | null; unitPrice: number | null; total: number | null } | null = null;
 	let end = lines.length;
 	// Discounts printed after a final SUBTOTAL repeat or complete those under the items.
 	let afterSubtotal = false;
@@ -148,7 +151,7 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 			if (previous && previous.quantity === 1 && previous.discount === 0) {
 				fitsPrevious = lineTotal !== null
 					? near(lineTotal, previous.grossPrice, 0.005) || (!pending && computed !== null && near(computed, previous.grossPrice, 0.015))
-					: !pending || (computed !== null && near(computed, previous.grossPrice, Math.max(0.02, previous.grossPrice * 0.05)));
+					: computed === null ? !pending : near(computed, previous.grossPrice, Math.max(0.02, previous.grossPrice * 0.05));
 			}
 			if (previous && fitsPrevious) {
 				// "acidas douchegel 3.58" / "250ml dynamic" / "= 2 x 1.79"
@@ -170,6 +173,8 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 				if (grossPrice !== null) {
 					items.push(makeItem(lines, [pending.index, index], { name: cleanName(pending.text), quantity: amount, unit, unitPrice, grossPrice, vatCode: lineTotal !== null ? found?.vatCode ?? null : null }, !!found?.noisy));
 				}
+			} else {
+				orphan = { index, quantity: amount, unit, unitPrice, total: lineTotal ?? computed };
 			}
 			pending = null;
 			previous = null;
@@ -226,6 +231,13 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 		}
 		pending = null;
 		if (!hasName(name)) { previous = null; continue; }
+		if (orphan && orphan.index === indexes[0] - 1 && quantity === 1 && orphan.total !== null && near(orphan.total, found.amount, 0.011)) {
+			quantity = orphan.quantity;
+			unit = orphan.unit;
+			unitPrice = orphan.unitPrice;
+			indexes.unshift(orphan.index);
+		}
+		orphan = null;
 		const item = makeItem(lines, indexes, { name, quantity, unit, unitPrice, grossPrice: found.amount, vatCode: found.vatCode }, found.noisy);
 		items.push(item);
 		afterSubtotal = false;

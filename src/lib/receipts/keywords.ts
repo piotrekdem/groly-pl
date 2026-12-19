@@ -62,10 +62,19 @@ export const RECEIPT_NUMBER: RegExp[] = [
 	/\b(?:BELEG|BON)\s*-?\s*(?:NR|NUMMER)\s*[.:#]?\s*([A-Z0-9][A-Z0-9/-]{0,24})/,
 	/\bRECEIPT\s*(?:NO|NUMBER|NR|#)\s*[.:#]?\s*([A-Z0-9][A-Z0-9/-]{0,24})/,
 	/\bRECEIPT\s*#\s*([A-Z0-9][A-Z0-9/-]{0,24})/,
-	/\bTICKET\s*(?:N°|NO|NR|NUMERO|#)?\s*[.:#]?\s*(\d[\d /-]{0,24})/,
+	// "Ticket 0325 Caisse 002 le 05/12/2026": the number alone, never the date after it.
+	/\bTICKET\s*(?:N°|NO|NR|NUMERO|#)?\s*[.:#]?\s*(\d{1,12})(?![\d/.,:])/,
 	/\b(?:NR|NUMER)\s*(?:PARAGONU|WYDR(?:UKU)?|SYS(?:TEMOWY)?|TRANSAKCJI)\s*[.:#]?\s*([A-Z0-9][A-Z0-9/-]{0,24})/,
-	/\bPARAGON\s*(?:NR|#)\s*[.:#]?\s*([A-Z0-9][A-Z0-9/-]{0,24})/
+	/\bPARAGON\s*(?:NR|#)\s*[.:#]?\s*([A-Z0-9][A-Z0-9/-]{0,24})/,
+	// Intermarché footer "01234 C002 06025 T0325": store, register, operator, ticket.
+	/\bC\d{2,4}\s+\d{3,6}\s+T(\d{3,6})\b/
 ];
+
+/** Lines whose date is not the purchase date (offer validity, best-before). */
+export const NOT_PURCHASE_DATE = /\b(?:VALABLE|JUSQU|VALID|EXPIR|GULTIG|GILT BIS|BIS ZUM|WAZN|DO DNIA|NAJLEPIEJ|DLC|DDM|MHD|BEST BEFORE|USE BY|OFFRE|ANGEBOT|PROMOCJA DO)/;
+
+/** Words of a receipt header next to the purchase date. */
+export const PURCHASE_DATE_HINT = /\b(?:TICKET|CAISSE|DATE|DATA|DATUM|KASA|BELEG|BON|HEURE|GODZ|UHRZEIT|TIME|LE)\b/;
 
 export const LANGUAGE_MARKERS: Record<'pl' | 'fr' | 'en' | 'de', RegExp[]> = {
 	pl: [/PARAGON\s*FISKALNY/, /\bNIP\b/, /\bPTU\b/, /\bSUMA\b/, /\bDO ZAPLATY\b/, /SPRZEDAZ/, /\bGOTOWKA\b/, /\bRESZTA\b/, /\bRABAT\b/, /\bKASJER\b/, /\bZL\b/, /\bPLN\b/],

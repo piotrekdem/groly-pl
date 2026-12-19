@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { SHOPPING_ERROR_CODES } from './shoppingErrors';
 
 const locales = ['en', 'fr', 'de', 'pl'] as const;
 type Locale = (typeof locales)[number];
@@ -104,5 +105,66 @@ describe('stage 3 messages', () => {
 		const code = sources(fileURLToPath(new URL('../', import.meta.url))).join('\n');
 		const unused = messageKeys(loadMessages('pl')).filter(key => /^shopping_(estimate|store|cart|catalog)_/.test(key) && !code.includes(key));
 		expect(unused).toEqual([]);
+	});
+});
+
+// Stage 4 (e-receipts, Share to Groly, several files, GDPR export): every key in all
+// four languages with the same placeholders, translated, used in the app, and every
+// message the app asks for exists.
+describe('stage 4 messages', () => {
+	const STAGE_4 = /^shopping_(?:share_|batch_|portability_|error_email_|scan_hint_email_only|scan_deposit)/;
+	const reference = messageKeys(loadMessages('pl')).filter(key => STAGE_4.test(key));
+	const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return entry.name === 'paraglide' ? [] : sources(path);
+		return /\.(svelte|ts)$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [readFileSync(path, 'utf8')] : [];
+	});
+	const code = sources(fileURLToPath(new URL('../', import.meta.url))).join('\n');
+
+	it('has the stage 4 keys', () => {
+		for (const key of ['shopping_share_unavailable', 'shopping_batch_report', 'shopping_portability_request_template', 'shopping_error_email_no_receipt']) expect(reference).toContain(key);
+		expect(reference.length).toBeGreaterThan(60);
+	});
+
+	it.each(locales)('%s has a text with the same placeholders for every stage 4 key', locale => {
+		const messages = loadMessages(locale);
+		const polish = loadMessages('pl');
+		for (const key of reference) {
+			expect(typeof messages[key] === 'string' && (messages[key] as string).trim().length > 0, `${locale} "${key}"`).toBe(true);
+			expect(placeholders(messages[key]), `${locale} "${key}"`).toEqual(placeholders(polish[key]));
+		}
+	});
+
+	it('is translated, not copied from Polish', () => {
+		const polish = loadMessages('pl');
+		for (const locale of ['fr', 'en', 'de'] as const) {
+			const messages = loadMessages(locale);
+			const copied = reference.filter(key => messages[key] === polish[key] && !/^[\p{P}\p{S}\s{}a-z_]*$/u.test(polish[key] as string));
+			expect(copied, locale).toEqual([]);
+		}
+	});
+
+	it('has the art. 20 request template in each language, with fields to fill in and nothing sent by the app', () => {
+		for (const locale of locales) {
+			const template = loadMessages(locale).shopping_portability_request_template as string;
+			expect(template, locale).toMatch(/20/);
+			expect(template, locale).toMatch(/2016\/679/);
+			expect(template, locale).toMatch(/\[[^\]]+\]/);
+			expect(template, locale).toMatch(/CSV|JSON/);
+			expect(template, locale).not.toMatch(/https?:|@/);
+		}
+	});
+
+	it('leaves no stage 4 message unused', () => {
+		// Error texts are looked up by their API code (shopping_error_<code>).
+		const errors = reference.filter(key => key.startsWith('shopping_error_'));
+		expect(errors.filter(key => !(SHOPPING_ERROR_CODES as readonly string[]).includes(key.replace('shopping_error_', '')))).toEqual([]);
+		expect(reference.filter(key => !key.startsWith('shopping_error_') && !code.includes(key))).toEqual([]);
+	});
+
+	it('asks only for messages that exist', () => {
+		const known = new Set(messageKeys(loadMessages('pl')));
+		const asked = new Set([...code.matchAll(/\b(?:t|m)\.(shopping_[a-z0-9_]+)/g)].map(match => match[1]));
+		expect([...asked].filter(key => !known.has(key))).toEqual([]);
 	});
 });

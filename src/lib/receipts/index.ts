@@ -2,7 +2,7 @@
 // date, receipt number, items and totals from OCR lines. Rules cover Polish, French,
 // English and German receipts, and the line-shape rules work as a general fallback
 // for any other receipt. Pure function, no external services.
-import { finishReceipt, findPurchaseDate, keyText, normalizeLines, type ParsedReceipt, type ReceiptCountry, type ReceiptTextLine } from './common';
+import { finishReceipt, findPurchaseDate, fixWeightTypos, keyText, normalizeLines, type ParsedReceipt, type ReceiptCountry, type ReceiptTextLine } from './common';
 import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findReceiptNumber, languageOfCountry } from './detect';
 import { parseItems } from './items';
 import { findStoreChain, findStoreName } from './stores';
@@ -13,9 +13,10 @@ export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectR
 /**
  * Parses OCR text of a receipt. `country` forces the country (e.g. the user
  * corrected it); otherwise it is detected. An unknown country or currency is
- * reported as null with a `country_unknown` warning, never rejected.
+ * reported as null with a `country_unknown` warning, never rejected. `ocr`: the
+ * lines come from a photo (OCR typos are corrected; exact e-receipt text is not).
  */
-export function parseReceiptText(input: ReceiptTextLine[] | string, options: { country?: ReceiptCountry | null } = {}): ParsedReceipt {
+export function parseReceiptText(input: ReceiptTextLine[] | string, options: { country?: ReceiptCountry | null; ocr?: boolean } = {}): ParsedReceipt {
 	const lines = normalizeLines(input);
 	const chain = findStoreChain(lines);
 	const printedCurrency = detectReceiptCurrency(lines);
@@ -24,6 +25,8 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 	// Polish fiscal receipts print the items after the "PARAGON FISKALNY" title.
 	const title = lines.findIndex(line => /PARAGON\s*FISKALNY/u.test(keyText(line.text)));
 	const parsed = parseItems(lines, title + 1);
+	// Text read from a photo: weight typos at the end of names ("330q" -> "330G").
+	if (options.ocr) for (const item of parsed.items) item.name = fixWeightTypos(item.name);
 	return finishReceipt({
 		country,
 		language,

@@ -92,7 +92,7 @@ export const POST: RequestHandler = async (event) => {
 			let languages = ocrLanguagesFor(forcedCountry, appLang);
 			let result: OcrResult = await recognizeImage(bytes, { languages });
 			lines = result.lines.map(line => ({ text: line.text, confidence: line.confidence }));
-			draft = parseReceiptText(lines, { country: forcedCountry });
+			draft = parseReceiptText(lines, { country: forcedCountry, ocr: true });
 			// The receipt turned out to be in another language: read it once more with
 			// that language's data loaded.
 			const needed = draft.language ? OCR_FOR_LANGUAGE[draft.language] : null;
@@ -101,7 +101,7 @@ export const POST: RequestHandler = async (event) => {
 				const second = await recognizeImage(bytes, { languages });
 				result = { ...second, durationMs: result.durationMs + second.durationMs };
 				lines = result.lines.map(line => ({ text: line.text, confidence: line.confidence }));
-				draft = parseReceiptText(lines, { country: draft.country });
+				draft = parseReceiptText(lines, { country: draft.country, ocr: true });
 			}
 			ocr = { languages: result.languages, durationMs: result.durationMs };
 		}

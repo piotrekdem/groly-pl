@@ -2,6 +2,7 @@
 // receipts plus a general fallback). Pure functions: they work on OCR text lines and
 // call no external service.
 import { roundMoney } from '#lib/shoppingMoney';
+import { NOT_PURCHASE_DATE, PURCHASE_DATE_HINT } from './keywords';
 
 /** ISO 3166 alpha-2 code ("PL", "FR", "DE", "GB"...); any country is accepted. */
 export type ReceiptCountry = string;
@@ -134,28 +135,63 @@ const DAYS_OK = (day: number) => day >= 1 && day <= 31;
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /**
+ * OCR digit look-alikes inside a date or time ("O5/l2/2026", "18:O7"): O -> 0,
+ * l / I / | -> 1, only in tokens made of digits and date separators.
+ */
+export function fixDateDigits(text: string): string {
+	return text.replace(/(?<![\p{L}\d])[\dOoIl|]{1,4}(?:[-./:h][\dOoIl|]{1,4}){1,2}(?![\p{L}\d])/gu, token =>
+		(token.match(/\d/gu)?.length ?? 0) >= 3 ? token.replace(/[Oo]/gu, '0').replace(/[Il|]/gu, '1') : token);
+}
+
+/**
  * Finds the purchase date and time in the receipt. Accepts "2026-12-18",
  * "18-12-2026", "18.12.2026", "18/12/2026", "18/12/26" and a time "19:22",
- * "19:22:05" or "19h22" on the same line or the next one.
+ * "19:22:05" or "19h22" on the same line or the next one. Dates of offers and
+ * best-before dates are skipped; a date with a time, or on a header line
+ * ("Ticket 0325 Caisse 002 le 05/12/2026 à 18h07"), wins over a bare date.
  */
 export function findPurchaseDate(lines: ReceiptTextLine[]): string | null {
 	const timeIn = (text: string) => {
-		const time = text.match(/(?<!\d)([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?(?!\d)/u);
+		const time = fixDateDigits(text).match(/(?<!\d)([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?(?!\d)/u);
 		return time ? `${pad(Number(time[1]))}:${time[2]}` : null;
 	};
+	let best: { value: string; score: number } | null = null;
 	for (const [index, line] of lines.entries()) {
+		const text = fixDateDigits(line.text);
 		let year: number | null = null, month = 0, day = 0;
-		const iso = line.text.match(/(?<!\d)(20\d{2})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/u);
-		const european = line.text.match(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](20\d{2}|\d{2})(?!\d)/u);
+		const iso = text.match(/(?<!\d)(20\d{2})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/u);
+		const european = text.match(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](20\d{2}|\d{2})(?!\d)/u);
 		if (iso) { year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]); }
 		else if (european) { day = Number(european[1]); month = Number(european[2]); year = Number(european[3].length === 2 ? `20${european[3]}` : european[3]); }
 		if (year === null || !MONTHS_OK(month) || !DAYS_OK(day)) continue;
+		const key = keyText(text);
+		if (NOT_PURCHASE_DATE.test(key)) continue;
 		const date = `${year}-${pad(month)}-${pad(day)}`;
-		const sameLine = line.text.replace(iso?.[0] ?? european?.[0] ?? '', ' ');
-		const time = timeIn(sameLine) ?? timeIn(lines[index + 1]?.text ?? '');
-		return time ? `${date}T${time}` : date;
+		const sameLine = timeIn(text.replace(iso?.[0] ?? european?.[0] ?? '', ' '));
+		const nextLine = sameLine ? null : timeIn(lines[index + 1]?.text ?? '');
+		const time = sameLine ?? nextLine;
+		const score = (sameLine ? 3 : nextLine ? 1 : 0) + (PURCHASE_DATE_HINT.test(key) ? 2 : 0);
+		if (!best || score > best.score) best = { value: time ? `${date}T${time}` : date, score };
 	}
-	return null;
+	return best?.value ?? null;
+}
+
+/**
+ * Weight typos OCR makes at the end of a name token: a "G" read as "q" ("330q")
+ * or as "6" ("2466" for "246G"). Only on photos (`parseReceiptText` with `ocr`),
+ * only in upper-case names, and never for a year ("BORDEAUX 2016").
+ */
+export function fixWeightTypos(name: string): string {
+	const tokens = name.split(' ');
+	const letters = tokens.filter(token => !/^\d+[qQ6]$/u.test(token)).join('').replace(/[^\p{L}]/gu, '');
+	const upper = letters.length >= 3 && letters === letters.toLocaleUpperCase();
+	return tokens.map((token, index) => {
+		const next = tokens[index + 1] ?? '';
+		if (index === 0 || /^(?:G|KG|MG|L|ML|CL|X)$/iu.test(next)) return token;
+		if (/^\d{2,4}[qQ]$/u.test(token)) return `${token.slice(0, -1)}G`;
+		if (upper && index >= tokens.length - 3 && /^\d{3,4}6$/u.test(token) && !/^(?:19|20)\d6$/u.test(token)) return `${token.slice(0, -1)}G`;
+		return token;
+	}).join(' ');
 }
 
 export function lineConfidence(lines: ReceiptTextLine[], indexes: number[]): number | null {
