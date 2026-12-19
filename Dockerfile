@@ -25,6 +25,18 @@ WORKDIR /app
 RUN apk add --no-cache --upgrade libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 zlib=1.4-r0 libstdc++ libgcc libatomic su-exec \
     && addgroup -g 1000 node \
     && adduser -u 1000 -G node -s /bin/sh -D node
+# Local OCR for receipt photos: Tesseract with Polish, French, English and German
+# data from the pinned Alpine repository. It runs offline inside the container;
+# the build fails if any of the four languages is missing.
+RUN apk add --no-cache \
+        tesseract-ocr=5.5.2-r0 \
+        tesseract-ocr-data-pol=5.5.2-r0 \
+        tesseract-ocr-data-fra=5.5.2-r0 \
+        tesseract-ocr-data-eng=5.5.2-r0 \
+        tesseract-ocr-data-deu=5.5.2-r0 \
+    && langs="$(tesseract --list-langs 2>&1)" \
+    && for lang in pol fra eng deu; do printf '%s\n' "$langs" | grep -qx "$lang" || { echo "Missing Tesseract language: $lang" >&2; exit 1; }; done \
+    && tesseract --version 2>&1 | head -n 1
 COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-base /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 RUN ln -s node /usr/local/bin/nodejs
