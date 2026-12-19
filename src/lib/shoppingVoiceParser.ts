@@ -245,6 +245,19 @@ function readTrailingQuantity(words: string[], voice: boolean): { amount: number
 	return null;
 }
 
+/**
+ * Canonical unit of a typed or dictated unit word, as list quantities store it
+ * ("kilo" -> "kg", "sztuki" -> "szt.", "bocal" -> "słoik"); null when unknown.
+ */
+export function canonicalShoppingUnit(word: string): string | null {
+	return UNIT_ALIASES[fold(word)] ?? null;
+}
+
+/** Size words allowed between a number and a unit ("1 mały słoik"). */
+export function isShoppingSizeWord(word: string): boolean {
+	return SIZE_WORDS.has(fold(word));
+}
+
 function formatQuantity(amount: number, unit: string | null): string {
 	return `${Number(amount.toFixed(3))} ${unit ?? 'szt.'}`;
 }

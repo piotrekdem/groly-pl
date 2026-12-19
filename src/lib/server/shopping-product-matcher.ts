@@ -1,4 +1,5 @@
 import { foldProductText as foldText } from '#lib/productText';
+import { PACKAGE_SIZE_REGEX, canonicalPackageUnit, packageSize } from '#lib/shoppingQuantity';
 
 type MatchableProduct = {
 	id: string;
@@ -24,47 +25,10 @@ function normalizeText(value: string): string {
 		.trim();
 }
 
-const UNIT_ALIASES: Record<string, string[]> = {
-	kg: ['kg', 'kgs', 'kilogram', 'kilograms', 'kilogramme', 'kilogrammes', 'kilogramo', 'kilogramos', 'chilogrammo', 'chilogrammi', 'kilogramm', 'kilogramme', 'килограмм', 'килограмма', 'килограммов'],
-	g: ['g', 'gr', 'gram', 'grams', 'gramme', 'grammes', 'gramo', 'gramos', 'grammi', 'gramm', 'gramma', 'г', 'гр', 'грамм', 'грамма', 'граммов'],
-	l: ['l', 'lt', 'ltr', 'liter', 'liters', 'litre', 'litres', 'litro', 'litros', 'litri', 'litre', 'litern', 'litru', 'litra', 'litry', 'litr', 'litres', 'литр', 'литра', 'литры', 'литров'],
-	ml: ['ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres', 'millilitro', 'millilitros', 'millilitri', 'milliliter', 'миллилитр', 'миллилитра'],
-	cl: ['cl', 'centiliter', 'centiliters', 'centilitre', 'centilitres', 'centilitro', 'centilitros', 'centilitri']
-};
-
-const UNIT_TO_CANONICAL = new Map<string, string>();
-for (const [canonical, aliases] of Object.entries(UNIT_ALIASES)) {
-	for (const alias of aliases) UNIT_TO_CANONICAL.set(normalizeText(alias), canonical);
-}
-
-const UNIT_PATTERN = Object.values(UNIT_ALIASES).flat().sort((a, b) => b.length - a.length)
-	.map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-
-const SIZE_REGEX = new RegExp(
-	String.raw`(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)\s*(${UNIT_PATTERN})(?![\p{L}\p{N}])`,
-	'iu'
-);
-
-function canonicalUnit(value?: string | null): string | null {
-	if (!value) return null;
-	const normalized = normalizeText(value);
-	return UNIT_TO_CANONICAL.get(normalized) ?? null;
-}
-
-function packageSize(value: string): string | null {
-	const normalized = foldText(value);
-	const match = normalized.match(SIZE_REGEX);
-	if (!match) return null;
-	const amount = Number(match[1].replace(',', '.'));
-	if (!Number.isFinite(amount) || amount <= 0) return null;
-	const unit = canonicalUnit(match[2]);
-	if (!unit) return null;
-	if (unit === 'kg') return `g:${Math.round(amount * 1000)}`;
-	if (unit === 'g') return `g:${Math.round(amount)}`;
-	if (unit === 'l') return `ml:${Math.round(amount * 1000)}`;
-	if (unit === 'cl') return `ml:${Math.round(amount * 10)}`;
-	return `ml:${Math.round(amount)}`;
-}
+// Package sizes ("500 g", "1L") come from the shared quantity module, which the
+// shopping-list estimate uses too.
+const SIZE_REGEX = PACKAGE_SIZE_REGEX;
+const canonicalUnit = canonicalPackageUnit;
 
 function brandKey(value?: string | null): string {
 	return normalizeText(value ?? '');
