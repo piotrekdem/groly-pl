@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import { languageOfCountry } from '#lib/receipts/detect';
 import { groupWordsIntoLines } from '#lib/receipts/ocrLines';
+import type { ReceiptTextLine } from '#lib/receipts/common';
 
 export const OCR_LANGUAGES = ['pol', 'fra', 'eng', 'deu'] as const;
 export type OcrLanguage = typeof OCR_LANGUAGES[number];
@@ -96,6 +97,15 @@ export function parseTesseractTsv(tsv: string): OcrLine[] {
 		confidence: line.confidence,
 		words: line.words.map(({ group: _group, ...word }) => word)
 	}));
+}
+
+/** Parser input from OCR lines: text, confidence and the median height of the words. */
+export function receiptLinesOf(lines: OcrLine[]): Array<ReceiptTextLine & { confidence: number }> {
+	return lines.map(line => {
+		const heights = line.words.map(word => word.height).sort((a, b) => a - b);
+		const height = heights.length ? heights[heights.length >> 1] : 0;
+		return { text: line.text, confidence: line.confidence, ...(height ? { height } : {}) };
+	});
 }
 
 type RunResult = { code: number | null; stdout: string; stderr: string };

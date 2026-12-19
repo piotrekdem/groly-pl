@@ -2,7 +2,7 @@
 // receipts plus a general fallback). Pure functions: they work on OCR text lines and
 // call no external service.
 import { roundMoney } from '#lib/shoppingMoney';
-import { NOT_PURCHASE_DATE, PURCHASE_DATE_HINT } from './keywords';
+import { MONTH_NAMES, NOT_PURCHASE_DATE, PURCHASE_DATE_HINT } from './keywords';
 
 /** ISO 3166 alpha-2 code ("PL", "FR", "DE", "GB"...); any country is accepted. */
 export type ReceiptCountry = string;
@@ -11,8 +11,11 @@ export type ReceiptCurrency = string;
 /** Language of the receipt's keywords, one of the app languages. */
 export type ReceiptLanguage = 'pl' | 'fr' | 'en' | 'de';
 
-/** One OCR line; `confidence` (0–100) comes from the Tesseract TSV. */
-export type ReceiptTextLine = { text: string; confidence?: number | null };
+/**
+ * One OCR line; `confidence` (0–100) comes from the Tesseract TSV and `height` is
+ * the median height of its words in pixels (the store name is usually printed larger).
+ */
+export type ReceiptTextLine = { text: string; confidence?: number | null; height?: number | null };
 
 export type ParsedReceiptItem = {
 	name: string;
@@ -89,7 +92,7 @@ export const LOW_CONFIDENCE = 60;
 
 export function normalizeLines(input: ReceiptTextLine[] | string): ReceiptTextLine[] {
 	const lines: ReceiptTextLine[] = typeof input === 'string' ? input.split(/\r?\n/).map(text => ({ text })) : input;
-	return lines.map(line => ({ text: line.text.replace(/\s+/g, ' ').trim(), confidence: line.confidence ?? null }));
+	return lines.map(line => ({ text: line.text.replace(/\s+/g, ' ').trim(), confidence: line.confidence ?? null, ...(line.height ? { height: line.height } : {}) }));
 }
 
 /** Upper-case, without diacritics, for keyword tests ("RÉDUCTION" -> "REDUCTION", "SPRZEDAŻ" -> "SPRZEDAZ"). */
@@ -152,6 +155,22 @@ export function fixDateDigits(text: string): string {
 		(token.match(/\d/gu)?.length ?? 0) >= 3 ? token.replace(/[Oo]/gu, '0').replace(/[Il|]/gu, '1') : token);
 }
 
+const MONTH_OF = new Map(MONTH_NAMES.flatMap((names, index) => names.map(name => [name, index + 1] as const)));
+const MONTH_WORD = [...MONTH_OF.keys()].sort((a, b) => b.length - a.length).join('|');
+// "19 décembre 2026", "19. Dezember 2026", "19 grudnia 2026 r.", "19 Dec 2026"
+const DAY_MONTH_YEAR = new RegExp(String.raw`(?<!\d)(\d{1,2})\.?\s*(${MONTH_WORD})\.?\s+(20\d{2})(?!\d)`, 'u');
+// "December 19, 2026", "Dec 19 2026"
+const MONTH_DAY_YEAR = new RegExp(String.raw`\b(${MONTH_WORD})\.?\s+(\d{1,2}),?\s+(20\d{2})(?!\d)`, 'u');
+
+/** A date written with the month as a word, on key text; null when there is none. */
+export function wordDate(key: string): { year: number; month: number; day: number; text: string } | null {
+	const dayFirst = key.match(DAY_MONTH_YEAR);
+	if (dayFirst) return { day: Number(dayFirst[1]), month: MONTH_OF.get(dayFirst[2])!, year: Number(dayFirst[3]), text: dayFirst[0] };
+	const monthFirst = key.match(MONTH_DAY_YEAR);
+	if (monthFirst) return { day: Number(monthFirst[2]), month: MONTH_OF.get(monthFirst[1])!, year: Number(monthFirst[3]), text: monthFirst[0] };
+	return null;
+}
+
 /**
  * Finds the purchase date and time in the receipt. Accepts "2026-12-18",
  * "18-12-2026", "18.12.2026", "18/12/2026", "18/12/26" and a time "19:22",
@@ -161,8 +180,12 @@ export function fixDateDigits(text: string): string {
  */
 export function findPurchaseDate(lines: ReceiptTextLine[]): string | null {
 	const timeIn = (text: string) => {
-		const time = fixDateDigits(text).match(/(?<!\d)([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?(?!\d)/u);
-		return time ? `${pad(Number(time[1]))}:${time[2]}` : null;
+		const time = fixDateDigits(text).match(/(?<!\d)([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?(?!\d)(?:\s*([AaPp])\.?\s?[Mm]\b)?/u);
+		if (!time) return null;
+		let hour = Number(time[1]);
+		// "5:15 PM" / "12:30 AM"
+		if (time[3] && hour <= 12) hour = /p/iu.test(time[3]) ? (hour % 12) + 12 : hour % 12;
+		return `${pad(hour)}:${time[2]}`;
 	};
 	let best: { value: string; score: number } | null = null;
 	for (const [index, line] of lines.entries()) {
@@ -170,8 +193,10 @@ export function findPurchaseDate(lines: ReceiptTextLine[]): string | null {
 		let year: number | null = null, month = 0, day = 0;
 		const iso = text.match(/(?<!\d)(20\d{2})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/u);
 		const european = text.match(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](20\d{2}|\d{2})(?!\d)/u);
+		const words = iso || european ? null : wordDate(keyText(text));
 		if (iso) { year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]); }
 		else if (european) { day = Number(european[1]); month = Number(european[2]); year = Number(european[3].length === 2 ? `20${european[3]}` : european[3]); }
+		else if (words) ({ year, month, day } = words);
 		if (year === null || !MONTHS_OK(month) || !DAYS_OK(day)) continue;
 		const key = keyText(text);
 		if (NOT_PURCHASE_DATE.test(key)) continue;

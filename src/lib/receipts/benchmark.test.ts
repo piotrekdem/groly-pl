@@ -6,8 +6,10 @@ import { formatPhotoScores, photoExpectations, runPhotoBenchmark, type PhotoScor
 // never lowered without a reason written in the commit.
 const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Partial<Record<'gateOk' | 'totalOk' | 'itemsTotalOk' | 'dateOk' | 'storeOk', boolean>>> = {
 	'photo-leclerc-fr': { amounts: 12, totalOk: true, storeOk: true, gateOk: true },
-	'photo-aravie-fr': { amounts: 0, gateOk: true },
-	'photo-aravie-fr-creased': { amounts: 0, gateOk: true }
+	'photo-aravie-fr': { amounts: 7, gateOk: true, storeOk: true },
+	'photo-aravie-fr-creased': { amounts: 11, gateOk: true, storeOk: true },
+	'photo-castorama-fr': { gateOk: true, storeOk: true, dateOk: true, totalOk: true },
+	'photo-kervi-fr-creased': { amounts: 4, gateOk: true, storeOk: true }
 };
 
 describe('receipt photo benchmark', () => {
@@ -39,7 +41,7 @@ describe('receipt photo benchmark', () => {
 
 	it('keeps no tax ids or phone numbers in the photo fixtures', () => {
 		const files = readdirSync(new URL('./fixtures/', import.meta.url)).filter(file => file.startsWith('photo-') && file.endsWith('.tsv'));
-		expect(files).toHaveLength(3);
+		expect(files).toHaveLength(5);
 		for (const file of files) {
 			const words = readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').split('\n').map(row => row.split('\t')[11] ?? '').join(' ');
 			expect(words, file).not.toMatch(/\d{14}/u);

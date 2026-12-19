@@ -2,6 +2,7 @@
 // one points to (null: present in both countries). Matching is done on the
 // header and on legal entity names printed by the cash register.
 import { keyText, type ReceiptCountry, type ReceiptTextLine } from './common';
+import { looksAlike } from './fuzzy';
 
 type Chain = { name: string; country: ReceiptCountry | null; patterns: RegExp[] };
 
@@ -37,6 +38,13 @@ export const STORE_CHAINS: Chain[] = [
 	{ name: 'Jumbo', country: 'NL', patterns: [/\bJUMBO\b/] },
 	{ name: 'Delhaize', country: 'BE', patterns: [/\bDELHAIZE\b/] },
 	{ name: 'Colruyt', country: 'BE', patterns: [/\bCOLRUYT\b/] },
+	{ name: 'Castorama', country: null, patterns: [/\bCASTORAMA\b/] },
+	{ name: 'Leroy Merlin', country: null, patterns: [/\bLEROY\s?MERLIN\b/] },
+	{ name: 'Brico Dépôt', country: 'FR', patterns: [/\bBRICO\s?DEPOT\b/] },
+	{ name: 'Bricomarché', country: null, patterns: [/\bBRICOMARCHE\b/] },
+	{ name: 'Decathlon', country: null, patterns: [/\bDECATHLON\b/] },
+	{ name: 'IKEA', country: null, patterns: [/\bIKEA\b/] },
+	{ name: 'Jardiland', country: 'FR', patterns: [/\bJARDILAND\b/] },
 	{ name: 'Action', country: null, patterns: [/^\W*ACTION\W*$/] },
 	{ name: 'Spar', country: null, patterns: [/\bSPAR\b/] }
 ];
@@ -51,21 +59,60 @@ export function findStoreChain(lines: ReceiptTextLine[]): Chain | null {
 		}
 		return null;
 	};
-	return search(lines.slice(0, 12)) ?? search(lines.slice(12));
+	return search(lines.slice(0, 12)) ?? search(lines.slice(12)) ?? misreadChain(lines.slice(0, 6));
 }
 
-// Header lines that are not a store name: tax ids, addresses, phone numbers, receipt titles.
-const NOT_A_NAME = /\b(?:NIP|SIRET|SIREN|TVA|TEL|PARAGON|FISKALNY|TICKET|FACTURE|UL|AL|RUE|AVENUE|BD|PLACE|ROUTE|SP Z O ?O|S\.?A\.?|SAS|SARL|GMBH|KG|STR|STRASSE|PLATZ|UST|STEUER|ROAD|STREET|LANE|VAT|LTD|PLC|RECEIPT|KASSENBON|BELEG|WELCOME|BIENVENUE|WILLKOMMEN)\b|\d{2}-\d{3}|\d{4,5}/;
-
-/** The chain name when known, otherwise the first header line that looks like a name. */
-export function findStoreName(lines: ReceiptTextLine[], chain: Chain | null): string | null {
-	if (chain) return chain.name;
-	for (const line of lines.slice(0, 6)) {
-		const text = line.text.trim();
-		// Logos and stains read with low confidence are not a name.
-		if ((line.confidence ?? 100) < 60) continue;
-		if (text.length < 3 || !/\p{L}{3}/u.test(text) || NOT_A_NAME.test(keyText(text)) || /\d[.,]\d{2}(?!\d)/u.test(text)) continue;
-		return text.slice(0, 100);
+/**
+ * A chain whose name was misread in the header ("castoramoa", "INTERMARCHF"): one
+ * word of five letters or more within one or two edits of the chain's name.
+ */
+function misreadChain(header: ReceiptTextLine[]): Chain | null {
+	for (const line of header) {
+		const words = keyText(line.text).match(/\p{L}{5,}/gu) ?? [];
+		for (const word of words) {
+			const chain = STORE_CHAINS.find(candidate => {
+				const name = keyText(candidate.name).replace(/[^\p{L}]/gu, '');
+				return name.length >= 5 && looksAlike(word, name);
+			});
+			if (chain) return chain;
+		}
 	}
 	return null;
+}
+
+// Header lines that are not a store name: tax ids, addresses, phone numbers, receipt
+// titles ("Ticket", "Vente", "Facture", "Paragon fiskalny"), greetings and the cashier line.
+const NOT_A_NAME = /\b(?:NIP|SIRET|SIREN|TVA|TEL|PARAGON|FISKALNY|TICKET|VENTE|FACTURE|RECU|DUPLICATA|UL|AL|RUE|AVENUE|BD|PLACE|ROUTE|SP Z O ?O|S\.?A\.?|SAS|SARL|GMBH|KG|STR|STRASSE|PLATZ|UST|STEUER|ROAD|STREET|LANE|VAT|LTD|PLC|RECEIPT|INVOICE|KASSENBON|QUITTUNG|RECHNUNG|BELEG|WELCOME|BIENVENUE|WILLKOMMEN|BONJOUR|VOUS|CAISSE|CAISSIER|VENDEUR|KASJER)\b|\d{2}-\d{3}|\d{4,5}/;
+
+const median = (values: number[]) => {
+	const sorted = values.filter(value => value > 0).sort((a, b) => a - b);
+	return sorted.length ? sorted[sorted.length >> 1] : 0;
+};
+
+/** "LES JARDINS DE KERV]" -> "LES JARDINS DE KERVI": a bracket or bar read for I, and edge noise. */
+export function cleanStoreName(text: string): string {
+	const upper = text === text.toLocaleUpperCase();
+	const fixed = upper ? text.replace(/(?<=\p{Lu})[\]|](?=\s|$)/gu, 'I') : text;
+	return fixed.replace(/^[^\p{L}\d]+|[^\p{L}\d)]+$/gu, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * The chain name when known, otherwise a header line that looks like a name: the
+ * one printed largest when word heights are known (a larger line may be read with
+ * lower confidence), otherwise the first.
+ */
+export function findStoreName(lines: ReceiptTextLine[], chain: Chain | null): string | null {
+	if (chain) return chain.name;
+	const header = lines.slice(0, 8);
+	const typical = median(lines.map(line => line.height ?? 0));
+	const candidates = header.flatMap(line => {
+		const text = cleanStoreName(line.text.trim());
+		if (text.length < 3 || !/\p{L}{3}/u.test(text) || NOT_A_NAME.test(keyText(text)) || /\d[.,]\d{2}(?!\d)/u.test(text)) return [];
+		const large = typical > 0 && (line.height ?? 0) >= typical * 1.3;
+		// Logos and stains read with low confidence are not a name, unless printed large.
+		if ((line.confidence ?? 100) < (large ? 40 : 60)) return [];
+		return [{ text, height: line.height ?? 0, large }];
+	});
+	const largest = candidates.filter(candidate => candidate.large).sort((a, b) => b.height - a.height)[0];
+	return (largest ?? candidates[0])?.text.slice(0, 100) ?? null;
 }

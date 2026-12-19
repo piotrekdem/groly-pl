@@ -27,6 +27,13 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 	const parsed = parseItems(lines, title + 1);
 	// Text read from a photo: weight typos at the end of names ("330q" -> "330G").
 	if (options.ocr) for (const item of parsed.items) item.name = fixWeightTypos(item.name);
+	// A VAT code printed in brackets after the name ("CREVETTE AMANO (2)").
+	for (const item of parsed.items) {
+		const vat = item.name.match(/\s*\(\s*([0-9A-G])\s*\)$/u);
+		if (!vat || !/\p{L}{2}/u.test(item.name.slice(0, vat.index))) continue;
+		item.name = item.name.slice(0, vat.index).trim();
+		item.vatCode ??= vat[1];
+	}
 	return finishReceipt({
 		country,
 		language,

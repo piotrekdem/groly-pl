@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { shoppingError } from '#lib/shoppingErrors';
-import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, recognizeImage, type OcrResult } from '#lib/server/ocrEngine';
+import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, receiptLinesOf, recognizeImage, type OcrResult } from '#lib/server/ocrEngine';
 import { userProductLocale } from '#lib/server/shoppingProductNames';
 import { extractBarcode, matchReceiptItems } from '#lib/server/receiptMatching';
 import { parseReceiptText } from '#lib/receipts/index';
@@ -24,7 +24,7 @@ const MAX_UPLOAD_BYTES = Math.max(OCR_LIMITS.maxImageBytes, PDF_LIMITS.maxPdfByt
 type ScanInput = 'pdf' | 'image' | 'email' | 'html' | 'text';
 const LIMIT: Record<Exclude<ScanInput, 'text'>, number> = { pdf: PDF_LIMITS.maxPdfBytes, image: OCR_LIMITS.maxImageBytes, email: EMAIL_LIMITS.maxBytes, html: EMAIL_LIMITS.maxBytes };
 
-type ScanLine = { text: string; confidence: number };
+type ScanLine = { text: string; confidence: number; height?: number | null };
 
 /**
  * POST multipart/form-data { image: File, country?: ISO country code such as 'PL', 'FR', 'DE', 'GB' }.
@@ -91,7 +91,7 @@ export const POST: RequestHandler = async (event) => {
 			const appLang = userProductLocale(db, user!.id);
 			let languages = ocrLanguagesFor(forcedCountry, appLang);
 			let result: OcrResult = await recognizeImage(bytes, { languages });
-			lines = result.lines.map(line => ({ text: line.text, confidence: line.confidence }));
+			lines = receiptLinesOf(result.lines);
 			draft = parseReceiptText(lines, { country: forcedCountry, ocr: true });
 			// The receipt turned out to be in another language: read it once more with
 			// that language's data loaded.
@@ -100,7 +100,7 @@ export const POST: RequestHandler = async (event) => {
 				languages = ocrLanguagesFor(draft.country);
 				const second = await recognizeImage(bytes, { languages });
 				result = { ...second, durationMs: result.durationMs + second.durationMs };
-				lines = result.lines.map(line => ({ text: line.text, confidence: line.confidence }));
+				lines = receiptLinesOf(result.lines);
 				draft = parseReceiptText(lines, { country: draft.country, ocr: true });
 			}
 			ocr = { languages: result.languages, durationMs: result.durationMs };

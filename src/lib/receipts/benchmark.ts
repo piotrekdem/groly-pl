@@ -4,20 +4,21 @@
 // change to the parser shows how many items, amounts, totals, dates and store
 // names it gets right. Test-only: nothing here runs in the app.
 import { readFileSync } from 'node:fs';
-import { parseTesseractTsv } from '#lib/server/ocrEngine';
+import { parseTesseractTsv, receiptLinesOf } from '#lib/server/ocrEngine';
 import { roundMoney } from '#lib/shoppingMoney';
 import { parseReceiptText, type ParsedReceipt } from './index';
 
 export type PhotoExpectation = {
 	description: string;
 	storeName: string;
-	purchasedAt: string;
+	/** null: not readable on the photo, not scored. */
+	purchasedAt: string | null;
 	total: number;
 	/** Item lines printed on the receipt. */
 	lines: number;
 	/** "Total 20 articles": pieces counted by the receipt, when printed. */
 	articles: number | null;
-	/** Amount of every item line, in the printed order. */
+	/** Amount paid for every item line (after its discount), in the printed order. */
 	amounts: number[];
 };
 
@@ -57,14 +58,14 @@ export function photoTsv(name: string): string {
 /** Reads a photo fixture the way the scan route reads a photo. */
 export function parsePhoto(name: string): ParsedReceipt {
 	const lines = parseTesseractTsv(photoTsv(name));
-	return parseReceiptText(lines.map(line => ({ text: line.text, confidence: line.confidence })), { ocr: true });
+	return parseReceiptText(receiptLinesOf(lines), { ocr: true });
 }
 
 export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoExpectation): PhotoScore {
 	const left = [...expected.amounts];
 	let amounts = 0, wrongAmounts = 0;
 	for (const item of parsed.items) {
-		const at = left.findIndex(amount => Math.abs(amount - item.grossPrice) < 0.005);
+		const at = left.findIndex(amount => Math.abs(amount - item.price) < 0.005);
 		if (at >= 0) { amounts++; left.splice(at, 1); } else wrongAmounts++;
 	}
 	const near = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 0.005;
@@ -80,7 +81,7 @@ export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoE
 		total: parsed.total,
 		totalOk: near(parsed.total, expected.total),
 		itemsTotalOk: near(parsed.itemsTotal, expected.total),
-		dateOk: parsed.purchasedAt === expected.purchasedAt,
+		dateOk: expected.purchasedAt === null || parsed.purchasedAt === expected.purchasedAt,
 		storeOk: (parsed.storeName ?? '').toLocaleUpperCase() === expected.storeName.toLocaleUpperCase(),
 		blocked,
 		gateOk: blocked !== closes,
