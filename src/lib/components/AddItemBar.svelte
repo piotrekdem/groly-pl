@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, onMount, onDestroy } from 'svelte';
 	import { Check, Plus, X, Mic, MicOff } from '@lucide/svelte';
-	import { t, currentLang, shoppingScannedProductName } from '#lib/i18n.svelte';
+	import { t, currentLang, shoppingPreviewAddOne, shoppingPreviewSkip, shoppingScannedProductName } from '#lib/i18n.svelte';
 	import SettingsToggleRow from './SettingsToggleRow.svelte';
 	import { generateClientId } from '#lib/sync/manager';
 	import { CHECKLIST_NOTE_LIMIT, CHECKLIST_SECTION_LIMIT, CHECKLIST_SECTION_NAME_LIMIT, resolveChecklistSection, type ChecklistSectionChoice, type ChecklistSection } from '#lib/checklists';
@@ -13,6 +13,7 @@
 	import SettingsSelectRow from './SettingsSelectRow.svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { findExactCatalogProduct, parseShoppingInput } from '#lib/shoppingVoiceParser';
+	import { mapWithLimit, pastedLinesToSingleLine } from '#lib/asyncPool';
 	import { localizedProductName } from '#lib/productNames/display';
 	import { formatMoney, unitPrice } from '#lib/shoppingMoney';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
@@ -404,6 +405,54 @@
 		? parseShoppingInput(name, { source: inputFromVoice ? 'voice' : 'typed', catalogNames })
 		: []);
 	const isMultiItem = $derived(!checklist && (parsedItems.length > 1 || parsedItems.some(item => item.quantityInfo.length > 0)));
+	// Preview rows already added one by one or skipped, for the current input text only.
+	let handledRows = $state<{ text: string; indexes: Set<number> }>({ text: '', indexes: new Set() });
+	const handled = $derived(handledRows.text === name ? handledRows.indexes : new Set<number>());
+	const remainingCount = $derived(parsedItems.filter((item, index) => item.name && !handled.has(index)).length);
+
+	/** Removes one preview row; with no rows left the preview closes and the field is cleared. */
+	function dismissRow(index: number) {
+		const indexes = new Set(handled);
+		indexes.add(index);
+		handledRows = { text: name, indexes };
+		if (parsedItems.every((item, position) => !item.name || indexes.has(position))) {
+			name = '';
+			quantityInfo = '';
+			inputFromVoice = false;
+			handledRows = { text: '', indexes: new Set() };
+		}
+	}
+
+	async function addRow(index: number) {
+		const item = parsedItems[index];
+		if (!item?.name || invalidSection) return;
+		const entry = { name: catalogItemName(voiceCatalogMatches[index]?.product) ?? item.name, quantityInfo: item.quantityInfo };
+		addError = false;
+		dismissRow(index);
+		try {
+			await enqueueItems([entry]);
+			if (!destroyed) announcement = t.item_suggestion_added;
+		} catch (error) {
+			console.error('Could not queue item creation:', error);
+			if (!destroyed) addError = true;
+		}
+	}
+
+	/** Pasted lines stay separate items: the one-line field would turn them into spaces. */
+	function handlePaste(event: ClipboardEvent) {
+		const text = event.clipboardData?.getData('text/plain') ?? '';
+		if (checklist || !/[\r\n]/u.test(text)) return;
+		event.preventDefault();
+		const input = event.currentTarget as HTMLInputElement;
+		const start = input.selectionStart ?? name.length;
+		const end = input.selectionEnd ?? start;
+		const inserted = pastedLinesToSingleLine(text);
+		name = `${name.slice(0, start)}${inserted}${name.slice(end)}`;
+		inputFromVoice = false;
+		handleInput();
+		const caret = start + inserted.length;
+		queueMicrotask(() => input.setSelectionRange(caret, caret));
+	}
 
 	type VoiceCatalogMatch = {
 		name: string;
@@ -435,7 +484,8 @@
 					// One lightweight search per distinct item; only an exact (normalised)
 					// name match replaces the spoken name, never a prefix match.
 					const distinct = [...new Set(items.map(item => item.name))];
-					const results = await Promise.all(distinct.map(itemName => onSearchCatalog!(itemName, controller.signal)));
+					// At most 4 searches at a time, also for a long pasted list.
+					const results = await mapWithLimit(distinct, 4, itemName => onSearchCatalog!(itemName, controller.signal));
 					if (controller.signal.aborted || name.trim() !== query) return;
 					const matches = new Map(distinct.map((itemName, index) => [itemName, findExactCatalogProduct(itemName, results[index])]));
 					voiceCatalogMatches = items.map(item => {
@@ -540,14 +590,15 @@
 		addError = false;
 		let completed = 0;
 		const entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null }> = isMultiItem
-			? parsedItems.filter((item) => item.name).map((item, index) => ({
+			? parsedItems.flatMap((item, index) => item.name && !handled.has(index) ? [{
 				...item,
 				// A voice item that matched a product (by any of its PL/FR/EN/DE names) is
 				// added under the product's name in the app language.
 				name: catalogItemName(voiceCatalogMatches[index]?.product) ?? item.name
-			}))
+			}] : [])
 			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
 		const enteredByVoice = inputFromVoice;
+		handledRows = { text: '', indexes: new Set() };
 		name = '';
 		quantityInfo = '';
 		note = '';
@@ -1039,6 +1090,7 @@
 						onmousedown={focusChecklistField}
 						onfocus={settleChecklistFocus}
 						oninput={handleInput}
+						onpaste={handlePaste}
 						onkeydown={handleKeydown}
 						autofocus={!autoOpenScanner && !autoOpenFavorites}
 						autocomplete="off"
@@ -1065,16 +1117,23 @@
 				{#if isMultiItem && parsedItems.length > 0}
 					<div class="flex flex-col gap-1.5 px-1 mt-2">
 						{#each parsedItems as item, index}
-							{#if item.name}
+							{#if item.name && !handled.has(index)}
 								{@const match = voiceCatalogMatches[index]}
-								<div class="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
+								{@const label = catalogItemName(match?.product) ?? item.name}
+								<div class="flex items-center justify-between gap-2 rounded-xl py-1 pl-2.5 pr-1 text-xs"
 									style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
-									<span class="min-w-0 truncate" style="color: var(--color-on-surface)">
-										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{catalogItemName(match?.product) ?? item.name}
+									<span class="min-w-0 flex-1 truncate" style="color: var(--color-on-surface)">
+										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{label}
 									</span>
-									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : match?.status === 'missing' ? 'var(--color-on-surface-variant)' : 'var(--color-on-surface-variant)'}">
+									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : 'var(--color-on-surface-variant)'}">
 										{match?.status === 'matched' ? t.shopping_catalog_status_matched : match?.status === 'missing' ? t.shopping_catalog_status_new : t.shopping_catalog_status_searching}
 									</span>
+									<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => addRow(index)}
+										disabled={invalidSection} aria-label={shoppingPreviewAddOne(label)} title={shoppingPreviewAddOne(label)}
+										style="background-color: var(--color-primary); color: var(--color-on-primary)">+</button>
+									<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => dismissRow(index)}
+										aria-label={shoppingPreviewSkip(label)} title={shoppingPreviewSkip(label)}
+										style="background-color: var(--color-surface-high); color: var(--color-on-surface-variant)">×</button>
 								</div>
 							{/if}
 						{/each}
@@ -1146,8 +1205,8 @@
 					class="h-12 rounded-full text-sm font-semibold disabled:opacity-40 transition-opacity"
 					style="flex: 2; background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dim)); color: var(--color-on-primary)"
 				>
-					{#if isMultiItem && parsedItems.filter(i => i.name).length > 1}
-						{parsedItems.filter(i => i.name).length}× {t.add}
+					{#if isMultiItem && remainingCount > 1}
+						{remainingCount}× {t.add}
 					{:else}
 						{t.add}
 					{/if}
@@ -1166,6 +1225,8 @@
 {/if}
 
 <style>
+	.preview-row-action{width:30px;height:30px;flex-shrink:0;border-radius:9999px;font-size:16px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center}
+	.preview-row-action:disabled{opacity:.4}
 	/* Anchor the checklist form in page coordinates so iOS focus panning cannot move it behind the keyboard. */
 	.checklist-viewport-sheet {
 		position: absolute;

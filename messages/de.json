@@ -1293,5 +1293,7 @@
   "shopping_scan_matched_name": "über den Namen erkannt",
   "shopping_scan_matched_alias": "über einen anderen Namen erkannt",
   "shopping_scan_photo_failed": "Das Foto konnte nicht vorbereitet werden. Versuche ein anderes Foto (JPEG oder PNG).",
-  "shopping_scan_already_saved": "Dieser Kassenbon war bereits gespeichert – es wurde kein Duplikat angelegt."
+  "shopping_scan_already_saved": "Dieser Kassenbon war bereits gespeichert – es wurde kein Duplikat angelegt.",
+  "shopping_preview_add_one": "Zur Liste hinzufügen: {name}",
+  "shopping_preview_skip": "Überspringen: {name}"
 }

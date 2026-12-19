@@ -1293,5 +1293,7 @@
   "shopping_scan_matched_name": "dopasowano po nazwie",
   "shopping_scan_matched_alias": "dopasowano po nazwie alternatywnej",
   "shopping_scan_photo_failed": "Nie udało się przygotować zdjęcia. Spróbuj innego zdjęcia (JPEG lub PNG).",
-  "shopping_scan_already_saved": "Ten paragon był już zapisany – nie utworzono duplikatu."
+  "shopping_scan_already_saved": "Ten paragon był już zapisany – nie utworzono duplikatu.",
+  "shopping_preview_add_one": "Dodaj na listę: {name}",
+  "shopping_preview_skip": "Pomiń: {name}"
 }

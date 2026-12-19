@@ -262,3 +262,13 @@ export function shoppingScanPrintedTotal(total: string): string {
 	void _lang;
 	return m.shopping_scan_printed_total({ total }, { locale: currentLang() });
 }
+
+export function shoppingPreviewAddOne(name: string): string {
+	void _lang;
+	return m.shopping_preview_add_one({ name }, { locale: currentLang() });
+}
+
+export function shoppingPreviewSkip(name: string): string {
+	void _lang;
+	return m.shopping_preview_skip({ name }, { locale: currentLang() });
+}

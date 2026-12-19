@@ -61,8 +61,20 @@ const UNIT_ALIASES: Record<string, string> = {
 	karton: 'karton', kartony: 'karton', kartonow: 'karton', carton: 'karton', cartons: 'karton', kartons: 'karton',
 	kostka: 'kostka', kostki: 'kostka', kostek: 'kostka',
 	butelka: 'butelka', butelki: 'butelka', butelek: 'butelka', bouteille: 'butelka', bouteilles: 'butelka', bottle: 'butelka', bottles: 'butelka', flasche: 'butelka', flaschen: 'butelka',
-	puszka: 'puszka', puszki: 'puszka', puszek: 'puszka', boite: 'puszka', boites: 'puszka', can: 'puszka', cans: 'puszka', dose: 'puszka', dosen: 'puszka'
+	puszka: 'puszka', puszki: 'puszka', puszek: 'puszka', boite: 'puszka', boites: 'puszka', can: 'puszka', cans: 'puszka', dose: 'puszka', dosen: 'puszka',
+	// Kitchen units: a head of garlic, a bunch of parsley, a jar of mustard, a clove.
+	glowka: 'główka', glowki: 'główka', glowek: 'główka', tete: 'główka', tetes: 'główka', head: 'główka', heads: 'główka', kopf: 'główka', kopfe: 'główka',
+	peczek: 'pęczek', peczki: 'pęczek', peczkow: 'pęczek', botte: 'pęczek', bottes: 'pęczek', bunch: 'pęczek', bunches: 'pęczek', bund: 'pęczek', bunde: 'pęczek',
+	sloik: 'słoik', sloiki: 'słoik', sloika: 'słoik', sloikow: 'słoik', bocal: 'słoik', bocaux: 'słoik', jar: 'słoik', jars: 'słoik', glas: 'słoik', glaser: 'słoik',
+	zabek: 'ząbek', zabki: 'ząbek', zabkow: 'ząbek', gousse: 'ząbek', gousses: 'ząbek', clove: 'ząbek', cloves: 'ząbek', zehe: 'ząbek', zehen: 'ząbek'
 };
+// Size words allowed between the number and the unit: "1 mały słoik", "2 large cans".
+const SIZE_WORDS = new Set([
+	'maly', 'mala', 'male', 'malego', 'malej', 'duzy', 'duza', 'duze', 'duzego', 'duzej', 'sredni', 'srednia', 'srednie', 'sredniego', 'sredniej',
+	'petit', 'petite', 'petits', 'petites', 'grand', 'grande', 'grands', 'grandes', 'moyen', 'moyenne', 'moyens', 'moyennes', 'gros', 'grosse',
+	'small', 'medium', 'large', 'big',
+	'klein', 'kleine', 'kleiner', 'kleines', 'kleinen', 'gross', 'grosse', 'grosser', 'grosses', 'grossen', 'mittel', 'mittlere', 'mittleren', 'mittleres'
+]);
 // Words between a unit and the product name: "kilo de pommes", "two cartons of milk".
 const CONNECTORS = new Set(['de', 'du', 'des', 'of', 'von']);
 const CONJUNCTIONS = new Set(['i', 'oraz', 'et', 'and', 'und']);
@@ -198,6 +210,8 @@ function readQuantity(words: string[], index: number, voice: boolean): Quantity 
 			return NUMBER_WORDS[fold(words[cursor] ?? '')] === 0.5 ? cursor + 1 - position : 0;
 		};
 		if (voice && amount >= 1) { const skip = half(next); if (skip) { amount += 0.5; next += skip; } }
+		// "1 mały słoik": a size word before the unit belongs to the quantity.
+		if (SIZE_WORDS.has(fold(words[next] ?? '')) && unitAt(next + 1)) next++;
 		const unit = unitAt(next);
 		if (unit) {
 			next++;
@@ -252,8 +266,11 @@ function isKnownProduct(word: string, catalogHeads: Set<string>): boolean {
 	return COMMON_PRODUCTS.has(key) || catalogHeads.has(key);
 }
 
+// Separator between a name and its quantity: "Groszek – 1 puszka", "Mleko: 1 l", "Masło - 300 g".
+const NAME_SEPARATOR = /^[\s,;:–—-]+|[\s,;:–—-]+$/gu;
+
 function displayName(words: string[], voice: boolean): string {
-	const name = words.join(' ').replace(/^[,;:]+|[,;:]+$/g, '').trim();
+	const name = words.join(' ').replace(NAME_SEPARATOR, '').trim();
 	if (!voice || words.length !== 1) return name;
 	const base = POLISH_DISPLAY_FORMS[fold(name)];
 	if (!base) return name;
@@ -360,12 +377,46 @@ function parseSegment(segment: string, catalog: string[][], catalogHeads: Set<st
 	return items;
 }
 
+// "– 1 puszka", ": 200 g", "- 1 mały słoik": a separator, a number and (after a size word) a unit.
+const SEPARATED_QUANTITY = /\s[–—:-]\s*\d+(?:[.,]\d+)?\s*/gu;
+
+/**
+ * Restores the line breaks of a pasted list whose new lines became spaces:
+ * "Groszek – 1 puszka Koncentrat – 200 g" -> "Groszek – 1 puszka\nKoncentrat – 200 g".
+ * The cut is made after "separator + quantity + unit", so the quantity always stays
+ * with the name before it.
+ */
+export function splitFlattenedList(line: string): string {
+	const cuts: number[] = [];
+	for (const match of line.matchAll(SEPARATED_QUANTITY)) {
+		let end = match.index + match[0].length;
+		const first = line.slice(end).match(/^(\p{L}+)\.?/u);
+		if (!first) continue;
+		end += first[0].length;
+		if (!UNIT_ALIASES[fold(first[1])]) {
+			const second = SIZE_WORDS.has(fold(first[1])) ? line.slice(end).match(/^\s+(\p{L}+)\.?/u) : null;
+			if (!second || !UNIT_ALIASES[fold(second[1])]) continue;
+			end += second[0].length;
+		}
+		// The unit must end there ("200 g" but not "200 gramatur").
+		if (end < line.length && !/\s/u.test(line[end])) continue;
+		if (/\S/u.test(line.slice(end))) cuts.push(end);
+	}
+	if (!cuts.length) return line;
+	const parts: string[] = [];
+	let start = 0;
+	for (const cut of cuts) { parts.push(line.slice(start, cut).trim()); start = cut; }
+	parts.push(line.slice(start).trim());
+	return parts.filter(Boolean).join('\n');
+}
+
 export function parseShoppingInput(input: string, options: ParseShoppingInputOptions): ParsedShoppingItem[] {
 	const voice = options.source === 'voice';
 	const catalog = (options.catalogNames ?? []).map(name => normalizeShoppingProductName(name).split(' ').filter(Boolean)).filter(tokens => tokens.length);
 	const catalogHeads = new Set(catalog.filter(tokens => tokens.length === 1).map(tokens => tokens[0]));
+	const lines = input.split(/\r\n?|\n/u).map(splitFlattenedList).join('\n');
 	// A comma followed by a digit is a decimal separator ("1,5 kg").
-	const segments = input.split(/\s*(?:,(?!\d)|;|\n)\s*/).map(part => part.trim()).filter(Boolean);
+	const segments = lines.split(/\s*(?:,(?!\d)|;|\n)\s*/).map(part => part.trim()).filter(Boolean);
 	return segments
 		.flatMap(segment => parseSegment(segment, catalog, catalogHeads, voice))
 		.filter(item => item.name);

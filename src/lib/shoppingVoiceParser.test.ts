@@ -214,3 +214,103 @@ describe('dictated list without commas', () => {
 		expect(voice('kostka masła')).toEqual([item('masło', '1 kostka')]);
 	});
 });
+
+// A pasted recipe shopping list: 48 lines "Name – quantity unit".
+const PASTED_LIST: Array<[string, string, string]> = [
+	['Groszek konserwowy – 1 puszka', 'Groszek konserwowy', '1 puszka'],
+	['Koncentrat pomidorowy – 200 g', 'Koncentrat pomidorowy', '200 g'],
+	['Majonez – 350 ml', 'Majonez', '350 ml'],
+	['Musztarda – 1 mały słoik', 'Musztarda', '1 słoik'],
+	['Filety z białej ryby – 1,2 kg', 'Filety z białej ryby', '1.2 kg'],
+	['Jajka – 14 szt.', 'Jajka', '14 szt.'],
+	['Mleko – 1 l', 'Mleko', '1 l'],
+	['Masło – 300 g', 'Masło', '300 g'],
+	['Śmietana 18% – 200 ml', 'Śmietana 18%', '200 ml'],
+	['Mąka pszenna typ 500 lub 550 – 2 kg', 'Mąka pszenna typ 500 lub 550', '2 kg'],
+	['Cebula – 1 kg', 'Cebula', '1 kg'],
+	['Czosnek – 2 główki', 'Czosnek', '2 główka'],
+	['Natka pietruszki – 1 pęczek', 'Natka pietruszki', '1 pęczek'],
+	['Koperek – 1 pęczek', 'Koperek', '1 pęczek'],
+	['Marchew – 1 kg', 'Marchew', '1 kg'],
+	['Ziemniaki – 3 kg', 'Ziemniaki', '3 kg'],
+	['Pieczarki – 500 g', 'Pieczarki', '500 g'],
+	['Papryka czerwona – 3 szt.', 'Papryka czerwona', '3 szt.'],
+	['Pomidory – 1 kg', 'Pomidory', '1 kg'],
+	['Ogórki kiszone – 1 duży słoik', 'Ogórki kiszone', '1 słoik'],
+	['Kapusta kiszona – 1 kg', 'Kapusta kiszona', '1 kg'],
+	['Boczek wędzony – 200 g', 'Boczek wędzony', '200 g'],
+	['Kiełbasa – 400 g', 'Kiełbasa', '400 g'],
+	['Pierś z kurczaka – 1 kg', 'Pierś z kurczaka', '1 kg'],
+	['Mięso mielone – 500 g', 'Mięso mielone', '500 g'],
+	['Ser żółty – 250 g', 'Ser żółty', '250 g'],
+	['Twaróg – 500 g', 'Twaróg', '500 g'],
+	['Jogurt naturalny – 400 g', 'Jogurt naturalny', '400 g'],
+	['Ryż – 1 kg', 'Ryż', '1 kg'],
+	['Łazanki lub drobny makaron – 500 g', 'Łazanki lub drobny makaron', '500 g'],
+	['Kasza gryczana – 400 g', 'Kasza gryczana', '400 g'],
+	['Bułka tarta – 1 opakowanie', 'Bułka tarta', '1 opak.'],
+	['Cukier – 1 kg', 'Cukier', '1 kg'],
+	['Sól – 1 kg', 'Sól', '1 kg'],
+	['Olej rzepakowy – 1 l', 'Olej rzepakowy', '1 l'],
+	['Ocet – 1 butelka', 'Ocet', '1 butelka'],
+	['Liść laurowy – 1 opakowanie', 'Liść laurowy', '1 opak.'],
+	['Ziele angielskie – 1 opakowanie', 'Ziele angielskie', '1 opak.'],
+	['Pieprz czarny mielony – 20 g', 'Pieprz czarny mielony', '20 g'],
+	['Majeranek – 10 g', 'Majeranek', '10 g'],
+	['Drożdże świeże – 100 g', 'Drożdże świeże', '100 g'],
+	['Chleb żytni – 1 szt.', 'Chleb żytni', '1 szt.'],
+	['Bułki – 6 szt.', 'Bułki', '6 szt.'],
+	['Sok jabłkowy – 2 l', 'Sok jabłkowy', '2 l'],
+	['Woda mineralna – 6 butelek', 'Woda mineralna', '6 butelka'],
+	['Herbata czarna – 1 opakowanie', 'Herbata czarna', '1 opak.'],
+	['Kawa mielona – 250 g', 'Kawa mielona', '250 g'],
+	['Czekolada gorzka 70% – 2 szt.', 'Czekolada gorzka 70%', '2 szt.']
+];
+const EXPECTED = PASTED_LIST.map(([, name, quantityInfo]) => ({ name, quantityInfo }));
+
+describe('pasted lists', () => {
+	it('reads a 48-line list with new lines', () => {
+		expect(PASTED_LIST).toHaveLength(48);
+		expect(parseShoppingInput(PASTED_LIST.map(([line]) => line).join('\n'), { source: 'typed' })).toEqual(EXPECTED);
+		expect(parseShoppingInput(PASTED_LIST.map(([line]) => line).join('\r\n'), { source: 'typed' })).toEqual(EXPECTED);
+	});
+
+	it('reads the same list when the new lines became spaces', () => {
+		const flat = PASTED_LIST.map(([line]) => line).join(' ');
+		expect(flat.startsWith('Groszek konserwowy – 1 puszka Koncentrat pomidorowy – 200 g Majonez – 350 ml Musztarda – 1 mały słoik Filety z białej ryby – 1,2 kg Jajka – 14 szt. Mleko – 1 l Masło – 300 g Śmietana 18% – 200 ml Mąka pszenna typ 500 lub 550 – 2 kg')).toBe(true);
+		expect(parseShoppingInput(flat, { source: 'typed' })).toEqual(EXPECTED);
+	});
+
+	it('keeps the quantity with the name before it', () => {
+		expect(parseShoppingInput('Groszek konserwowy – 1 puszka Koncentrat pomidorowy – 200 g', { source: 'typed' })).toEqual([
+			{ name: 'Groszek konserwowy', quantityInfo: '1 puszka' },
+			{ name: 'Koncentrat pomidorowy', quantityInfo: '200 g' }
+		]);
+	});
+
+	it('strips a dash or colon separator before the quantity', () => {
+		expect(parseShoppingInput('Mleko: 2 l\nMasło - 1 kostka\nCukier — 1 kg\nSól:', { source: 'typed' })).toEqual([
+			{ name: 'Mleko', quantityInfo: '2 l' }, { name: 'Masło', quantityInfo: '1 kostka' }, { name: 'Cukier', quantityInfo: '1 kg' }, { name: 'Sól', quantityInfo: '' }
+		]);
+		expect(parseShoppingInput('Coca-Cola – 2 butelki', { source: 'typed' })).toEqual([{ name: 'Coca-Cola', quantityInfo: '2 butelka' }]);
+	});
+
+	it('understands kitchen units and size words in all four languages', () => {
+		expect(parseShoppingInput('ail 1 tête, persil 1 botte, moutarde 1 petit bocal', { source: 'typed' })).toEqual([
+			{ name: 'ail', quantityInfo: '1 główka' }, { name: 'persil', quantityInfo: '1 pęczek' }, { name: 'moutarde', quantityInfo: '1 słoik' }
+		]);
+		expect(parseShoppingInput('garlic – 2 heads, parsley – 1 bunch, honey – 1 large jar', { source: 'typed' })).toEqual([
+			{ name: 'garlic', quantityInfo: '2 główka' }, { name: 'parsley', quantityInfo: '1 pęczek' }, { name: 'honey', quantityInfo: '1 słoik' }
+		]);
+		expect(parseShoppingInput('Knoblauch – 1 Kopf, Petersilie – 1 Bund, Senf – 1 kleines Glas', { source: 'typed' })).toEqual([
+			{ name: 'Knoblauch', quantityInfo: '1 główka' }, { name: 'Petersilie', quantityInfo: '1 pęczek' }, { name: 'Senf', quantityInfo: '1 słoik' }
+		]);
+		expect(parseShoppingVoiceList('dwa ząbki czosnku')).toEqual([{ name: 'czosnku', quantityInfo: '2 ząbek' }]);
+	});
+
+	it('keeps names with numbers and "lub" whole', () => {
+		expect(parseShoppingInput('Śmietana 18%\nMąka pszenna typ 500 lub 550\nŁazanki lub drobny makaron', { source: 'typed' })).toEqual([
+			{ name: 'Śmietana 18%', quantityInfo: '' }, { name: 'Mąka pszenna typ 500 lub 550', quantityInfo: '' }, { name: 'Łazanki lub drobny makaron', quantityInfo: '' }
+		]);
+	});
+});

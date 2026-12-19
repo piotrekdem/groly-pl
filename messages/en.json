@@ -1293,5 +1293,7 @@
   "shopping_scan_matched_name": "matched by name",
   "shopping_scan_matched_alias": "matched by another name",
   "shopping_scan_photo_failed": "Could not prepare the photo. Try another photo (JPEG or PNG).",
-  "shopping_scan_already_saved": "This receipt was already saved – no duplicate was created."
+  "shopping_scan_already_saved": "This receipt was already saved – no duplicate was created.",
+  "shopping_preview_add_one": "Add to the list: {name}",
+  "shopping_preview_skip": "Skip: {name}"
 }

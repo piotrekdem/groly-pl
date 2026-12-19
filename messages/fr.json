@@ -1293,5 +1293,7 @@
   "shopping_scan_matched_name": "reconnu par le nom",
   "shopping_scan_matched_alias": "reconnu par un autre nom",
   "shopping_scan_photo_failed": "Impossible de préparer la photo. Essayez une autre photo (JPEG ou PNG).",
-  "shopping_scan_already_saved": "Ce ticket était déjà enregistré – aucun doublon créé."
+  "shopping_scan_already_saved": "Ce ticket était déjà enregistré – aucun doublon créé.",
+  "shopping_preview_add_one": "Ajouter à la liste : {name}",
+  "shopping_preview_skip": "Ignorer : {name}"
 }
