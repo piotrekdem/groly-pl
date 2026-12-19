@@ -64,10 +64,22 @@ export function jpegSize(buffer: ArrayBuffer): { width: number; height: number }
 	return null;
 }
 
-/** Output size: the longer side about `max` (small pictures enlarged up to 3x). Orientations 5-8 swap the sides. */
+/** A long receipt keeps up to this width (shorter side) instead of shrinking to `PREP_MAX_SIDE`... */
+export const PREP_LONG_SHORT_SIDE = 1200;
+/** ...as long as its longer side stays within this. */
+export const PREP_LONG_MAX_SIDE = 4000;
+
+/**
+ * Output size: the longer side about `max` (small pictures enlarged up to 3x). A long,
+ * narrow receipt is not shrunk below its own size while its shorter side is at most
+ * 1200 px and its longer side 4000 px: shrunk to 2000 px its print would be too small
+ * to read. Orientations 5-8 swap the sides.
+ */
 export function targetSize(width: number, height: number, orientation = 1, max = PREP_MAX_SIDE): { width: number; height: number } {
 	const [w, h] = orientation >= 5 ? [height, width] : [width, height];
-	const scale = Math.min(PREP_MAX_UPSCALE, max / Math.max(w, h));
+	const long = Math.max(w, h), short = Math.min(w, h);
+	const kept = Math.min(1, PREP_LONG_SHORT_SIDE / short, PREP_LONG_MAX_SIDE / long);
+	const scale = Math.min(PREP_MAX_UPSCALE, Math.max(max / long, kept));
 	return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
@@ -184,24 +196,33 @@ export function normalizeBackground(luma: Uint8ClampedArray, width: number, heig
 }
 
 /** Largest tilt corrected, in degrees; a photo turned further is the reader's job. */
-export const MAX_DESKEW_DEGREES = 6;
+export const MAX_DESKEW_DEGREES = 12;
+/** Bands of the picture measured on their own; the tilt is their median. */
+const SKEW_BANDS = 6;
 
-/**
- * Tilt of the text lines in degrees (positive: lines fall to the right), by the
- * projection profile: the angle at which rows of dark pixels line up best.
- * Returns 0 for less than a quarter of a degree.
- */
-export function estimateSkew(luma: Uint8ClampedArray, width: number, height: number): number {
-	const step = Math.max(1, Math.ceil(Math.max(width, height) / 700));
+/** Dark pixels that are print: a lighter pixel a few pixels away on some side (not a dark table or shadow). */
+function inkPoints(luma: Uint8ClampedArray, width: number, height: number, step: number): number[] {
+	const reach = step * 2 + 2;
+	const at = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? 255 : luma[y * width + x]);
 	const points: number[] = [];
-	for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) if (luma[y * width + x] < 128) points.push(x, y);
-	if (points.length < 40) return 0;
+	for (let y = 0; y < height; y += step) {
+		for (let x = 0; x < width; x += step) {
+			if (luma[y * width + x] >= 128) continue;
+			if (Math.max(at(x - reach, y), at(x + reach, y), at(x, y - reach), at(x, y + reach)) < 170) continue;
+			points.push(x, y);
+		}
+	}
+	return points;
+}
+
+/** Angle in degrees at which the points line up in rows best (sum of squared row counts). */
+function bestAngle(points: number[], bin: number): number {
 	const score = (degrees: number) => {
 		const tan = Math.tan((degrees * Math.PI) / 180);
 		const bins = new Map<number, number>();
 		for (let index = 0; index < points.length; index += 2) {
-			const bin = Math.round((points[index + 1] - points[index] * tan) / step);
-			bins.set(bin, (bins.get(bin) ?? 0) + 1);
+			const key = Math.round((points[index + 1] - points[index] * tan) / bin);
+			bins.set(key, (bins.get(key) ?? 0) + 1);
 		}
 		let total = 0;
 		for (const value of bins.values()) total += value * value;
@@ -217,7 +238,32 @@ export function estimateSkew(luma: Uint8ClampedArray, width: number, height: num
 		const value = score(degrees);
 		if (value > bestScore) { best = degrees; bestScore = value; }
 	}
-	best = Math.round(best * 10) / 10;
+	return best;
+}
+
+/**
+ * Tilt of the text lines in degrees (positive: lines fall to the right), by the
+ * projection profile: the angle at which rows of print line up best. Only print
+ * counts (dark pixels next to lighter paper), rows are three samples high so the
+ * pixel grid itself does not favour 0°, and the picture is measured in bands whose
+ * median is taken, so a creased or curved receipt is not decided by one part.
+ * Returns 0 for less than a quarter of a degree.
+ */
+export function estimateSkew(luma: Uint8ClampedArray, width: number, height: number): number {
+	const step = Math.max(1, Math.ceil(width / 700));
+	const points = inkPoints(luma, width, height, step);
+	if (points.length < 80) return 0;
+	const angles: number[] = [];
+	for (let band = 0; band < SKEW_BANDS; band++) {
+		const top = (height * band) / SKEW_BANDS, bottom = (height * (band + 1)) / SKEW_BANDS;
+		const inBand: number[] = [];
+		for (let index = 0; index < points.length; index += 2) if (points[index + 1] >= top && points[index + 1] < bottom) inBand.push(points[index], points[index + 1]);
+		if (inBand.length >= 80) angles.push(bestAngle(inBand, step * 3));
+	}
+	if (!angles.length) return 0;
+	angles.sort((a, b) => a - b);
+	const middle = angles.length >> 1;
+	const best = Math.round((angles.length % 2 ? angles[middle] : (angles[middle - 1] + angles[middle]) / 2) * 10) / 10;
 	return Math.abs(best) < 0.25 ? 0 : best;
 }
 
@@ -284,7 +330,7 @@ async function readQrCodes(data: ImageData): Promise<ReceiptQrResult[]> {
 }
 
 /**
- * Prepares a photo: upright (EXIF), at most 2000 px, greyscale, crease shadows
+ * Prepares a photo: upright (EXIF), about 2000 px (a long receipt up to 1200 x 4000), greyscale, crease shadows
  * removed and a slight tilt straightened, as JPEG, and reads the QR codes on it.
  * Runs in the browser only; nothing leaves the device here.
  */

@@ -40,6 +40,8 @@ describe('second pass over the price column', () => {
 		expect(rereadIsBetter(open, closed)).toBe(true);
 		expect(rereadIsBetter(closed, open)).toBe(false);
 		expect(rereadIsBetter(open, open)).toBe(false);
+		// The digits-only pass never moves the total ("TOTAL HT" read for "TOTAL TTC").
+		expect(rereadIsBetter(open, { ...closed, total: 9.49 })).toBe(false);
 	});
 
 	it('returns the first lines and draft when the second pass reads worse', () => {

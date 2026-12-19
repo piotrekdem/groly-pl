@@ -101,6 +101,8 @@ function standing(receipt: ParsedReceipt) {
 
 /** Whether the receipt read with the second pass is better: it closes, or misses fewer prices without drifting further. */
 export function rereadIsBetter(first: ParsedReceipt, second: ParsedReceipt): boolean {
+	// The digits-only pass must not move the total: "TOTAL HT 108,04" read for "TOTAL TTC 116,32".
+	if (first.total !== null && second.total !== first.total) return false;
 	const a = standing(first);
 	const b = standing(second);
 	if (a.closes !== b.closes) return b.closes;

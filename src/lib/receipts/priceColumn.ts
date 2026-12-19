@@ -119,7 +119,8 @@ function pairCost(name: NameRow, slot: Slot): number {
 
 /**
  * Order-keeping alignment of names and slots with the lowest total cost. A pair
- * [name, -1] is a name priced by its own "N x price" line.
+ * [name, -1] is a name priced by its own "N x price" line. (parseByPriceColumn adds
+ * [name, -2] for a name left between priced names: an item whose amount was lost.)
  */
 export function alignNamesToSlots(names: NameRow[], slots: Slot[]): Array<[number, number]> {
 	const n = names.length, m = slots.length;
@@ -185,6 +186,9 @@ export function parseByPriceColumn(lines: ReceiptTextLine[], startAt: number, to
 		else if (hasName(name) && !NOT_AN_ITEM.some(pattern => pattern.test(nameKey)) && !DATE_OR_TIME.test(name)) rows.push({ kind: 'name', line: index, text: name });
 		else rows.push({ kind: 'other', line: index });
 	}
+	// Marks in the column well above the first amount read are header noise, not lost amounts.
+	const firstRead = slots.find(slot => slot.amount !== null)?.line;
+	if (firstRead !== undefined) while (slots.length && slots[0].amount === null && slots[0].line < firstRead - MAX_DISTANCE - 1) slots.shift();
 	if (!slots.length) return null;
 
 	// Names with the quantity line printed under them ("BURGER" / "2 X 1.00€").
@@ -214,9 +218,16 @@ export function parseByPriceColumn(lines: ReceiptTextLine[], startAt: number, to
 	if (!names.length) return null;
 
 	const items: ParsedReceiptItem[] = [];
-	for (const [nameIndex, slotIndex] of alignNamesToSlots(names, slots)) {
+	const aligned = alignNamesToSlots(names, slots);
+	// A name left without an amount between priced names is an item whose amount OCR lost.
+	const first = aligned.length ? aligned[0][0] : 0;
+	const last = aligned.length ? aligned[aligned.length - 1][0] : -1;
+	const placed = new Set(aligned.map(([nameIndex]) => nameIndex));
+	for (let nameIndex = first + 1; nameIndex < last; nameIndex++) if (!placed.has(nameIndex)) aligned.push([nameIndex, -2]);
+	aligned.sort((a, b) => a[0] - b[0]);
+	for (const [nameIndex, slotIndex] of aligned) {
 		const name = names[nameIndex];
-		const slot: Slot = slotIndex >= 0 ? slots[slotIndex] : { line: name.last, amount: name.expected };
+		const slot: Slot = slotIndex >= 0 ? slots[slotIndex] : { line: name.last, amount: slotIndex === -1 ? name.expected : null };
 		const amount = slot.amount ?? name.expected;
 		const pieces = name.perPiece !== null && slot.amount !== null ? piecesFor(slot.amount, name.perPiece) : null;
 		if (pieces !== null) name.quantity = pieces;

@@ -72,6 +72,8 @@ describe('tilt', () => {
 		expect(estimateSkew(photo(3, false), W, H)).toBeCloseTo(3, 0);
 		expect(estimateSkew(photo(-2, false), W, H)).toBeCloseTo(-2, 0);
 		expect(estimateSkew(photo(0, false), W, H)).toBe(0);
+		// A long receipt photographed about 10° off (ARAVIE), beyond the old 6° limit.
+		expect(estimateSkew(photo(-10, false), W, H)).toBeCloseTo(-10, 0);
 	});
 
 	it('straightens the photo so the lines are level', () => {

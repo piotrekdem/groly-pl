@@ -16,6 +16,10 @@ import { roundMoney } from '#lib/shoppingMoney';
 
 /** "4X MOI60097", "12x Mol60978", "1X 3V 19300300", "x M0w02340" (quantity lost): quantity, X, a code with digits. */
 const QUANTITY_CODE = /^[^\p{L}\d]{0,2}([0-9Il|]{1,2})?\s?[Xx×K]\s+(?=(?:\S{1,4}\s)?\S*\d)/u;
+/** "1XBV19280320": the space after X lost, the code glued to the quantity. */
+const QUANTITY_GLUED = /^[^\p{L}\d]{0,2}(\d{1,2})[Xx×](?=[A-Z]{1,3}\d{4})/u;
+/** "MOW57204 6,20 6,20": a record whose quantity was cut off, opening with its code (four digits or more). */
+const CODE_START = /^[^\p{L}\d]{0,2}(?=\S*\d{4})([A-Z0-9]{5,14})(?=\s)/u;
 /** A line opening with an article code or EAN of five to fourteen digits ("2524735", "259.4735"). */
 const CODE_LINE = /^[^\p{L}\d]{0,2}((?:[\dIl|]{2,}[.]?)?[\dIl|]{3,14})(?=\s|$)/u;
 const codeDigits = (code: string) => code.replace(/[^\dIl|]/gu, '').length;
@@ -28,7 +32,7 @@ const LEADING_QUANTITY = /^(\d{1,3})\s+(?=\p{L})/u;
 /** Amounts inside a record; OCR reads the comma as a colon too ("1:69"). */
 const RECORD_AMOUNT = /(?<![\d.,:])-?\d{1,4}[.,:]\d{2}(?![\d.,:]|\d)/gu;
 /** Digits of an amount whose comma was lost ("145" for 1,45). */
-const BARE_AMOUNT = /(?<![\d.,:])\d{3,5}(?![\d.,:])/gu;
+const BARE_AMOUNT = /(?<![\d.,:])\d{2,5}(?![\d.,:])/gu;
 const VAT_TOKEN = /\s+(?:\(\s*\d\s*\)?|[A-G]\b\.?|[“"']?[A-GÀ][.,]?)\s*$/u;
 
 type Shape = 'quantity_code' | 'code_below';
@@ -54,7 +58,7 @@ export function recordShape(lines: ReceiptTextLine[], from: number, to: number):
 	let quantityCode = 0, codeBelow = 0;
 	for (let index = from; index < to; index++) {
 		const text = lines[index].text;
-		if (QUANTITY_CODE.test(text)) quantityCode++;
+		if (QUANTITY_CODE.test(text) || QUANTITY_GLUED.test(text)) quantityCode++;
 		if (codeLine(text)) codeBelow++;
 	}
 	if (quantityCode >= 3 && quantityCode >= codeBelow) return 'quantity_code';
@@ -87,10 +91,12 @@ function records(lines: ReceiptTextLine[], from: number, to: number, shape: Shap
 			const text = lines[index].text;
 			const key = lineKey(text);
 			if (DISCOUNT.test(key)) { discounts.push(index); continue; }
-			const start = text.match(QUANTITY_CODE);
-			if (start) {
-				const quantity = start[1] ? Number(toDigit(start[1])) : null;
-				const code = text.slice(start[0].length).match(/^\S*\d\S*/u)?.[0] ?? null;
+			// A quantity-less start needs its amounts on the line ("MOW57204 6,20 6,20"); a name line never has two.
+			const counted = text.match(QUANTITY_CODE) ?? text.match(QUANTITY_GLUED);
+			const coded = counted || !found.length || (text.match(RECORD_AMOUNT) ?? []).length < 2 ? null : text.match(CODE_START);
+			if (counted || coded) {
+				const quantity = counted?.[1] ? Number(toDigit(counted[1])) : null;
+				const code = coded ? coded[1] : text.slice(counted![0].length).match(/^\S*\d\S*/u)?.[0] ?? null;
 				found.push({ lines: [index], nameLines: [index], amountLine: index, quantity: quantity && quantity > 0 ? quantity : null, code });
 				continue;
 			}
@@ -186,6 +192,13 @@ export function resolveRecord(quantity: number | null, amounts: number[], bare: 
 			const pieces = quantity ?? Math.round(value / last);
 			if (pieces >= 1 && pieces <= 99 && near(pieces * last, value)) return { quantity: pieces, unitPrice: last, amount: value, arithmetic: 'ok' };
 		}
+		// "2X ... 1,79 158": the amount lost its comma and a digit; quantity x unit price restores it.
+		if (quantity !== null && quantity > 1) {
+			const expected = roundMoney(quantity * last);
+			const text = expected.toFixed(2).replace('.', '');
+			const misread = bare.some(digits => oneDigitApart(expected, roundMoney(digits / 100)) || (String(digits).length === text.length - 1 && text.endsWith(String(digits))));
+			if (misread) return { quantity, unitPrice: last, amount: expected, arithmetic: 'restored' };
+		}
 		const pieces = quantity ?? 1;
 		// One amount: the line amount (the unit price is the one OCR loses first).
 		return { quantity: pieces, unitPrice: roundMoney(last / pieces), amount: last, arithmetic: null };
@@ -222,7 +235,7 @@ function recordName(lines: ReceiptTextLine[], record: Record, shape: Shape, zone
 		if (shape === 'quantity_code' && position === 0) text = text.replace(QUANTITY_CODE, '').replace(/^\S*\d\S*\s*/u, '');
 		if (shape === 'code_below' && position === 0) text = text.replace(LEADING_QUANTITY, '');
 		// Amounts sit on the name line only in "4X code name 1,69 6,76"; elsewhere "1500W" or "0.38" belong to the name.
-		if (shape === 'quantity_code' || line === record.amountLine) text = text.replace(RECORD_AMOUNT, ' ').replace(BARE_AMOUNT, ' ');
+		if ((shape === 'quantity_code' && position === 0) || line === record.amountLine) text = text.replace(RECORD_AMOUNT, ' ').replace(BARE_AMOUNT, ' ');
 		text = text.replace(TRAILING_QUANTITY, ' ');
 		for (let round = 0; round < 3 && VAT_TOKEN.test(text); round++) text = text.replace(VAT_TOKEN, '');
 		return text.replace(/[|{}\[\]<>]+/gu, ' ');

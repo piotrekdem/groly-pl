@@ -9,7 +9,9 @@ const FLOOR: Record<string, Partial<Record<'items' | 'amounts', number>> & Parti
 	'photo-aravie-fr': { items: 20, amounts: 13, gateOk: true, storeOk: true, totalOk: true },
 	'photo-aravie-fr-creased': { amounts: 11, gateOk: true, storeOk: true },
 	'photo-castorama-fr': { amounts: 3, gateOk: true, storeOk: true, dateOk: true, totalOk: true, itemsTotalOk: true },
-	'photo-kervi-fr-creased': { items: 9, amounts: 6, gateOk: true, storeOk: true, totalOk: true }
+	'photo-kervi-fr-creased': { items: 9, amounts: 6, gateOk: true, storeOk: true, totalOk: true },
+	'photo-leclerc-fr-fullres': { items: 17, amounts: 15, gateOk: true, storeOk: true, totalOk: true },
+	'photo-aravie-fr-fullres': { items: 22, amounts: 18, gateOk: true, storeOk: true, totalOk: true }
 };
 
 describe('receipt photo benchmark', () => {
@@ -41,7 +43,7 @@ describe('receipt photo benchmark', () => {
 
 	it('keeps no tax ids or phone numbers in the photo fixtures', () => {
 		const files = readdirSync(new URL('./fixtures/', import.meta.url)).filter(file => file.startsWith('photo-') && file.endsWith('.tsv'));
-		expect(files).toHaveLength(10);
+		expect(files).toHaveLength(14);
 		for (const file of files) {
 			const words = readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').split('\n').map(row => row.split('\t')[11] ?? '').join(' ');
 			expect(words, file).not.toMatch(/\d{14}/u);

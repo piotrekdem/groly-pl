@@ -29,6 +29,12 @@ export const MAX_SLOPE = 0.15;
  * words spread over more than three text heights (median of their slopes).
  */
 export function textSlope(words: KeyedWord[]): number {
+	const slope = median(groupSlopes(words).map(sample => sample.slope));
+	return Math.abs(slope) <= MAX_SLOPE ? slope : 0;
+}
+
+/** Slant of every Tesseract line that can be measured, with the height it sits at. */
+function groupSlopes(words: KeyedWord[]): Array<{ y: number; slope: number }> {
 	const groups = new Map<string, KeyedWord[]>();
 	for (const word of words) {
 		if (!word.group) continue;
@@ -37,7 +43,7 @@ export function textSlope(words: KeyedWord[]): number {
 		groups.set(word.group, list);
 	}
 	const height = median(words.map(word => word.height)) || 1;
-	const slopes: number[] = [];
+	const samples: Array<{ y: number; slope: number }> = [];
 	for (const group of groups.values()) {
 		if (group.length < 2) continue;
 		const xs = group.map(centreX);
@@ -51,10 +57,31 @@ export function textSlope(words: KeyedWord[]): number {
 			num += (xs[index] - meanX) * (ys[index] - meanY);
 			den += (xs[index] - meanX) ** 2;
 		}
-		if (den > 0) slopes.push(num / den);
+		if (den > 0 && Math.abs(num / den) <= MAX_SLOPE) samples.push({ y: meanY, slope: num / den });
 	}
-	const slope = median(slopes);
-	return Math.abs(slope) <= MAX_SLOPE ? slope : 0;
+	return samples;
+}
+
+/** Lines measured around a height for its local slant; fewer fall back to the slant of the whole photo. */
+const LOCAL_SAMPLES = 3;
+/** Half the height of the band measured around a word, in text heights. */
+const LOCAL_WINDOW = 12;
+
+/**
+ * Slant of the text at each height of the photo. A curved or creased receipt bends
+ * its lines differently from top to bottom, so every word is straightened with the
+ * median slant of the Tesseract lines within about a dozen text lines of it; where
+ * too few were measured, the slant of the whole photo is used.
+ */
+export function slopeField(words: KeyedWord[]): (y: number) => number {
+	const samples = groupSlopes(words);
+	const global = textSlope(words);
+	if (samples.length < LOCAL_SAMPLES * 2) return () => global;
+	const window = (median(words.map(word => word.height)) || 1) * LOCAL_WINDOW;
+	return (y: number) => {
+		const near = samples.filter(sample => Math.abs(sample.y - y) <= window).map(sample => sample.slope);
+		return near.length >= LOCAL_SAMPLES ? median(near) : global;
+	};
 }
 
 const overlapsHorizontally = (a: WordBox, b: WordBox) => {
@@ -62,11 +89,12 @@ const overlapsHorizontally = (a: WordBox, b: WordBox) => {
 	return overlap > Math.min(a.width, b.width) * 0.5;
 };
 
-/** Groups word boxes into lines in reading order, correcting for the slant of the text. */
-export function groupWordsIntoLines<W extends KeyedWord>(words: W[], slope = textSlope(words)): WordLine<W>[] {
+/** Groups word boxes into lines in reading order, correcting for the slant of the text (one number, or by height). */
+export function groupWordsIntoLines<W extends KeyedWord>(words: W[], slope: number | ((y: number) => number) = slopeField(words)): WordLine<W>[] {
 	if (!words.length) return [];
 	const height = median(words.map(word => word.height)) || 1;
-	const placed = words.map(word => ({ word, y: centreY(word) - slope * centreX(word) })).sort((a, b) => a.y - b.y || a.word.left - b.word.left);
+	const slopeAt = typeof slope === 'number' ? () => slope : slope;
+	const placed = words.map(word => ({ word, y: centreY(word) - slopeAt(centreY(word)) * centreX(word) })).sort((a, b) => a.y - b.y || a.word.left - b.word.left);
 	const lines: Array<{ y: number; words: W[] }> = [];
 	for (const { word, y } of placed) {
 		const tolerance = Math.max(height, word.height) * 0.55;

@@ -116,5 +116,25 @@ describe('quantity x unit price = amount', () => {
 		expect(resolveRecord(1, [1.45], [145])).toEqual({ quantity: 1, unitPrice: 1.45, amount: 1.45, arithmetic: 'ok' });
 		expect(resolveRecord(null, [0.99], [198])).toEqual({ quantity: 2, unitPrice: 0.99, amount: 1.98, arithmetic: 'ok' });
 		expect(resolveRecord(1, [], [])).toEqual({ quantity: 1, unitPrice: null, amount: null, arithmetic: null });
+		// "2X ... 1,79 158" and "2X ... 1,59 18": the amount lost its comma and a digit.
+		expect(resolveRecord(2, [1.79], [158])).toEqual({ quantity: 2, unitPrice: 1.79, amount: 3.58, arithmetic: 'restored' });
+		expect(resolveRecord(2, [1.59], [18])).toEqual({ quantity: 2, unitPrice: 1.59, amount: 3.18, arithmetic: 'restored' });
+		expect(resolveRecord(2, [1.59], [77])).toMatchObject({ amount: 1.59, arithmetic: null });
+	});
+
+	it('opens a record on a code whose quantity was cut off or glued to it', () => {
+		const parse = parseByRecords(normalizeLines(`ARAVIE
+4X MOI60097 Boisson 1,69 6,76 A
+Rafraichissante avec Jus
+1XBV19280320 1,50 1,50 A
+Gaufrette en forme de
+MOW57204 6,20 6,20 A
+Assaisonnement Vegeta
+2X MO88953 Caramels 1,99 3,98 A
+mous fait Krowka`), 0, null)!;
+		expect(parse.items.map(item => [item.code, item.quantity, item.grossPrice, item.arithmetic])).toEqual([
+			['MOI60097', 4, 6.76, 'ok'], ['BV19280320', 1, 1.5, 'ok'], ['MOW57204', 1, 6.2, 'ok'], ['MO88953', 2, 3.98, 'ok']
+		]);
+		expect(parse.items[2].name).toBe('Assaisonnement Vegeta');
 	});
 });

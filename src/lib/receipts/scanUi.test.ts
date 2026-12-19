@@ -47,6 +47,10 @@ describe('image preparation (pure parts)', () => {
 		expect(targetSize(4000, 3000, 6)).toEqual({ width: 1500, height: 2000 });
 		expect(targetSize(800, 600)).toEqual({ width: 2000, height: 1500 });
 		expect(targetSize(342, 636)).toEqual({ width: 1026, height: 1908 });
+		// A long, narrow receipt keeps its own size: shrunk to 2000 px its print would be too small.
+		expect(targetSize(1084, 3352)).toEqual({ width: 1084, height: 3352 });
+		expect(targetSize(1500, 4600)).toEqual({ width: 1200, height: 3680 });
+		expect(targetSize(3024, 4032)).toEqual({ width: 1500, height: 2000 });
 	});
 
 	it('maps every orientation so that the picture lands inside the canvas', () => {
