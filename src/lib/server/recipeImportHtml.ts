@@ -9,7 +9,7 @@ import { parseRecipeText, type TextRecipe } from '#lib/recipeTextImport';
 const attribute = (tag: string, name: string) => tag.match(new RegExp(String.raw`\b${name}\s*=\s*(?:"([^"]*)"|'([^']*)')`, 'iu'))?.slice(1).find(value => value !== undefined) ?? null;
 
 /** Title of the page: og:title, then the first <h1>, then <title>. */
-export function pageTitle(html: string): string | null {
+function pageTitle(html: string): string | null {
 	for (const tag of html.match(/<meta\b[^>]*>/giu) ?? []) {
 		if (/^(?:og:title|twitter:title)$/iu.test(attribute(tag, 'property') ?? attribute(tag, 'name') ?? '')) {
 			const content = attribute(tag, 'content');

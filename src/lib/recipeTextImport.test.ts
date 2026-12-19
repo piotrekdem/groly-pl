@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { minutesIn, parseRecipeText } from './recipeTextImport';
 import { parseIngredientLine } from './recipeIngredientParser';
-import { amountValue, readableQuantity, scaleAmount, unitInfo } from './recipeQuantities';
+import { amountValue, readableQuantity, unitInfo } from './recipeQuantities';
 
 const fixture = (name: string) => readFileSync(new URL(`./server/fixtures/recipes/${name}`, import.meta.url), 'utf8');
 const rows = (recipe: ReturnType<typeof parseRecipeText>) => recipe!.ingredients.map(item => [item.amount, item.unit, item.name]);
@@ -43,8 +43,6 @@ describe('quantities', () => {
 		expect(unitInfo('EL')).toEqual({ kind: 'other', base: 'el', factor: 1 });
 		expect(readableQuantity(1500, 'g')).toEqual({ amount: 1.5, unit: 'kg' });
 		expect(readableQuantity(750, 'ml')).toEqual({ amount: 750, unit: 'ml' });
-		expect(scaleAmount('3', 0.5)).toBe('1.5');
-		expect(scaleAmount('do smaku', 2)).toBe('do smaku');
 	});
 
 	it('reads times', () => {

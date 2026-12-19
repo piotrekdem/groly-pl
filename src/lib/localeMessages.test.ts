@@ -168,3 +168,50 @@ describe('stage 4 messages', () => {
 		expect([...asked].filter(key => !known.has(key))).toEqual([]);
 	});
 });
+
+// Stage 5 (recipe sites, local import, plan to shopping list, costs): every key in all
+// four languages with the same placeholders, translated, used in the app, and every
+// such message the app asks for exists.
+describe('stage 5 messages', () => {
+	const STAGE_5 = /^(?:recipe_sources_|recipe_import_(?:mode|file_|text_|local_)|meal_plan_preview_|meal_plan_cost_|recipe_cost_)/;
+	const reference = messageKeys(loadMessages('pl')).filter(key => STAGE_5.test(key));
+	const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return entry.name === 'paraglide' ? [] : sources(path);
+		return /\.(svelte|ts)$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [readFileSync(path, 'utf8')] : [];
+	});
+	const code = sources(fileURLToPath(new URL('../', import.meta.url))).join('\n');
+
+	it('has the stage 5 keys', () => {
+		for (const key of ['recipe_sources_title', 'recipe_import_mode_text', 'recipe_import_local_no_recipe', 'meal_plan_preview_add', 'recipe_cost_per_serving', 'meal_plan_cost_title']) expect(reference).toContain(key);
+		expect(reference.length).toBeGreaterThan(30);
+	});
+
+	it.each(locales)('%s has a text with the same placeholders for every stage 5 key', locale => {
+		const messages = loadMessages(locale);
+		const polish = loadMessages('pl');
+		for (const key of reference) {
+			expect(typeof messages[key] === 'string' && (messages[key] as string).trim().length > 0, `${locale} "${key}"`).toBe(true);
+			expect(placeholders(messages[key]), `${locale} "${key}"`).toEqual(placeholders(polish[key]));
+		}
+	});
+
+	it('is translated, not copied from Polish', () => {
+		const polish = loadMessages('pl');
+		for (const locale of ['fr', 'en', 'de'] as const) {
+			const messages = loadMessages(locale);
+			const copied = reference.filter(key => messages[key] === polish[key] && !/^[\p{P}\p{S}\s{}a-z_]*$/u.test(polish[key] as string));
+			expect(copied, locale).toEqual([]);
+		}
+	});
+
+	it('leaves no stage 5 message unused', () => {
+		expect(reference.filter(key => !code.includes(key))).toEqual([]);
+	});
+
+	it('asks only for messages that exist', () => {
+		const known = new Set(messageKeys(loadMessages('pl')));
+		const asked = new Set([...code.matchAll(/\b(?:t|m)\.((?:recipe_sources_|recipe_import_|meal_plan_|recipe_cost_)[a-z0-9_]+)/g)].map(match => match[1]));
+		expect([...asked].filter(key => !known.has(key))).toEqual([]);
+	});
+});

@@ -56,11 +56,3 @@ export function readableQuantity(value: number, base: string): { amount: number;
 	if (base === 'ml') return value >= 1000 ? { amount: round(value / 1000, 3), unit: 'l' } : { amount: round(value, 1), unit: 'ml' };
 	return { amount: round(value, 2), unit: base === 'pcs' ? '' : base };
 }
-
-/** Amount for other servings: "2" for 4 servings is "1" for 2 servings; text without a number stays. */
-export function scaleAmount(amount: string | null | undefined, factor: number): string | null {
-	const value = amountValue(amount);
-	if (value === null) return amount?.trim() || null;
-	const scaled = Math.round(value * factor * 100) / 100;
-	return String(scaled);
-}

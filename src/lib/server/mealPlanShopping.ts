@@ -60,7 +60,7 @@ export function readPlanShoppingRequest(body: unknown): { ok: true; value: PlanS
 }
 
 /** The shopping list, when the person owns it or is an accepted member who may write. */
-export function writableShoppingList(userId: string, listId: string): { ok: true; list: typeof lists.$inferSelect } | Failure {
+function writableShoppingList(userId: string, listId: string): { ok: true; list: typeof lists.$inferSelect } | Failure {
 	const list = db.select().from(lists).where(eq(lists.id, listId)).get();
 	if (!list || list.kind !== 'shopping') return { ok: false, status: 404, error: 'list_not_found' };
 	if (list.ownerId === userId) return { ok: true, list };
@@ -203,7 +203,7 @@ export function addPlanShopping(userId: string, request: PlanShoppingRequest & {
 }
 
 /** New unchecked entries on a list, announced to its members like any added entry. */
-export function insertListItems(userId: string, list: typeof lists.$inferSelect, entries: Array<{ name: string; quantityInfo: string | null }>): number {
+function insertListItems(userId: string, list: typeof lists.$inferSelect, entries: Array<{ name: string; quantityInfo: string | null }>): number {
 	if (!entries.length) return 0;
 	const creator = db.select({ username: users.username }).from(users).where(eq(users.id, userId)).get();
 	const categoryPreferenceMap = getCategoryPreferenceMap(userId);
