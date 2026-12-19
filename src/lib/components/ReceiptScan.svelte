@@ -4,14 +4,14 @@
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
 	import { onMount } from 'svelte';
 	import {
-		t, currentLang, shoppingScanCurrencyOther, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar
+		t, currentLang, shoppingScanCurrencyOther, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanDeposit
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
 	import { prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 
@@ -223,9 +223,12 @@
 
 		<div class="text-sm">
 			<p class="font-semibold">{shoppingScanItemsTotal(money(itemsTotal, receipt.currency))}</p>
+			{#if receipt.deposit}
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingScanDeposit(money(receipt.deposit, receipt.currency))}</p>
+			{/if}
 			{#if receipt.total !== null}
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingScanPrintedTotal(money(receipt.total, receipt.currency))}</p>
-				{#if Math.abs(receipt.total - itemsTotal) >= 0.01}<p class="text-xs" role="status" style="color: #b45309">{t.shopping_scan_total_differs}</p>{/if}
+				{#if totalDiffers(receipt)}<p class="text-xs" role="status" style="color: #b45309">{t.shopping_scan_total_differs}</p>{/if}
 			{/if}
 		</div>
 		{#if error}<p class="text-sm" role="alert" style="color: var(--color-error)">{error}</p>{/if}

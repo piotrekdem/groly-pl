@@ -33,6 +33,7 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 		purchasedAt: findPurchaseDate(lines),
 		receiptNumber: findReceiptNumber(lines),
 		items: parsed.items,
-		total: parsed.total
+		total: parsed.total,
+		deposit: parsed.deposit
 	}, lines, parsed.warnings);
 }

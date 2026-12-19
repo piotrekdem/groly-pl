@@ -1324,5 +1324,6 @@
   "shopping_estimate_hub_title": "Kostenschätzung der Liste",
   "shopping_estimate_pick_list": "Einkaufsliste",
   "shopping_estimate_no_lists": "Du hast noch keine Einkaufslisten.",
-  "shopping_estimate_empty": "Noch keine Preise für die Einträge dieser Liste."
+  "shopping_estimate_empty": "Noch keine Preise für die Einträge dieser Liste.",
+  "shopping_scan_deposit": "Pfand (nicht in den Produktpreisen): {amount}"
 }

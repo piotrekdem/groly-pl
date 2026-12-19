@@ -24,6 +24,21 @@ export const PAYMENT = /^(?:GOTOWKA|KART[AEY]\b|KARTA PLATNICZA|PLATNOSC|PLATNOS
 export const DISCOUNT = /^(?:RABAT|RABATY|OPUST|UPUST|PROMO\S*|PROMOCJA|OBNIZKA|ZNIZKA|REMISE|REMISES|REDUCTION|RABAIS|BON DE REDUCTION|BON REDUCTION|BON IMMEDIAT|COUPON|AVANTAGE|ECONOMIE|[0-9Z]EME A|RABATT|NACHLASS|PREISVORTEIL|PREISNACHLASS|AKTIONSRABATT|DISCOUNT|SAVINGS?|MULTIBUY|OFFER|PRICE CUT|REDUCED)\b|-\s?\d{1,2}\s?%/;
 // A mid-line keyword counts only with a negative amount ("CAROTTES PROMO -1,60").
 
+/**
+ * Deposit lines (Polish kaucja since 2025, German Pfand, French consigne): money for
+ * the bottle or can, not part of the product price. A return ("ZWROT KAUCJI",
+ * "LEERGUT", "RETOUR CONSIGNE") is a negative deposit, never a product discount.
+ */
+export const DEPOSIT = /^(?:ZWROT\s+|RETOUR\s+|RUCKGABE\s+)?(?:KAUCJ\S*|PFAND\S*|LEERGUT\S*|CONSIGNE\S*|DEPOSIT\S*|BOTTLE DEPOSIT|CAN DEPOSIT)\b/;
+export const DEPOSIT_RETURN = /\b(?:ZWROT|RETOUR|RUCKGABE|LEERGUT\S*|RETURN|REFUND|REMBOURSEMENT)\b/;
+
+/**
+ * Loyalty credits printed among the items ("Ticket E.Leclerc 0,40", "Avantage crédité
+ * sur votre carte"): money put on the loyalty card for later, so the price paid today
+ * is unchanged. Neither an item nor a discount.
+ */
+export const LOYALTY_CREDIT = /^(?:DONT\s+)?(?:TICKETS?\s+E\.?\s?LECLERC|CAGNOTT\S*)\b|\bCREDITE(?:S|E|ES)?\b|\bSUR VOTRE CARTE\b|\bA VALOIR\b/;
+
 /** Header of a discount section printed after the total ("BONS DE REDUCTION"). */
 export const DISCOUNT_SECTION = /^(?:BONS? DE REDUCTION|REMISES? IMMEDIATES?|VOS REMISES|VOS AVANTAGES|RABATTE|IHRE RABATTE|DISCOUNTS|YOUR SAVINGS|SAVINGS|RABATY|UPUSTY|PROMOCJE|OSZCZEDNOSCI)\b/;
 

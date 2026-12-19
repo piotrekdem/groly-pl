@@ -7,15 +7,19 @@
 // - weighed items in kg, g or l with a unit price;
 // - discounts under an item or named in the discount line, and a discount section
 //   after the total that is matched to earlier items;
+// - e-receipt columns "NAME QTY UNIT-PRICE AMOUNT VAT" (E.Leclerc, Intermarché PDFs);
+// - deposits (kaucja, Pfand, consigne) and their returns, kept apart from prices;
+// - loyalty credits put on the card ("Ticket E.Leclerc"), which change no price;
 // - department subtotals, tax summaries, loyalty, adverts and payment terminal lines.
 import {
 	AMOUNT_SOURCE, CURRENCY_MARK, applyDiscount, cleanName, discountTarget, keyText, makeItem, parseAmount, parseQuantity, trailingAmount,
 	type ParsedReceiptItem, type ReceiptTextLine, type ReceiptWarning
 } from './common';
-import { DISCOUNT, DISCOUNT_SECTION, NOT_AN_ITEM, PAYMENT, STRONG_TOTAL, SUBTOTAL, TAX_LINE, TOTAL } from './keywords';
+import { DEPOSIT, DEPOSIT_RETURN, DISCOUNT, DISCOUNT_SECTION, LOYALTY_CREDIT, NOT_AN_ITEM, PAYMENT, STRONG_TOTAL, SUBTOTAL, TAX_LINE, TOTAL } from './keywords';
 import { roundMoney } from '#lib/shoppingMoney';
 
-export type ItemsParse = { items: ParsedReceiptItem[]; total: number | null; warnings: ReceiptWarning[] };
+/** `deposit`: deposits charged minus deposits returned (negative when more came back). */
+export type ItemsParse = { items: ParsedReceiptItem[]; total: number | null; deposit: number; warnings: ReceiptWarning[] };
 
 const QTY = String.raw`(\d+(?:[.,]\d{1,3})?)`;
 const UNIT = String.raw`(kg|g|l|ml|szt\.?|st\.?|stk\.?|pcs?\.?|pc|x)`;
@@ -29,6 +33,9 @@ const PRICE_TIMES_QTY = String.raw`(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*${TI
 const QUANTITY_LINE = new RegExp(String.raw`^=?\s*${QTY_TIMES_PRICE}(?:\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*[A-G0-9]?)?$`, 'iu');
 const NAME_WITH_QTY = new RegExp(String.raw`^(.*?)\s*=?\s*${QTY_TIMES_PRICE}$`, 'iu');
 const NAME_WITH_PRICE_QTY = new RegExp(String.raw`^(.*?)\s*${PRICE_TIMES_QTY}$`, 'iu');
+// E-receipt columns after the line total came off the end: "JUS D'ORANGE 1L 2 1,89",
+// "TOMATES GRAPPE 0,846 kg 3,49 €/kg". Taken only when quantity × price gives the amount.
+const NAME_QTY_UNIT_PRICE = new RegExp(String.raw`^(.*\p{L}.*?)\s+${QTY}\s*(kg|g|l|ml)?\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*(?:\/\s*(?:kg|l|g))?$`, 'iu');
 
 const DATE_OR_TIME = /(?<!\d)(?:\d{1,2}[-./]\d{1,2}[-./]\d{2,4}|20\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?)(?!\d)/u;
 const LEADING_CODE = /^(?:[0-9A-F]\s+(?=.*\p{L}))?(?:\d{5,8}\s+(?=.*\p{L}))?/u;
@@ -81,6 +88,11 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 	// Discounts printed after a final SUBTOTAL repeat or complete those under the items.
 	let afterSubtotal = false;
 	const lateDiscounts: Array<{ text: string; amount: number; index: number }> = [];
+	let deposit = 0;
+	const addDeposit = (text: string, amount: number) => {
+		const returned = amount < 0 || DEPOSIT_RETURN.test(keyText(text));
+		deposit = roundMoney(deposit + (returned ? -Math.abs(amount) : Math.abs(amount)));
+	};
 	const discountWithoutItem = (amount: number, index: number) => warnings.push({ code: 'discount_without_item', amount: Math.abs(amount), line: index });
 
 	for (let index = startAt; index < lines.length; index++) {
@@ -94,6 +106,17 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 			continue;
 		}
 		const found = amountAtEnd(text);
+		// Deposits and loyalty credits before discounts: "ZWROT KAUCJI -1,50" and
+		// "Ticket E.Leclerc 0,40" change no product price.
+		if (found && DEPOSIT.test(key)) {
+			addDeposit(text, found.amount);
+			pending = null;
+			continue;
+		}
+		if (LOYALTY_CREDIT.test(key)) {
+			pending = null;
+			continue;
+		}
 		// Discounts first: "CLUBCARD SAVING -0.50" is a discount, not a loyalty banner.
 		if (found && (found.amount < 0 || DISCOUNT.test(key)) && afterSubtotal) {
 			lateDiscounts.push({ text, amount: Math.abs(found.amount), index });
@@ -172,6 +195,11 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 		let quantity = 1, unitPrice: number | null = found.amount, unit: 'kg' | null = null;
 		const withQty = rest.match(NAME_WITH_QTY);
 		const withPriceQty = withQty ? null : rest.match(NAME_WITH_PRICE_QTY);
+		const columns = withQty || withPriceQty ? null : rest.match(NAME_QTY_UNIT_PRICE);
+		const columnQuantity = columns ? parseQuantity(columns[2]) : null;
+		const columnPrice = columns ? parseAmount(columns[4]) : null;
+		const columnAmount = columnQuantity !== null ? weighedQuantity(columnQuantity, columns![3]) : null;
+		const columnsFit = columnAmount !== null && columnPrice !== null && near(roundMoney(columnAmount * columnPrice), found.amount, 0.011);
 		if (withQty) {
 			rest = withQty[1];
 			const raw = parseQuantity(withQty[2]) ?? 1;
@@ -183,6 +211,11 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 			rest = withPriceQty[1];
 			unitPrice = parseAmount(withPriceQty[2]);
 			quantity = Number(withPriceQty[3]) || 1;
+		} else if (columns && columnsFit) {
+			rest = columns[1];
+			quantity = columnAmount!;
+			unit = weighed(columns[3], columns[2]);
+			unitPrice = columnPrice;
 		}
 		let name = cleanName(rest.replace(LEADING_CODE, ''));
 		const indexes = [index];
@@ -210,8 +243,15 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 		const amount = amountAtEnd(lines[index].text)?.amount;
 		if (amount !== undefined) { total = amount; break; }
 	}
+	// Polish receipts print deposits after the fiscal "SUMA", before "DO ZAPLATY".
+	for (let index = end + 1; index < lines.length; index++) {
+		const key = lineKey(lines[index].text);
+		if (STRONG_TOTAL.test(key) || PAYMENT.test(key)) break;
+		const found = DEPOSIT.test(key) ? amountAtEnd(lines[index].text) : null;
+		if (found) addDeposit(lines[index].text, found.amount);
+	}
 	applyDiscountSection(lines, end, items, total, lateDiscounts);
-	return { items, total: total === null ? null : Math.abs(total), warnings };
+	return { items, total: total === null ? null : Math.abs(total), deposit, warnings };
 }
 
 /**

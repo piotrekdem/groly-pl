@@ -307,3 +307,8 @@ export function shoppingStoreMissing(names: string): string {
 	void _lang;
 	return m.shopping_store_missing({ names }, { locale: currentLang() });
 }
+
+export function shoppingScanDeposit(amount: string): string {
+	void _lang;
+	return m.shopping_scan_deposit({ amount }, { locale: currentLang() });
+}

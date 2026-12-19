@@ -1324,5 +1324,6 @@
   "shopping_estimate_hub_title": "Kosztorys listy",
   "shopping_estimate_pick_list": "Lista zakupów",
   "shopping_estimate_no_lists": "Nie masz jeszcze list zakupów.",
-  "shopping_estimate_empty": "Brak cen dla pozycji tej listy."
+  "shopping_estimate_empty": "Brak cen dla pozycji tej listy.",
+  "shopping_scan_deposit": "Kaucja (bez cen produktów): {amount}"
 }

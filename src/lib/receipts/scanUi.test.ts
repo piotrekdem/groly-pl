@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exifOrientation, jpegSize, orientationTransform, targetSize, toGrayscale } from './imagePrep';
 import {
-	NEW_PRODUCT, editableFromScan, editableTotal, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts,
+	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts,
 	type ScanResponse
 } from './scanDraft';
 import { parseReceiptQr } from './qr';
@@ -85,6 +85,15 @@ describe('scan preview', () => {
 			['ZIEMNIAKI', '1,234', '3,49', '0,00', NEW_PRODUCT, null, true]
 		]);
 		expect(editableTotal(receipt)).toBe(10.48);
+	});
+
+	it('counts deposits in the total check, never in a line price', () => {
+		const receipt = editableFromScan({ draft: { ...scan.draft, total: 10.98, deposit: 0.5 } }, [], 'EUR');
+		expect(receipt.deposit).toBe(0.5);
+		expect(editableTotal(receipt)).toBe(10.48);
+		expect(totalDiffers(receipt)).toBe(false);
+		expect(totalDiffers({ ...receipt, deposit: 0 })).toBe(true);
+		expect(editableFromScan(scan, [], 'EUR').deposit).toBe(0);
 	});
 
 	it('takes date, number and source qr from a Polish fiscal QR code, and a store from a link', () => {

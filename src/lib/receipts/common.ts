@@ -66,6 +66,11 @@ export type ParsedReceipt = {
 	total: number | null;
 	/** Sum of item prices after discounts. */
 	itemsTotal: number;
+	/**
+	 * Deposits (kaucja, Pfand, consigne) charged minus returned: part of the total,
+	 * never of a product price. 0 when the receipt has none.
+	 */
+	deposit?: number;
 	warnings: ReceiptWarning[];
 };
 
@@ -206,8 +211,8 @@ export function finishReceipt(receipt: Omit<ParsedReceipt, 'itemsTotal' | 'warni
 	if (!receipt.items.length) warnings.push({ code: 'no_items' });
 	if (!receipt.purchasedAt) warnings.push({ code: 'date_missing' });
 	if (receipt.total === null) warnings.push({ code: 'total_missing' });
-	else if (receipt.items.length && Math.abs(receipt.total - itemsTotal) >= 0.01) {
-		warnings.push({ code: 'total_mismatch', total: receipt.total, itemsTotal, difference: roundMoney(receipt.total - itemsTotal) });
+	else if (receipt.items.length && Math.abs(receipt.total - itemsTotal - (receipt.deposit ?? 0)) >= 0.01) {
+		warnings.push({ code: 'total_mismatch', total: receipt.total, itemsTotal, difference: roundMoney(receipt.total - itemsTotal - (receipt.deposit ?? 0)) });
 	}
 	for (const item of receipt.items) if (item.confidence !== null && item.confidence < LOW_CONFIDENCE) item.lowConfidence = true;
 	const low = [...new Set(receipt.items.flatMap(item => item.lowConfidence ? item.lines.filter(index => NOISY_ITEMS.has(item) || (lines[index]?.confidence ?? 100) < LOW_CONFIDENCE) : []))]

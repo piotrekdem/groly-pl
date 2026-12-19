@@ -139,13 +139,13 @@ describe('synthetic German receipt', () => {
 		const receipt = parseReceiptText(GERMAN);
 		expect(receipt).toMatchObject({
 			country: 'DE', language: 'de', currency: 'EUR', storeChain: 'REWE', purchasedAt: '2026-12-18T19:22',
-			receiptNumber: '4711', total: 8.78, itemsTotal: 8.78, warnings: []
+			// Pfand is a deposit: part of the total, never a product (packet 4.1).
+			receiptNumber: '4711', total: 8.78, itemsTotal: 8.53, deposit: 0.25, warnings: []
 		});
 		expect(receipt.items.map(item => [item.name, item.quantity, item.unit, item.unitPrice, item.grossPrice, item.discount, item.price, item.vatCode])).toEqual([
 			['MILCH 3,5% 1L', 1, null, 1.19, 1.19, 0, 1.19, 'B'],
 			['BUTTER 250G', 1, null, 2.29, 2.29, 0.3, 1.99, 'B'],
 			['COLA 1,5L', 1, null, 1.49, 1.49, 0, 1.49, 'A'],
-			['Pfand', 1, null, 0.25, 0.25, 0, 0.25, 'A'],
 			['BANANEN', 1.234, 'kg', 1.99, 2.46, 0, 2.46, 'B'],
 			['BRÖTCHEN', 4, null, 0.35, 1.4, 0, 1.4, 'B']
 		]);

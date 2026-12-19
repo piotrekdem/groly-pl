@@ -1324,5 +1324,6 @@
   "shopping_estimate_hub_title": "Estimation de la liste",
   "shopping_estimate_pick_list": "Liste de courses",
   "shopping_estimate_no_lists": "Vous n’avez pas encore de liste de courses.",
-  "shopping_estimate_empty": "Aucun prix pour les articles de cette liste."
+  "shopping_estimate_empty": "Aucun prix pour les articles de cette liste.",
+  "shopping_scan_deposit": "Consigne (hors prix des produits) : {amount}"
 }

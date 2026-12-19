@@ -1,0 +1,25 @@
+Intermarché
+SUPER EXEMPLEVILLE
+2 RUE DES EXEMPLES 00000 EXEMPLEVILLE
+
+TICKET DE CAISSE ELECTRONIQUE
+Date : 05/12/2026      Heure : 18:07
+Magasin 01234      Caisse 002      Ticket 0325
+
+LAIT DEMI ECREME UHT 1L     2 x 0,99 EUR      1,98 EUR A
+PAIN DE MIE COMPLET                            1,79 EUR A
+   REMISE FIDELITE                            -0,30 EUR
+RILLETTES DU MANS 220G      2 x 2,65 EUR      5,30 EUR A
+2EME A -60% RILLETTES                         -1,59 EUR
+BIERE BLONDE 6X25CL                           4,20 EUR B
+CONSIGNE VERRE 6 X 0,10                       0,60 EUR
+CAROTTES VRAC
+   0,742 kg x 1,49 EUR/kg                     1,11 EUR A
+RETOUR CONSIGNE                               -0,40 EUR
+
+SOUS-TOTAL                                   12,69 EUR
+MONTANT DU                                   12,69 EUR
+CB                                           12,69 EUR
+Nombre d'articles vendus = 7
+Votre carte fidélité : avantage crédité 0,30 EUR
+A bientôt dans votre magasin

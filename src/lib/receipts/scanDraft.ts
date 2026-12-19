@@ -37,6 +37,8 @@ export type EditableReceipt = {
 	source: 'ocr' | 'qr' | 'pdf';
 	lines: EditableLine[];
 	total: number | null;
+	/** Deposits charged minus returned (kaucja, Pfand, consigne): in the total, in no price. */
+	deposit?: number;
 };
 
 const decimal = (value: number) => String(value).replace('.', ',');
@@ -86,6 +88,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		currency,
 		source: response.input === 'pdf' ? 'pdf' : fiscal ? 'qr' : 'ocr',
 		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
+		deposit: draft.deposit ?? 0,
 		lines: draft.items.map(item => ({
 			key: lineKey(),
 			name: item.name,
@@ -122,6 +125,11 @@ export function linePaid(line: EditableLine): number | null {
 	const discount = line.discount.trim() ? parseDecimal(line.discount) : 0;
 	if (gross === null || discount === null || discount > gross) return null;
 	return roundMoney(gross - discount);
+}
+
+/** Whether the lines plus deposits differ from the printed total by a cent or more. */
+export function totalDiffers(receipt: EditableReceipt): boolean {
+	return receipt.total !== null && Math.abs(receipt.total - editableTotal(receipt) - (receipt.deposit ?? 0)) >= 0.01;
 }
 
 export function editableTotal(receipt: EditableReceipt): number {

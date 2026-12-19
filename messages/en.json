@@ -1324,5 +1324,6 @@
   "shopping_estimate_hub_title": "List estimate",
   "shopping_estimate_pick_list": "Shopping list",
   "shopping_estimate_no_lists": "You have no shopping lists yet.",
-  "shopping_estimate_empty": "No prices for this list’s items yet."
+  "shopping_estimate_empty": "No prices for this list’s items yet.",
+  "shopping_scan_deposit": "Deposit (not in product prices): {amount}"
 }
