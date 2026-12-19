@@ -10,6 +10,7 @@
 	import { displayDate, displayTime } from '#lib/dateDisplay';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import BarcodeScanner from '#lib/components/BarcodeScanner.svelte';
+	import ReceiptScan from '#lib/components/ReceiptScan.svelte';
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
@@ -83,6 +84,16 @@
 	let confirmDeleteReceiptId = $state<string | null>(null);
 	let confirmDeleteProductId = $state<string | null>(null);
 	let importAvailable = $state(0);
+	// The scanned receipt preview replaces the manual form while it is open.
+	let scanPreviewOpen = $state(false);
+	const scanProducts = $derived(data.products.map(product => ({ id: product.id, label: shown(product) })));
+	async function receiptScanned(saved: { receiptId: string; itemCount: number; duplicate: boolean }) {
+		error = '';
+		notice = saved.duplicate ? t.shopping_scan_already_saved : shoppingReceiptSaved(saved.itemCount);
+		section = 'overview';
+		selectedReceiptId = saved.receiptId;
+		await loadData();
+	}
 
 	async function importSharedProducts() {
 		saving = true; error = ''; notice = '';
@@ -815,6 +826,8 @@
 					</div>
 				</section>
 			{:else}
+				<div class="mb-3"><ReceiptScan products={scanProducts} receipts={data.receipts} fallbackCurrency={receiptCurrency} bind:active={scanPreviewOpen} onSaved={receiptScanned}/></div>
+				{#if !scanPreviewOpen}
 				<form class="space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addReceipt}>
 					<div class="flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_add_receipt}</h2><button type="button" class="text-sm font-medium" style="color: var(--color-primary)" onclick={() => section = 'overview'}>← {t.shopping_hub_receipts}</button></div>
 					<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_prototype_version_enter_items_manually_receipt}</p>
@@ -832,6 +845,7 @@
 					<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{t.shopping_hub_format_product_name_optional_quantity_and}</p>
 					<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (t.shopping_hub_save_receipt_and_prices)}</button>
 				</form>
+				{/if}
 			{/if}
 		{/if}
 	</div>

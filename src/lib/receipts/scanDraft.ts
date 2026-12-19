@@ -1,0 +1,182 @@
+// Editable preview of a scanned receipt (the draft from /api/shopping-hub/receipts/scan
+// plus local QR hints) and its conversion to the POST /api/shopping-hub/receipts body.
+// Pure functions shared by the preview component and its tests.
+import { roundMoney } from '#lib/shoppingMoney';
+import type { ParsedReceipt, ParsedReceiptItem } from './common';
+import type { ReceiptQrResult } from './qr';
+
+export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
+export type ScannedItem = ParsedReceiptItem & { barcode: string | null; match: ScanMatch };
+export type ScanResponse = { draft: Omit<ParsedReceipt, 'items'> & { items: ScannedItem[] } };
+
+/** Product choice of a line: a catalog product id, or NEW_PRODUCT to create one from the name. */
+export const NEW_PRODUCT = '';
+
+export type EditableLine = {
+	key: string;
+	name: string;
+	/** Text fields, as typed (comma or dot decimals). */
+	quantity: string;
+	grossPrice: string;
+	discount: string;
+	unit: string | null;
+	barcode: string | null;
+	productId: string;
+	matchedVia: 'barcode' | 'name' | 'alias' | null;
+	lowConfidence: boolean;
+};
+
+export type EditableReceipt = {
+	storeName: string;
+	date: string;
+	time: string;
+	receiptNumber: string;
+	/** Currency printed on the receipt, any ISO code; the saved one must be PLN or EUR. */
+	detectedCurrency: string | null;
+	currency: 'PLN' | 'EUR';
+	source: 'ocr' | 'qr';
+	lines: EditableLine[];
+	total: number | null;
+};
+
+const decimal = (value: number) => String(value).replace('.', ',');
+const moneyText = (value: number) => value.toFixed(2).replace('.', ',');
+let keyCounter = 0;
+export const lineKey = () => `line-${Date.now().toString(36)}-${(keyCounter++).toString(36)}`;
+
+export function emptyLine(): EditableLine {
+	return { key: lineKey(), name: '', quantity: '1', grossPrice: '', discount: '0,00', unit: null, barcode: null, productId: NEW_PRODUCT, matchedVia: null, lowConfidence: false };
+}
+
+/** Number typed in a field ("1,5", "2.49"); null when empty or invalid. */
+export function parseDecimal(value: string): number | null {
+	const text = value.trim().replace(/\s/gu, '').replace(',', '.');
+	if (!/^\d+(?:\.\d+)?$/u.test(text)) return null;
+	const number = Number(text);
+	return Number.isFinite(number) ? number : null;
+}
+
+/**
+ * Preview state from the OCR draft and the QR codes read on the device. Polish
+ * fiscal QR data fills the date, receipt number and currency and marks the
+ * receipt as source 'qr'; a store link only suggests the store name.
+ */
+export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], fallbackCurrency: 'PLN' | 'EUR', now = new Date()): EditableReceipt {
+	const draft = response.draft;
+	const fiscal = qr.find(code => code.kind === 'pl_fiscal');
+	const link = qr.find(code => code.kind === 'store_link');
+	const pad = (value: number) => String(value).padStart(2, '0');
+	// A date the save endpoint would refuse (misread year, future) falls back to today.
+	const plausible = (value: string | null | undefined) => {
+		if (!value) return null;
+		const at = new Date(value.length > 10 ? value : `${value}T12:00`).getTime();
+		return Number.isFinite(at) && at >= Date.UTC(2000, 0, 1) && at <= now.getTime() + 86400000 ? value : null;
+	};
+	const purchasedAt = plausible(draft.purchasedAt) ?? plausible(fiscal?.kind === 'pl_fiscal' ? fiscal.purchasedAt : null);
+	const date = purchasedAt?.slice(0, 10) ?? `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+	const time = purchasedAt && purchasedAt.length > 10 ? purchasedAt.slice(11, 16) : '12:00';
+	const detectedCurrency = draft.currency ?? (fiscal ? 'PLN' : null);
+	const currency = detectedCurrency === 'PLN' || detectedCurrency === 'EUR' ? detectedCurrency : fallbackCurrency;
+	return {
+		storeName: draft.storeName ?? (link?.kind === 'store_link' ? link.storeChain ?? '' : ''),
+		date, time,
+		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
+		detectedCurrency,
+		currency,
+		source: fiscal ? 'qr' : 'ocr',
+		total: draft.total ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.total : null),
+		lines: draft.items.map(item => ({
+			key: lineKey(),
+			name: item.name,
+			quantity: decimal(item.quantity),
+			grossPrice: moneyText(item.grossPrice),
+			discount: moneyText(item.discount),
+			unit: item.unit,
+			barcode: item.barcode,
+			productId: item.match?.productId ?? NEW_PRODUCT,
+			matchedVia: item.match?.via ?? null,
+			lowConfidence: item.lowConfidence
+		}))
+	};
+}
+
+export type LineProblem = 'name' | 'quantity' | 'price' | 'discount';
+
+/** Problems of one line, in the order they are shown. */
+export function lineProblems(line: EditableLine): LineProblem[] {
+	const problems: LineProblem[] = [];
+	if (!line.name.trim()) problems.push('name');
+	const quantity = parseDecimal(line.quantity);
+	if (quantity === null || quantity <= 0) problems.push('quantity');
+	const gross = parseDecimal(line.grossPrice);
+	if (gross === null) problems.push('price');
+	const discount = line.discount.trim() ? parseDecimal(line.discount) : 0;
+	if (discount === null || (gross !== null && roundMoney(discount) > roundMoney(gross))) problems.push('discount');
+	return problems;
+}
+
+/** Amount paid for a line (price before discount minus discount), or null when invalid. */
+export function linePaid(line: EditableLine): number | null {
+	const gross = parseDecimal(line.grossPrice);
+	const discount = line.discount.trim() ? parseDecimal(line.discount) : 0;
+	if (gross === null || discount === null || discount > gross) return null;
+	return roundMoney(gross - discount);
+}
+
+export function editableTotal(receipt: EditableReceipt): number {
+	return roundMoney(receipt.lines.reduce((sum, line) => sum + (linePaid(line) ?? 0), 0));
+}
+
+/** Body for POST /api/shopping-hub/receipts; null when a line still has a problem. */
+export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
+	if (!receipt.lines.length || receipt.lines.some(line => lineProblems(line).length)) return null;
+	const purchasedAt = new Date(`${receipt.date}T${receipt.time || '12:00'}`).getTime();
+	if (!Number.isFinite(purchasedAt)) return null;
+	return {
+		clientRequestId,
+		source: receipt.source,
+		storeName: receipt.storeName.trim() || null,
+		purchasedAt,
+		currency: receipt.currency,
+		items: receipt.lines.map(line => ({
+			name: line.name.trim(),
+			quantity: parseDecimal(line.quantity)!,
+			price: roundMoney(parseDecimal(line.grossPrice)!),
+			discount: roundMoney(line.discount.trim() ? parseDecimal(line.discount)! : 0),
+			unit: line.unit,
+			barcode: line.barcode,
+			...(line.productId !== NEW_PRODUCT ? { productId: line.productId } : {})
+		}))
+	};
+}
+
+/** A UUID for one open preview: retried saves of the same preview reuse it. */
+export function newClientRequestId(): string {
+	const cryptoApi = globalThis.crypto;
+	if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+	// Plain HTTP on a local network has no randomUUID: build a v4 UUID by hand.
+	const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+	bytes[6] = (bytes[6] & 0x0f) | 0x40;
+	bytes[8] = (bytes[8] & 0x3f) | 0x80;
+	const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export type StoredReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string };
+
+const storeKey = (value: string | null) => (value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * Receipts the user already saved that look like this one: same store, same day
+ * and the same total. Shown as a warning before saving; it never blocks the save.
+ */
+export function similarReceipts(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt[] {
+	const total = receipt.total ?? editableTotal(receipt);
+	const store = storeKey(receipt.storeName);
+	return stored.filter(candidate => {
+		const day = new Date(candidate.purchasedAt);
+		const sameDay = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` === receipt.date;
+		const sameStore = !store || !candidate.storeName || storeKey(candidate.storeName) === store;
+		return sameDay && sameStore && candidate.total !== null && Math.abs(candidate.total - total) < 0.01 && candidate.currency === receipt.currency;
+	});
+}

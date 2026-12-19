@@ -237,3 +237,28 @@ export function shoppingBaseName(name: string, language: string): string {
 	void _lang;
 	return m.shopping_names_base_name({ name, language }, { locale: currentLang() });
 }
+
+export function shoppingScanSimilar(date: string, store: string, total: string): string {
+	void _lang;
+	return m.shopping_scan_similar_warning({ date, store, total }, { locale: currentLang() });
+}
+
+export function shoppingScanCurrencyOther(currency: string): string {
+	void _lang;
+	return m.shopping_scan_currency_other({ currency }, { locale: currentLang() });
+}
+
+export function shoppingScanPaid(amount: string): string {
+	void _lang;
+	return m.shopping_scan_paid({ amount }, { locale: currentLang() });
+}
+
+export function shoppingScanItemsTotal(total: string): string {
+	void _lang;
+	return m.shopping_scan_items_total({ total }, { locale: currentLang() });
+}
+
+export function shoppingScanPrintedTotal(total: string): string {
+	void _lang;
+	return m.shopping_scan_printed_total({ total }, { locale: currentLang() });
+}
