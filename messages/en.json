@@ -1433,5 +1433,17 @@
   "recipe_import_text_button": "Read recipe",
   "recipe_import_local_no_recipe": "No recipe found. Check that the text has ingredients or steps.",
   "recipe_import_local_too_large": "The file or text is too large (2 MB at most).",
-  "recipe_import_local_unsupported": "Choose an .html file or a text file."
+  "recipe_import_local_unsupported": "Choose an .html file or a text file.",
+  "meal_plan_preview_title": "Preview before adding",
+  "meal_plan_preview_days": "Plan days",
+  "meal_plan_preview_less": "Fewer servings",
+  "meal_plan_preview_more": "More servings",
+  "meal_plan_preview_on_list": "already on the list",
+  "meal_plan_preview_excluded": "excluded in the recipe",
+  "meal_plan_preview_note": "plan note",
+  "meal_plan_preview_empty": "Nothing to add for the chosen days.",
+  "meal_plan_preview_add": "Add to list ({count})",
+  "meal_plan_preview_back": "Back to choosing a list",
+  "meal_plan_preview_failed": "Could not prepare the preview.",
+  "meal_plan_preview_servings_hint": "Servings change for this list only; the plan stays as it is."
 }

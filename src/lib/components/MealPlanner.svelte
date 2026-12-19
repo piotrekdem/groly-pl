@@ -3,7 +3,8 @@
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { goto } from '$app/navigation';
 	import { tick, onMount } from 'svelte';
-	import { t, currentLang } from '#lib/i18n.svelte';
+	import { t, currentLang, mealPlanPreviewAdd } from '#lib/i18n.svelte';
+	import type { PlanShoppingPreview } from '#lib/mealPlanShoppingTypes';
 	import { getListIcon } from '#lib/listIcons';
 
 	type RecipeOption = { id: string; title: string; imageUrl: string | null; servings: number };
@@ -270,6 +271,8 @@
 	async function openListSheet(dates: string[]) {
 		listSheetDates = dates;
 		listSheetOpen = true;
+		previewList = null;
+		previewData = null;
 		listSheetAdding = false;
 		listSheetNewMode = false;
 		listSheetNewName = '';
@@ -299,24 +302,94 @@
 			if (!res.ok) throw new Error();
 			const newList = await res.json();
 			listSheetAdding = false;
-			await addToList(newList.id);
+			listSheetLists = [{ id: newList.id, name, iconId: 'rezept' }, ...listSheetLists];
+			addToList(newList.id);
 		} catch {
 			listSheetAdding = false;
 		}
 	}
 
-	async function addToList(listId: string) {
-		if (listSheetAdding) return;
-		listSheetAdding = true;
+	// --- Preview before adding: days, servings for this list only, lines to tick ---
+	let previewList = $state<ListEntry | null>(null);
+	let previewDays = $state<string[]>([]);
+	let previewServings = $state<Record<string, number>>({});
+	let previewData = $state<PlanShoppingPreview | null>(null);
+	let previewToggles = $state<Record<string, boolean>>({});
+	let previewLoading = $state(false);
+	let previewError = $state('');
+	let previewRequest = 0;
+
+	/** Days of the shown week that have something planned, offered as chips. */
+	const plannedWeekDays = $derived(weekDays.map(d => toISO(d)).filter(d => (entries[d]?.length ?? 0) > 0));
+	const previewDayChoices = $derived([...new Set([...plannedWeekDays, ...listSheetDates])].sort());
+	const previewSelected = (key: string, status: string) => previewToggles[key] ?? status === 'add';
+	const previewChosenKeys = $derived(previewData ? previewData.lines.filter(line => previewSelected(line.key, line.status)).map(line => line.key) : []);
+
+	function shoppingRequest(listId: string) {
+		return { dates: previewDays, listId, servings: previewServings, lang: currentLang() };
+	}
+
+	async function loadPreview() {
+		if (!previewList) return;
+		const request = ++previewRequest;
+		previewError = '';
+		if (!previewDays.length) { previewData = null; return; }
+		previewLoading = true;
 		try {
-			const res = await fetch('/api/meal-plan', {
+			const res = await fetch('/api/meal-plan/shopping/preview', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ dates: listSheetDates, listId })
+				body: JSON.stringify(shoppingRequest(previewList.id))
 			});
 			if (!res.ok) throw new Error();
+			const data = await res.json() as PlanShoppingPreview;
+			if (request === previewRequest) previewData = data;
+		} catch {
+			if (request === previewRequest) { previewData = null; previewError = t.meal_plan_preview_failed; }
+		} finally {
+			if (request === previewRequest) previewLoading = false;
+		}
+	}
+
+	function addToList(listId: string) {
+		const list = listSheetLists.find(entry => entry.id === listId) ?? { id: listId, name: '', iconId: null };
+		previewList = list;
+		previewDays = [...listSheetDates];
+		previewServings = {};
+		previewToggles = {};
+		previewData = null;
+		void loadPreview();
+	}
+
+	function togglePreviewDay(date: string) {
+		previewDays = previewDays.includes(date) ? previewDays.filter(d => d !== date) : [...previewDays, date].sort();
+		void loadPreview();
+	}
+
+	function changePreviewServings(entryId: string, servings: number, delta: number) {
+		const next = Math.min(50, Math.max(1, servings + delta));
+		if (next === servings) return;
+		previewServings = { ...previewServings, [entryId]: next };
+		void loadPreview();
+	}
+
+	async function confirmPreview() {
+		if (!previewList || listSheetAdding || !previewChosenKeys.length) return;
+		listSheetAdding = true;
+		previewError = '';
+		try {
+			const res = await fetch('/api/meal-plan/shopping', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...shoppingRequest(previewList.id), keys: previewChosenKeys })
+			});
+			if (!res.ok) throw new Error();
+			const listId = previewList.id;
 			listSheetOpen = false;
+			previewList = null;
 			goto(`/listen/${listId}`);
+		} catch {
+			previewError = t.meal_plan_preview_failed;
 		} finally {
 			listSheetAdding = false;
 		}
@@ -776,9 +849,67 @@
 		<div class="flex justify-center mb-3 flex-shrink-0">
 			<div class="w-10 h-1 rounded-full" style="background-color: var(--color-surface-high)"></div>
 		</div>
-		<h2 class="px-4 text-base font-bold mb-3 flex-shrink-0" style="color: var(--color-on-surface)">{t.meal_plan_add_to_list}</h2>
+		<h2 class="px-4 text-base font-bold mb-3 flex-shrink-0" style="color: var(--color-on-surface)">{previewList ? t.meal_plan_preview_title : t.meal_plan_add_to_list}</h2>
 		<div class="flex-1 overflow-y-auto px-4 min-h-0">
-			{#if listSheetLoading}
+			{#if previewList}
+				<div class="flex flex-col gap-3 pb-3" data-meal-plan-preview>
+					{#if previewList.name}<p class="text-xs font-semibold" style="color: var(--color-on-surface-variant)">{previewList.name}</p>{/if}
+					<div>
+						<p class="text-xs font-semibold mb-1.5" style="color: var(--color-on-surface-variant)">{t.meal_plan_preview_days}</p>
+						<div class="flex flex-wrap gap-1.5">
+							{#each previewDayChoices as date (date)}
+								{@const on = previewDays.includes(date)}
+								<button type="button" onclick={() => togglePreviewDay(date)} aria-pressed={on}
+									class="px-3 py-1.5 rounded-full text-xs font-semibold active:opacity-70"
+									style="background-color: {on ? 'var(--color-primary)' : 'var(--color-surface-container)'}; color: {on ? 'var(--color-on-primary)' : 'var(--color-on-surface-variant)'}">{formatDayDate(new Date(date + 'T00:00:00'))}</button>
+							{/each}
+						</div>
+					</div>
+					{#if previewData}
+						{#each previewData.days as day (day.date)}
+							{#each day.entries.filter(entry => entry.recipeId) as entry (entry.id)}
+								<div class="flex items-center gap-2 text-sm" data-preview-meal>
+									<span class="flex-1 truncate" style="color: var(--color-on-surface)">{entry.title}</span>
+									<button type="button" onclick={() => changePreviewServings(entry.id, entry.servings, -1)} aria-label={t.meal_plan_preview_less} disabled={entry.servings <= 1}
+										class="w-7 h-7 rounded-lg disabled:opacity-40" style="background-color: var(--color-surface-container); color: var(--color-on-surface)">−</button>
+									<span class="w-14 text-center text-xs" style="color: var(--color-on-surface-variant)">{entry.servings} {t.meal_plan_servings}</span>
+									<button type="button" onclick={() => changePreviewServings(entry.id, entry.servings, 1)} aria-label={t.meal_plan_preview_more} disabled={entry.servings >= 50}
+										class="w-7 h-7 rounded-lg disabled:opacity-40" style="background-color: var(--color-surface-container); color: var(--color-on-surface)">+</button>
+								</div>
+							{/each}
+						{/each}
+						<p class="text-[11px]" style="color: var(--color-on-surface-variant)">{t.meal_plan_preview_servings_hint}</p>
+						{#if previewData.lines.length}
+							<div class="rounded-2xl overflow-hidden" style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border)">
+								{#each previewData.lines as line (line.key)}
+									{@const chosen = previewSelected(line.key, line.status)}
+									<label class="flex items-center gap-3 px-4 py-2.5" data-preview-line={line.status} style="opacity: {chosen ? 1 : 0.6}">
+										<input type="checkbox" style="accent-color: var(--color-primary)" checked={chosen} onchange={(e) => previewToggles = { ...previewToggles, [line.key]: e.currentTarget.checked }} />
+										<span class="flex-1 min-w-0">
+											<span class="block text-sm font-medium truncate" style="color: var(--color-on-surface)">{line.name}</span>
+											{#if line.status !== 'add' || line.recipes.length}
+												<span class="block text-[11px] truncate" style="color: var(--color-on-surface-variant)">
+													{line.status === 'on_list' ? t.meal_plan_preview_on_list : line.status === 'excluded' ? t.meal_plan_preview_excluded : line.status === 'note' ? t.meal_plan_preview_note : ''}{line.status !== 'add' && line.recipes.length ? ' · ' : ''}{line.recipes.join(', ')}
+												</span>
+											{/if}
+										</span>
+										{#if line.quantityInfo}<span class="text-xs font-semibold flex-shrink-0" style="color: var(--color-on-surface-variant)">{line.quantityInfo}</span>{/if}
+									</label>
+								{/each}
+							</div>
+						{:else}
+							<p class="text-sm py-4 text-center" style="color: var(--color-on-surface-variant)">{t.meal_plan_preview_empty}</p>
+						{/if}
+					{:else if previewLoading}
+						<div class="flex justify-center py-8">
+							<div class="w-5 h-5 rounded-full border-2 animate-spin" style="border-color: var(--color-primary); border-top-color: transparent"></div>
+						</div>
+					{:else if !previewDays.length}
+						<p class="text-sm py-4 text-center" style="color: var(--color-on-surface-variant)">{t.meal_plan_preview_empty}</p>
+					{/if}
+					{#if previewError}<p class="text-xs" role="alert" style="color: var(--color-error)">{previewError}</p>{/if}
+				</div>
+			{:else if listSheetLoading}
 				<div class="flex justify-center py-8">
 					<div class="w-5 h-5 rounded-full border-2 animate-spin"
 					     style="border-color: var(--color-primary); border-top-color: transparent"></div>
@@ -829,7 +960,7 @@
 									<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
 								</svg>
 							</div>
-							<span class="text-sm font-semibold" style="color: var(--color-primary)">{currentLang() === 'pl' ? 'Nowa lista' : currentLang() === 'en' ? 'New list' : 'Neue Liste'}</span>
+							<span class="text-sm font-semibold" style="color: var(--color-primary)">{t.recipe_new_list}</span>
 						</button>
 					{/if}
 
@@ -860,5 +991,15 @@
 				</div>
 			{/if}
 		</div>
+		{#if previewList}
+			<div class="px-4 pt-3 flex gap-2 flex-shrink-0">
+				<button type="button" onclick={() => { previewList = null; previewData = null; }} disabled={listSheetAdding}
+					class="px-4 py-3 rounded-2xl text-xs font-semibold active:opacity-70 disabled:opacity-40"
+					style="background-color: var(--color-surface-container); color: var(--color-on-surface-variant)">{t.meal_plan_preview_back}</button>
+				<button type="button" onclick={confirmPreview} disabled={listSheetAdding || previewLoading || !previewChosenKeys.length}
+					class="flex-1 py-3 rounded-2xl text-sm font-bold active:opacity-80 disabled:opacity-40"
+					style="background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dim)); color: var(--color-on-primary)">{mealPlanPreviewAdd(previewChosenKeys.length)}</button>
+			</div>
+		{/if}
 	</div>
 {/if}

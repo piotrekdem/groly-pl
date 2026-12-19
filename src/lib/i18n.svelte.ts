@@ -387,3 +387,8 @@ export function recipeSourcesCheckRecipe(title: string): string {
 	void _lang;
 	return m.recipe_sources_check_recipe({ title }, { locale: currentLang() });
 }
+
+export function mealPlanPreviewAdd(count: number): string {
+	void _lang;
+	return m.meal_plan_preview_add({ count }, { locale: currentLang() });
+}

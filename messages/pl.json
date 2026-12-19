@@ -1433,5 +1433,17 @@
   "recipe_import_text_button": "Odczytaj przepis",
   "recipe_import_local_no_recipe": "Nie znaleziono przepisu. Sprawdź, czy tekst ma składniki albo kroki przygotowania.",
   "recipe_import_local_too_large": "Plik albo tekst jest za duży (najwyżej 2 MB).",
-  "recipe_import_local_unsupported": "Wybierz plik .html albo plik tekstowy."
+  "recipe_import_local_unsupported": "Wybierz plik .html albo plik tekstowy.",
+  "meal_plan_preview_title": "Podgląd przed dodaniem",
+  "meal_plan_preview_days": "Dni planu",
+  "meal_plan_preview_less": "Mniej porcji",
+  "meal_plan_preview_more": "Więcej porcji",
+  "meal_plan_preview_on_list": "już na liście",
+  "meal_plan_preview_excluded": "wykluczone w przepisie",
+  "meal_plan_preview_note": "notatka z planu",
+  "meal_plan_preview_empty": "W wybranych dniach nie ma nic do dodania.",
+  "meal_plan_preview_add": "Dodaj na listę ({count})",
+  "meal_plan_preview_back": "Wróć do wyboru listy",
+  "meal_plan_preview_failed": "Nie udało się przygotować podglądu.",
+  "meal_plan_preview_servings_hint": "Porcje zmieniasz tylko dla tej listy, plan zostaje bez zmian."
 }
