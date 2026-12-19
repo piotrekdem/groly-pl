@@ -1253,5 +1253,11 @@
   "shopping_locale_name_pl": "polonais",
   "shopping_locale_name_fr": "français",
   "shopping_locale_name_en": "anglais",
-  "shopping_locale_name_de": "allemand"
+  "shopping_locale_name_de": "allemand",
+  "shopping_error_ocr_unavailable": "La lecture des tickets n'est pas disponible sur cette installation.",
+  "shopping_error_ocr_busy": "D'autres tickets sont en cours de lecture. Réessayez dans un instant.",
+  "shopping_error_image_too_large": "La photo est trop volumineuse (8 Mo maximum).",
+  "shopping_error_unsupported_image": "Choisissez une photo au format JPEG ou PNG.",
+  "shopping_error_ocr_failed": "Impossible de lire le ticket. Prenez une photo plus nette et réessayez.",
+  "shopping_error_ocr_timeout": "La lecture du ticket a pris trop de temps. Réessayez avec une photo plus petite."
 }

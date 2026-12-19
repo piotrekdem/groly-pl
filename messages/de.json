@@ -1253,5 +1253,11 @@
   "shopping_locale_name_pl": "Polnisch",
   "shopping_locale_name_fr": "Französisch",
   "shopping_locale_name_en": "Englisch",
-  "shopping_locale_name_de": "Deutsch"
+  "shopping_locale_name_de": "Deutsch",
+  "shopping_error_ocr_unavailable": "Die Belegerkennung ist in dieser Installation nicht verfügbar.",
+  "shopping_error_ocr_busy": "Andere Belege werden gerade gelesen. Versuche es gleich noch einmal.",
+  "shopping_error_image_too_large": "Das Foto ist zu groß (maximal 8 MB).",
+  "shopping_error_unsupported_image": "Wähle ein Foto im Format JPEG oder PNG.",
+  "shopping_error_ocr_failed": "Der Beleg konnte nicht gelesen werden. Mach ein schärferes Foto und versuche es erneut.",
+  "shopping_error_ocr_timeout": "Das Lesen des Belegs hat zu lange gedauert. Versuche es mit einem kleineren Foto."
 }

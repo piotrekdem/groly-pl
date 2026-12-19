@@ -17,7 +17,13 @@ export const SHOPPING_ERROR_CODES = [
 	'barcode_conflict',
 	'barcode_name_conflict',
 	'merge_same_product',
-	'invalid_name_locale'
+	'invalid_name_locale',
+	'ocr_unavailable',
+	'ocr_busy',
+	'image_too_large',
+	'unsupported_image',
+	'ocr_failed',
+	'ocr_timeout'
 ] as const;
 
 export type ShoppingErrorCode = typeof SHOPPING_ERROR_CODES[number];

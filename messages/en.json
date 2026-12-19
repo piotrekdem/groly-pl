@@ -1253,5 +1253,11 @@
   "shopping_locale_name_pl": "Polish",
   "shopping_locale_name_fr": "French",
   "shopping_locale_name_en": "English",
-  "shopping_locale_name_de": "German"
+  "shopping_locale_name_de": "German",
+  "shopping_error_ocr_unavailable": "Receipt recognition is not available on this installation.",
+  "shopping_error_ocr_busy": "Other receipts are being read. Try again in a moment.",
+  "shopping_error_image_too_large": "The photo is too large (8 MB maximum).",
+  "shopping_error_unsupported_image": "Choose a JPEG or PNG photo.",
+  "shopping_error_ocr_failed": "The receipt could not be read. Take a sharper photo and try again.",
+  "shopping_error_ocr_timeout": "Reading the receipt took too long. Try again with a smaller photo."
 }

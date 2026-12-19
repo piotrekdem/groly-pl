@@ -1253,5 +1253,11 @@
   "shopping_locale_name_pl": "polski",
   "shopping_locale_name_fr": "francuski",
   "shopping_locale_name_en": "angielski",
-  "shopping_locale_name_de": "niemiecki"
+  "shopping_locale_name_de": "niemiecki",
+  "shopping_error_ocr_unavailable": "Rozpoznawanie paragonów nie jest dostępne w tej instalacji.",
+  "shopping_error_ocr_busy": "Trwa rozpoznawanie innych paragonów. Spróbuj ponownie za chwilę.",
+  "shopping_error_image_too_large": "Zdjęcie jest za duże (maksymalnie 8 MB).",
+  "shopping_error_unsupported_image": "Wybierz zdjęcie w formacie JPEG lub PNG.",
+  "shopping_error_ocr_failed": "Nie udało się odczytać paragonu. Zrób wyraźniejsze zdjęcie i spróbuj ponownie.",
+  "shopping_error_ocr_timeout": "Odczyt paragonu trwał zbyt długo. Spróbuj ponownie z mniejszym zdjęciem."
 }
