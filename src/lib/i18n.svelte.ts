@@ -377,3 +377,8 @@ export function shoppingPortabilityReport(saved: number, duplicates: number, fai
 	void _lang;
 	return m.shopping_portability_report({ saved: String(saved), duplicates: String(duplicates), failed: String(failed) }, { locale: currentLang() });
 }
+
+export function recipeSourcesDelete(name: string): string {
+	void _lang;
+	return m.recipe_sources_delete({ name }, { locale: currentLang() });
+}

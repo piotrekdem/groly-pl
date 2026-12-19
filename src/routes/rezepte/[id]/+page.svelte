@@ -450,7 +450,7 @@
 				{:else}
 					<div class="w-full h-full flex items-center justify-center"
 					     style="background: linear-gradient(135deg, var(--color-surface-container), var(--color-surface-high))">
-						<span class="text-6xl font-bold" style="color: var(--color-primary); font-family: 'Plus Jakarta Sans', sans-serif; opacity: 0.4">
+						<span class="text-6xl font-bold" style="color: var(--color-primary); font-family: var(--font-heading); opacity: 0.4">
 							{recipe.title[0]?.toUpperCase() ?? '?'}
 						</span>
 					</div>

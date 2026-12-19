@@ -32,7 +32,6 @@ export function iconInstallPage(icon: AppIcon, lang: Locale, android: boolean, p
 	<link rel="apple-touch-icon" sizes="180x180" href="${assets.touch}">
 	<link rel="icon" type="image/png" href="${assets.touch}">
 	<link rel="manifest" href="${assets.manifest}">
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
 	<link rel="stylesheet" href="/install.css">
 	<script src="/install.js" defer></script>
 </head>
