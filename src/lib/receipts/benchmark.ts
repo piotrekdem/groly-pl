@@ -1,0 +1,101 @@
+// Measuring stick for the receipt parser: real receipt photos read by Tesseract
+// (fixtures/photo-*.tsv, word boxes with header ids blanked) against what is printed
+// on them (fixtures/photo-expected.json). Used by benchmark.test.ts so that every
+// change to the parser shows how many items, amounts, totals, dates and store
+// names it gets right. Test-only: nothing here runs in the app.
+import { readFileSync } from 'node:fs';
+import { parseTesseractTsv } from '#lib/server/ocrEngine';
+import { roundMoney } from '#lib/shoppingMoney';
+import { parseReceiptText, type ParsedReceipt } from './index';
+
+export type PhotoExpectation = {
+	description: string;
+	storeName: string;
+	purchasedAt: string;
+	total: number;
+	/** Item lines printed on the receipt. */
+	lines: number;
+	/** "Total 20 articles": pieces counted by the receipt, when printed. */
+	articles: number | null;
+	/** Amount of every item line, in the printed order. */
+	amounts: number[];
+};
+
+export type PhotoScore = {
+	name: string;
+	/** Item lines read / printed. */
+	items: number;
+	expectedItems: number;
+	/** Printed item amounts found among the items read (each one used once). */
+	amounts: number;
+	/** Items read whose amount is not on the receipt. */
+	wrongAmounts: number;
+	itemsTotal: number;
+	total: number | null;
+	totalOk: boolean;
+	itemsTotalOk: boolean;
+	dateOk: boolean;
+	storeOk: boolean;
+	purchasedAt: string | null;
+	storeName: string | null;
+};
+
+const fixtureUrl = (file: string) => new URL(`./fixtures/${file}`, import.meta.url);
+
+export function photoExpectations(): Record<string, PhotoExpectation> {
+	return JSON.parse(readFileSync(fixtureUrl('photo-expected.json'), 'utf8'));
+}
+
+export function photoTsv(name: string): string {
+	return readFileSync(fixtureUrl(`${name}.tsv`), 'utf8');
+}
+
+/** Reads a photo fixture the way the scan route reads a photo. */
+export function parsePhoto(name: string): ParsedReceipt {
+	const lines = parseTesseractTsv(photoTsv(name));
+	return parseReceiptText(lines.map(line => ({ text: line.text, confidence: line.confidence })), { ocr: true });
+}
+
+export function scorePhoto(name: string, parsed: ParsedReceipt, expected: PhotoExpectation): PhotoScore {
+	const left = [...expected.amounts];
+	let amounts = 0, wrongAmounts = 0;
+	for (const item of parsed.items) {
+		const at = left.findIndex(amount => Math.abs(amount - item.grossPrice) < 0.005);
+		if (at >= 0) { amounts++; left.splice(at, 1); } else wrongAmounts++;
+	}
+	const near = (a: number | null, b: number) => a !== null && Math.abs(a - b) < 0.005;
+	return {
+		name,
+		items: parsed.items.length,
+		expectedItems: expected.lines,
+		amounts,
+		wrongAmounts,
+		itemsTotal: roundMoney(parsed.itemsTotal),
+		total: parsed.total,
+		totalOk: near(parsed.total, expected.total),
+		itemsTotalOk: near(parsed.itemsTotal, expected.total),
+		dateOk: parsed.purchasedAt === expected.purchasedAt,
+		storeOk: (parsed.storeName ?? '').toLocaleUpperCase() === expected.storeName.toLocaleUpperCase(),
+		purchasedAt: parsed.purchasedAt,
+		storeName: parsed.storeName
+	};
+}
+
+export function runPhotoBenchmark(parse: (name: string) => ParsedReceipt = parsePhoto): PhotoScore[] {
+	return Object.entries(photoExpectations()).map(([name, expected]) => scorePhoto(name, parse(name), expected));
+}
+
+/** One line per photo, for the test log and the stage reports. */
+export function formatPhotoScores(scores: PhotoScore[]): string {
+	const yes = (value: boolean) => (value ? 'tak' : 'nie');
+	return scores.map(score => [
+		score.name.padEnd(24),
+		`pozycje ${score.items}/${score.expectedItems}`,
+		`kwoty ${score.amounts}/${score.expectedItems} (błędne ${score.wrongAmounts})`,
+		`suma pozycji ${score.itemsTotal.toFixed(2)}`,
+		`Total ${yes(score.totalOk)}`,
+		`domyka ${yes(score.itemsTotalOk)}`,
+		`data ${yes(score.dateOk)} (${score.purchasedAt ?? '-'})`,
+		`sklep ${yes(score.storeOk)} (${score.storeName ?? '-'})`
+	].join(' | ')).join('\n');
+}
