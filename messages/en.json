@@ -1300,5 +1300,10 @@
   "shopping_error_pdf_failed": "Could not read the PDF file. It may be damaged or password-protected.",
   "shopping_error_pdf_no_text": "This PDF has no text (it is only a scanned image). Load an e-receipt with a text layer or take a photo of the receipt.",
   "shopping_scan_hint_pdf": "Take or choose a photo of the receipt, or load a PDF e-receipt. The app server reads the text without external services, and the file is not stored.",
-  "shopping_scan_hint_pdf_only": "Load a PDF e-receipt. Photo recognition is not available on this server; the file is not stored."
+  "shopping_scan_hint_pdf_only": "Load a PDF e-receipt. Photo recognition is not available on this server; the file is not stored.",
+  "shopping_catalog_status_similar": "Similar?",
+  "shopping_catalog_question": "This catalog product?",
+  "shopping_catalog_new_product": "New product",
+  "shopping_catalog_use_existing": "Use the catalog product: {name}",
+  "shopping_catalog_create_new": "Add “{name}” to the catalog as a new product"
 }

@@ -272,3 +272,13 @@ export function shoppingPreviewSkip(name: string): string {
 	void _lang;
 	return m.shopping_preview_skip({ name }, { locale: currentLang() });
 }
+
+export function shoppingCatalogUseExisting(name: string): string {
+	void _lang;
+	return m.shopping_catalog_use_existing({ name }, { locale: currentLang() });
+}
+
+export function shoppingCatalogCreateNew(name: string): string {
+	void _lang;
+	return m.shopping_catalog_create_new({ name }, { locale: currentLang() });
+}

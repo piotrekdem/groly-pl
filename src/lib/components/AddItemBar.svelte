@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, onMount, onDestroy } from 'svelte';
 	import { Check, Plus, X, Mic, MicOff } from '@lucide/svelte';
-	import { t, currentLang, shoppingPreviewAddOne, shoppingPreviewSkip, shoppingScannedProductName } from '#lib/i18n.svelte';
+	import { t, currentLang, shoppingPreviewAddOne, shoppingPreviewSkip, shoppingScannedProductName, shoppingCatalogUseExisting, shoppingCatalogCreateNew } from '#lib/i18n.svelte';
 	import SettingsToggleRow from './SettingsToggleRow.svelte';
 	import { generateClientId } from '#lib/sync/manager';
 	import { CHECKLIST_NOTE_LIMIT, CHECKLIST_SECTION_LIMIT, CHECKLIST_SECTION_NAME_LIMIT, resolveChecklistSection, type ChecklistSectionChoice, type ChecklistSection } from '#lib/checklists';
@@ -17,8 +17,9 @@
 	import { localizedProductName } from '#lib/productNames/display';
 	import { formatMoney, unitPrice } from '#lib/shoppingMoney';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
+	import type { CatalogCandidate, CatalogCheck, CatalogDecision } from '#lib/catalogLink';
 
-	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, onLoadCatalogNames = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
+	let { onAdd, onClose, checklist, suggestions = [], onSearchSuggestions = null, onSearchCatalog = null, onLoadCatalogNames = null, onCheckCatalog = null, onLinkCatalog = null, autoOpenScanner = false, autoOpenFavorites = false, favorites = [], activeItemNames = new Set<string>(), onRemoveFavorite = null, onAddFavorite = null, onEditFavorite = null }: {
 		onAdd: (name: string, quantityInfo: string, favoriteCategoryOverride?: string | null, sectionId?: string | null, choice?: ChecklistSectionChoice, checklistNote?: string | null) => Promise<void>;
 		onClose: () => void;
 		checklist?: { onSetDefault: (section: string | null) => Promise<void>; canManageSections: boolean; sections: ChecklistSection[]; defaultSectionId: string | null; lastSectionId: string | null };
@@ -26,6 +27,10 @@
 		onSearchSuggestions?: ((query: string, signal: AbortSignal) => Promise<string[]>) | null;
 		onSearchCatalog?: ((query: string, signal: AbortSignal) => Promise<Array<{ id: string; name: string; brand: string | null; unit: string | null; sourceUsername?: string | null; isOwn?: boolean; latestPrice: { price: number; quantity: number; currency?: string; storeName: string | null; purchasedAt: number } | null }>>) | null;
 		onLoadCatalogNames?: ((signal: AbortSignal) => Promise<string[]>) | null;
+		// The user's own catalog: how a typed name relates to it (exact / similar / none) and,
+		// after the entry is on the list, linking it to a product (a new one when nothing is alike).
+		onCheckCatalog?: ((name: string, signal: AbortSignal) => Promise<CatalogCheck | null>) | null;
+		onLinkCatalog?: ((entry: { name: string; quantityInfo: string; decision: CatalogDecision }) => void) | null;
 		autoOpenScanner?: boolean;
 		autoOpenFavorites?: boolean;
 		favorites?: Array<{ name: string; quantityInfo: string | null; categoryOverride: string | null }>;
@@ -426,7 +431,7 @@
 	async function addRow(index: number) {
 		const item = parsedItems[index];
 		if (!item?.name || invalidSection) return;
-		const entry = { name: catalogItemName(voiceCatalogMatches[index]?.product) ?? item.name, quantityInfo: item.quantityInfo };
+		const entry = rowEntry(index);
 		addError = false;
 		dismissRow(index);
 		try {
@@ -458,9 +463,40 @@
 		name: string;
 		quantityInfo: string;
 		product: (typeof catalogProducts)[number] | null;
-		status: 'matched' | 'missing' | 'searching';
+		status: 'matched' | 'missing' | 'searching' | 'similar';
+		/** Products of the user's catalog that only resemble the name (status 'similar'). */
+		candidates?: CatalogCandidate[];
+		/** The user's answer to the catalog question: one of the candidates or a new product. */
+		choice?: CatalogCandidate | 'new';
 	};
 	let voiceCatalogMatches = $state<VoiceCatalogMatch[]>([]);
+	// Single entry: the catalog check of the typed name and the user's answer to it.
+	let singleCheck = $state<{ query: string; check: CatalogCheck } | null>(null);
+	const singleQuestion = $derived(!isMultiItem && singleCheck?.query === name.trim() && singleCheck.check.state === 'similar'
+		? singleCheck.check.candidates : null);
+
+	// A product found in the user's own catalog by the exact name.
+	const ownProduct = (product: CatalogCandidate): (typeof catalogProducts)[number] =>
+		({ id: product.id, name: product.name, brand: null, unit: null, isOwn: true, latestPrice: null });
+
+	/** The list entry of a preview row and what to do with the catalog once it is on the list. */
+	function rowEntry(index: number): { name: string; quantityInfo: string; catalog: CatalogDecision | null } {
+		const item = parsedItems[index];
+		const match = voiceCatalogMatches[index];
+		const choice = match?.choice;
+		if (choice && choice !== 'new') return { name: choice.name, quantityInfo: item.quantityInfo, catalog: null };
+		const name = (choice === 'new' ? null : catalogItemName(match?.product)) ?? item.name;
+		// An own product needs nothing; an uncertain likeness without an answer stays
+		// unlinked (never merged silently, never duplicated blindly).
+		const catalog: CatalogDecision | null = choice === 'new' ? 'new'
+			: match?.status === 'similar' || (match?.status === 'matched' && match.product?.isOwn !== false) ? null : 'auto';
+		return { name, quantityInfo: item.quantityInfo, catalog };
+	}
+
+	function chooseCatalogRow(index: number, choice: CatalogCandidate | 'new') {
+		const match = voiceCatalogMatches[index];
+		if (match) voiceCatalogMatches[index] = { ...match, choice };
+	}
 
 	$effect(() => {
 		const query = name.trim();
@@ -488,13 +524,28 @@
 					const results = await mapWithLimit(distinct, 4, itemName => onSearchCatalog!(itemName, controller.signal));
 					if (controller.signal.aborted || name.trim() !== query) return;
 					const matches = new Map(distinct.map((itemName, index) => [itemName, findExactCatalogProduct(itemName, results[index])]));
+					// Names not found by the search: ask the user's own catalog (exact / similar / none).
+					const unmatched = onCheckCatalog ? distinct.filter(itemName => !matches.get(itemName)) : [];
+					const checks = unmatched.length ? await mapWithLimit(unmatched, 4, itemName => onCheckCatalog!(itemName, controller.signal)) : [];
+					if (controller.signal.aborted || name.trim() !== query) return;
+					const checked = new Map(unmatched.map((itemName, index) => [itemName, checks[index]]));
 					voiceCatalogMatches = items.map(item => {
 						const product = matches.get(item.name) ?? null;
-						return { ...item, product, status: product ? 'matched' as const : 'missing' as const };
+						if (product) return { ...item, product, status: 'matched' as const };
+						const check = checked.get(item.name);
+						if (check?.state === 'exact') return { ...item, product: ownProduct(check.product), status: 'matched' as const };
+						if (check?.state === 'similar') return { ...item, product: null, status: 'similar' as const, candidates: check.candidates };
+						return { ...item, product: null, status: 'missing' as const };
 					});
 				} else if (onSearchCatalog) {
-					const results = await onSearchCatalog(query, controller.signal);
-					if (!controller.signal.aborted && name.trim() === query) catalogProducts = results;
+					const [results, check] = await Promise.all([
+						onSearchCatalog(query, controller.signal),
+						onCheckCatalog ? onCheckCatalog(query, controller.signal).catch(() => null) : null
+					]);
+					if (!controller.signal.aborted && name.trim() === query) {
+						catalogProducts = results;
+						singleCheck = check ? { query, check } : null;
+					}
 				}
 			} catch {
 				if (!controller.signal.aborted) {
@@ -563,7 +614,7 @@
 		clearTimeout(checklistFocusTimer);
 	});
 
-	function enqueueItems(entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null }>, onCreated?: () => void) {
+	function enqueueItems(entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null; catalog?: CatalogDecision | null }>, onCreated?: () => void) {
 		if (invalidSection) return Promise.reject(new Error('Invalid section name'));
 		const newSection = creatingSection ? { id: draftSectionId, name: sectionName.trim() } : undefined;
 		const targetSection = checklist ? newSection?.id ?? (sectionId || null) : undefined;
@@ -571,6 +622,9 @@
 		const submission = submissionChain.then(async () => {
 			for (const item of entries) {
 				await onAdd(item.name, item.quantityInfo, undefined, targetSection, choice, item.checklistNote);
+				// The entry is saved locally first; the catalog link follows in the
+				// background and is skipped offline, so it never blocks the list.
+				if (item.catalog && onLinkCatalog) onLinkCatalog({ name: item.name, quantityInfo: item.quantityInfo, decision: item.catalog });
 				if (newSection && creatingSection && draftSectionId === newSection.id) {
 					sectionChoice = newSection.id;
 					sectionName = '';
@@ -584,19 +638,23 @@
 		return submission;
 	}
 
-	async function handleAdd() {
+	/** What the catalog needs after a single typed entry: nothing for an own or uncertain match. */
+	function singleCatalogDecision(query: string): CatalogDecision | null {
+		if (!onLinkCatalog || checklist) return null;
+		const check = singleCheck?.query === query ? singleCheck.check : null;
+		return check?.state === 'exact' || check?.state === 'similar' ? null : 'auto';
+	}
+
+	async function handleAdd(singleDecision?: CatalogDecision) {
 		if (invalidSection || !name.trim()) return;
 		clearFeedback();
 		addError = false;
 		let completed = 0;
-		const entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null }> = isMultiItem
-			? parsedItems.flatMap((item, index) => item.name && !handled.has(index) ? [{
-				...item,
-				// A voice item that matched a product (by any of its PL/FR/EN/DE names) is
-				// added under the product's name in the app language.
-				name: catalogItemName(voiceCatalogMatches[index]?.product) ?? item.name
-			}] : [])
-			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
+		// A voice item that matched a product (by any of its PL/FR/EN/DE names) is
+		// added under the product's name in the app language.
+		const entries: Array<{ name: string; quantityInfo: string; checklistNote?: string | null; catalog?: CatalogDecision | null }> = isMultiItem
+			? parsedItems.flatMap((item, index) => item.name && !handled.has(index) ? [rowEntry(index)] : [])
+			: [{ name: name.trim(), quantityInfo: quantityInfo.trim(), catalog: singleDecision ?? singleCatalogDecision(name.trim()), ...(checklist ? { checklistNote: note.trim() || null } : {}) }];
 		const enteredByVoice = inputFromVoice;
 		handledRows = { text: '', indexes: new Set() };
 		name = '';
@@ -667,7 +725,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
+		if (e.key === 'Enter') { e.preventDefault(); void handleAdd(); }
 		if (e.key === 'Escape') onClose();
 	}
 
@@ -709,6 +767,19 @@
 		// Scanner bleibt offen für weitere Scans
 	}
 </script>
+
+<!-- Uncertain catalog likeness: never merged silently; the user picks an existing product or a new one. -->
+{#snippet catalogQuestion(candidates: CatalogCandidate[], entryName: string, onPick: (candidate: CatalogCandidate) => void, onNew: () => void)}
+	<div class="catalog-question" role="group" aria-label={t.shopping_catalog_question}>
+		<span class="catalog-question-text">{t.shopping_catalog_question}</span>
+		{#each candidates as candidate (candidate.id)}
+			<button type="button" class="catalog-choice catalog-choice-existing" onpointerdown={(e) => e.preventDefault()} onclick={() => onPick(candidate)}
+				aria-label={shoppingCatalogUseExisting(candidate.name)} title={shoppingCatalogUseExisting(candidate.name)}>{candidate.name}</button>
+		{/each}
+		<button type="button" class="catalog-choice" onpointerdown={(e) => e.preventDefault()} onclick={onNew}
+			aria-label={shoppingCatalogCreateNew(entryName)} title={shoppingCatalogCreateNew(entryName)}>{t.shopping_catalog_new_product}</button>
+	</div>
+{/snippet}
 
 {#snippet sectionSelect()}
 	<div class="add-item-section">
@@ -1113,27 +1184,43 @@
 					<p class="text-xs mt-2" role="status" aria-live="polite">{t.voice_input_listening}</p>
 				{/if}
 
+				{#if singleQuestion}
+					<div class="px-1 mt-2">
+						<div class="rounded-xl py-1.5 px-2.5 text-xs" style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
+							{@render catalogQuestion(singleQuestion, name.trim(), candidate => pickSuggestion(candidate.name), () => handleAdd('new'))}
+						</div>
+					</div>
+				{/if}
+
 				<!-- Multi-item preview chips -->
 				{#if isMultiItem && parsedItems.length > 0}
 					<div class="flex flex-col gap-1.5 px-1 mt-2">
 						{#each parsedItems as item, index}
 							{#if item.name && !handled.has(index)}
 								{@const match = voiceCatalogMatches[index]}
-								{@const label = catalogItemName(match?.product) ?? item.name}
-								<div class="flex items-center justify-between gap-2 rounded-xl py-1 pl-2.5 pr-1 text-xs"
-									style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
-									<span class="min-w-0 flex-1 truncate" style="color: var(--color-on-surface)">
-										{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{label}
-									</span>
-									<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' ? 'var(--color-primary)' : 'var(--color-on-surface-variant)'}">
-										{match?.status === 'matched' ? t.shopping_catalog_status_matched : match?.status === 'missing' ? t.shopping_catalog_status_new : t.shopping_catalog_status_searching}
-									</span>
-									<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => addRow(index)}
-										disabled={invalidSection} aria-label={shoppingPreviewAddOne(label)} title={shoppingPreviewAddOne(label)}
-										style="background-color: var(--color-primary); color: var(--color-on-primary)">+</button>
-									<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => dismissRow(index)}
-										aria-label={shoppingPreviewSkip(label)} title={shoppingPreviewSkip(label)}
-										style="background-color: var(--color-surface-high); color: var(--color-on-surface-variant)">×</button>
+								{@const label = rowEntry(index).name}
+								{@const asking = match?.status === 'similar' && !match.choice}
+								<div class="rounded-xl py-1 pl-2.5 pr-1 text-xs" style="background-color: color-mix(in srgb, var(--color-primary) 9%, transparent)">
+									<div class="flex items-center justify-between gap-2">
+										<span class="min-w-0 flex-1 truncate" style="color: var(--color-on-surface)">
+											{#if item.quantityInfo}<strong>{item.quantityInfo}</strong><span class="mx-1" style="opacity:0.5">·</span>{/if}{label}
+										</span>
+										<span class="shrink-0 font-semibold" style="color: {match?.status === 'matched' || (match?.choice && match.choice !== 'new') ? 'var(--color-primary)' : 'var(--color-on-surface-variant)'}">
+											{match?.choice ? (match.choice === 'new' ? t.shopping_catalog_status_new : t.shopping_catalog_status_matched)
+												: match?.status === 'matched' ? t.shopping_catalog_status_matched
+												: match?.status === 'similar' ? t.shopping_catalog_status_similar
+												: match?.status === 'missing' ? t.shopping_catalog_status_new : t.shopping_catalog_status_searching}
+										</span>
+										<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => addRow(index)}
+											disabled={invalidSection} aria-label={shoppingPreviewAddOne(label)} title={shoppingPreviewAddOne(label)}
+											style="background-color: var(--color-primary); color: var(--color-on-primary)">+</button>
+										<button type="button" class="preview-row-action" onpointerdown={(e) => e.preventDefault()} onclick={() => dismissRow(index)}
+											aria-label={shoppingPreviewSkip(label)} title={shoppingPreviewSkip(label)}
+											style="background-color: var(--color-surface-high); color: var(--color-on-surface-variant)">×</button>
+									</div>
+									{#if asking && match?.candidates}
+										{@render catalogQuestion(match.candidates, item.name, candidate => chooseCatalogRow(index, candidate), () => chooseCatalogRow(index, 'new'))}
+									{/if}
 								</div>
 							{/if}
 						{/each}
@@ -1200,7 +1287,7 @@
 					type="button"
 					onpointerdown={event => { if (!checklist) event.preventDefault(); }}
 					onmousedown={event => { if (checklist) event.preventDefault(); }}
-					onclick={handleAdd}
+					onclick={() => handleAdd()}
 					disabled={invalidSection || !name.trim()}
 					class="h-12 rounded-full text-sm font-semibold disabled:opacity-40 transition-opacity"
 					style="flex: 2; background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dim)); color: var(--color-on-primary)"
@@ -1346,5 +1433,32 @@
 	}
 	.fav-scroll::-webkit-scrollbar {
 		display: none;
+	}
+	.catalog-question {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+		margin-top: 0.25rem;
+		color: var(--color-on-surface-variant);
+	}
+	.catalog-question-text {
+		font-weight: 600;
+	}
+	.catalog-choice {
+		min-height: 1.75rem;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		border-radius: 9999px;
+		padding: 0.125rem 0.625rem;
+		background-color: var(--color-surface-high);
+		color: var(--color-on-surface);
+	}
+	.catalog-choice-existing {
+		background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+		color: var(--color-primary);
+		font-weight: 600;
 	}
 </style>

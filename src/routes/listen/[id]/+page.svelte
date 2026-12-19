@@ -56,6 +56,7 @@
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { getCategoryKey } from '#lib/categories';
 	import { setRelatedProductNames } from '#lib/relatedProductNames.svelte';
+	import { checkCatalogName, linkCatalogEntry, type CatalogCheck, type CatalogDecision } from '#lib/catalogLink';
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
 	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
@@ -565,6 +566,15 @@
 			if (error instanceof DOMException && error.name === 'AbortError') return [];
 			return [];
 		}
+	}
+
+	// The user's own catalog: checked while typing, linked after the entry is queued
+	// locally. Both are skipped offline and never block or undo the list entry.
+	function checkShoppingCatalog(name: string, signal: AbortSignal): Promise<CatalogCheck | null> {
+		return checkCatalogName(name, { signal });
+	}
+	function linkShoppingCatalog(entry: { name: string; quantityInfo: string; decision: CatalogDecision }) {
+		void linkCatalogEntry({ ...entry, locale: currentLang() });
 	}
 
 	async function searchItemSuggestions(query: string, signal: AbortSignal): Promise<string[]> {
@@ -1194,6 +1204,8 @@
 		onSearchSuggestions={isChecklist ? null : searchItemSuggestions}
 		onSearchCatalog={isChecklist ? null : searchShoppingCatalog}
 		onLoadCatalogNames={isChecklist ? null : loadShoppingCatalogNames}
+		onCheckCatalog={isChecklist ? null : checkShoppingCatalog}
+		onLinkCatalog={isChecklist ? null : linkShoppingCatalog}
 		onRemoveFavorite={(name) => isChecklist ? saveChecklistFavorite(name, true) : toggleFavorite(name, false)}
 		onAddFavorite={isChecklist ? (name) => saveChecklistFavorite(name, false) : addFavorite}
 		onEditFavorite={isChecklist ? null : editFavorite}

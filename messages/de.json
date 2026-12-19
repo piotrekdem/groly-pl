@@ -1300,5 +1300,10 @@
   "shopping_error_pdf_failed": "Die PDF-Datei konnte nicht gelesen werden. Sie ist möglicherweise beschädigt oder passwortgeschützt.",
   "shopping_error_pdf_no_text": "Diese PDF enthält keinen Text (nur ein eingescanntes Bild). Lade einen E-Bon mit Textebene oder fotografiere den Kassenbon.",
   "shopping_scan_hint_pdf": "Mache oder wähle ein Foto des Kassenbons oder lade einen PDF-E-Bon. Der App-Server liest den Text ohne externe Dienste, die Datei wird nicht gespeichert.",
-  "shopping_scan_hint_pdf_only": "Lade einen PDF-E-Bon. Die Fotoerkennung ist auf diesem Server nicht verfügbar; die Datei wird nicht gespeichert."
+  "shopping_scan_hint_pdf_only": "Lade einen PDF-E-Bon. Die Fotoerkennung ist auf diesem Server nicht verfügbar; die Datei wird nicht gespeichert.",
+  "shopping_catalog_status_similar": "Ähnlich?",
+  "shopping_catalog_question": "Dieses Katalogprodukt?",
+  "shopping_catalog_new_product": "Neues Produkt",
+  "shopping_catalog_use_existing": "Katalogprodukt verwenden: {name}",
+  "shopping_catalog_create_new": "„{name}“ als neues Produkt in den Katalog aufnehmen"
 }

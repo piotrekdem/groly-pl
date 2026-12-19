@@ -1300,5 +1300,10 @@
   "shopping_error_pdf_failed": "Impossible de lire le fichier PDF. Il est peut-être endommagé ou protégé par un mot de passe.",
   "shopping_error_pdf_no_text": "Ce PDF ne contient pas de texte (c’est une simple image numérisée). Importez un e-ticket avec du texte ou prenez le ticket en photo.",
   "shopping_scan_hint_pdf": "Prenez ou choisissez une photo du ticket, ou importez un e-ticket PDF. Le texte est lu par le serveur de l’application, sans service externe, et le fichier n’est pas conservé.",
-  "shopping_scan_hint_pdf_only": "Importez un e-ticket PDF. La reconnaissance des photos n’est pas disponible sur ce serveur ; le fichier n’est pas conservé."
+  "shopping_scan_hint_pdf_only": "Importez un e-ticket PDF. La reconnaissance des photos n’est pas disponible sur ce serveur ; le fichier n’est pas conservé.",
+  "shopping_catalog_status_similar": "Similaire ?",
+  "shopping_catalog_question": "Ce produit du catalogue ?",
+  "shopping_catalog_new_product": "Nouveau produit",
+  "shopping_catalog_use_existing": "Utiliser le produit du catalogue : {name}",
+  "shopping_catalog_create_new": "Ajouter « {name} » comme nouveau produit au catalogue"
 }

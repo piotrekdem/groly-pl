@@ -1300,5 +1300,10 @@
   "shopping_error_pdf_failed": "Nie udało się odczytać pliku PDF. Plik może być uszkodzony albo zabezpieczony hasłem.",
   "shopping_error_pdf_no_text": "Ten PDF nie zawiera tekstu (to sam skan). Wczytaj e-paragon z warstwą tekstową albo zrób zdjęcie paragonu.",
   "shopping_scan_hint_pdf": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-paragon PDF. Tekst odczytuje serwer aplikacji, bez usług zewnętrznych, a plik nie jest zapisywany.",
-  "shopping_scan_hint_pdf_only": "Wczytaj e-paragon PDF. Rozpoznawanie zdjęć jest niedostępne na tym serwerze; plik nie jest zapisywany."
+  "shopping_scan_hint_pdf_only": "Wczytaj e-paragon PDF. Rozpoznawanie zdjęć jest niedostępne na tym serwerze; plik nie jest zapisywany.",
+  "shopping_catalog_status_similar": "Podobny?",
+  "shopping_catalog_question": "Ten produkt z katalogu?",
+  "shopping_catalog_new_product": "Nowy produkt",
+  "shopping_catalog_use_existing": "Użyj produktu z katalogu: {name}",
+  "shopping_catalog_create_new": "Dodaj „{name}” jako nowy produkt w katalogu"
 }
