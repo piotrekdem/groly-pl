@@ -20,6 +20,58 @@ pinned Alpine package (llama.cpp build 9564, MIT licence, CPU only). It contains
 later into `/app/data/models`, on the data volume, and the model server runs only
 inside the container on `127.0.0.1`.
 
+## Receipt reading engines (optional)
+
+Groly reads receipt photos with Tesseract on the server. An administrator can add a
+second, more accurate reader in **Settings → Administration → Receipt reading**
+(the same four choices appear once on the first-setup screen after the first admin
+login):
+
+| Engine | Where photos go | What it needs |
+| --- | --- | --- |
+| Built-in basic (default) | Nowhere, Tesseract in the container | Nothing |
+| Built-in with an AI model | Nowhere, `llama-server` in the container on `127.0.0.1` | A vision model in `/app/data/models`, about 6 GB of free RAM |
+| Azure Document Intelligence | Microsoft Azure | An Azure endpoint and key |
+| External OpenAI-compatible model | The address you enter (cloud or your own network) | A base URL, a model name, usually a key |
+
+Tesseract always runs first and stays the fallback: no key, no model and no
+internet means receipts are read exactly as before.
+
+**AI model files.** The panel downloads a model from the built-in catalogue
+(Qwen3-VL 4B Instruct, Apache-2.0, about 3.3 GB on disk and about 6 GB of RAM while
+it runs; or Qwen3-VL 2B, about 1.9 GB and 4 GB of RAM) into `/app/data/models`,
+checks its SHA-256 and resumes a broken download. You can also copy your own
+`*.gguf` model and its `mmproj*.gguf` file into the `models` folder of the data
+directory on the host and click **Refresh list**. The folder lives on the data
+volume, so it survives updates; it is not part of Groly's automatic pre-upgrade
+snapshots and can be downloaded again at any time.
+
+**Memory.** The model needs about 6 GB that the container may actually use. Groly
+reads the container memory limit (cgroup) and greys out the AI model card when the
+limit or the free memory is lower. If you set `mem_limit` or a NAS memory limit,
+give the container at least 6 GB, or 4 GB for the 2B model. In **On demand** mode
+(the default) the model is loaded for the first receipt and unloaded after 10
+minutes without work; **Always on** keeps it in memory.
+
+**A model server on the host or in your network.** For Ollama, LM Studio or a
+separate `llama-server`, choose *External OpenAI-compatible model*. To reach a
+server on the Docker host itself, add this to the Groly service and use
+`http://host.docker.internal:<port>/v1` as the base URL:
+
+```yaml
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+An address on this same machine (loopback) must be allowed with the switch in the
+panel. Addresses in the home network (`192.168.x.x`, `10.x.x.x`, names such as
+`ollama` or `nas.local`) are not treated as external services.
+
+**Users.** When the administrator chose Azure or a cloud model, the scan screen says
+which service reads the photos. Every user can opt out for their own receipts with
+**Settings → Sharing → Read my receipts only locally**; Tesseract and an AI model
+in the container or the home network keep working for them.
+
 ## Configure and start
 
 1. Create a dedicated project folder and save the repository's

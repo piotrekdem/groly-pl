@@ -5,6 +5,7 @@ import type { ParsedReceipt, ReceiptTextLine } from '#lib/receipts/index';
 import type { SecretBox } from '#lib/server/secretBox';
 import { preferEngine, readingComplete, reconcileExtraction } from './reconcile';
 import { validateExtraction } from './schema';
+import { externalService, userReceiptsLocalOnly } from './externalService';
 import { SENDING_ENGINES, recordUsage, withinLimits, type EngineId, type EngineSettingsRow } from './settings';
 import { EngineFailure, type EngineFailureCode, type EngineHints, type EngineImage, type ReceiptEngine } from './types';
 
@@ -28,17 +29,19 @@ export function engineFactory(id: ExtraEngineId): EngineFactory | null {
 	return factories.get(id) ?? null;
 }
 
-export type SkipReason = 'built_in' | 'not_needed' | 'consent_missing' | 'monthly_limit' | 'daily_limit' | EngineFailureCode;
+export type SkipReason = 'built_in' | 'not_needed' | 'consent_missing' | 'local_only' | 'monthly_limit' | 'daily_limit' | EngineFailureCode;
 export type EnginePlan = { run: true; engine: ReceiptEngine } | { run: false; reason: SkipReason };
 
 /**
  * Whether an extra engine reads this receipt: the admin chose one, it may send
- * photos (consent), it is needed ("only when needed": the built-in reading does not
- * add up), it is configured, and the monthly and daily limits allow it.
+ * photos (consent), the user did not ask to keep receipts local when the engine
+ * is an external service, it is needed ("only when needed": the built-in reading
+ * does not add up), it is configured, and the monthly and daily limits allow it.
  */
 export function planEngine(tx: Tx, userId: string, row: EngineSettingsRow, box: SecretBox | null, ocr: ParsedReceipt, now = Date.now()): EnginePlan {
 	if (row.engine === 'tesseract') return { run: false, reason: 'built_in' };
 	if ((SENDING_ENGINES as readonly string[]).includes(row.engine) && !row.consentAt) return { run: false, reason: 'consent_missing' };
+	if (externalService(row) && userReceiptsLocalOnly(tx, userId)) return { run: false, reason: 'local_only' };
 	if (row.mode === 'when_needed' && readingComplete(ocr)) return { run: false, reason: 'not_needed' };
 	const factory = factories.get(row.engine);
 	if (!factory) return { run: false, reason: 'unavailable' };

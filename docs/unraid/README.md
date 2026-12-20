@@ -41,6 +41,22 @@ accounts; see [User Management](../../README.md#user-management).
 For the full variable reference, see
 [Environment Variables](../docker/README.md#environment-variables).
 
+## Receipt reading AI model (optional)
+
+The image contains no AI model. An administrator can download one in
+**Settings → Administration → Receipt reading**; it is stored in `/app/data/models`,
+which is `/mnt/user/appdata/groly/models` on this system. Copy your own `*.gguf` and `mmproj*.gguf`
+files there and click **Refresh list** to use them instead.
+
+- **RAM:** the default Qwen3-VL 4B model needs about 6 GB of free memory, the 2B
+  model about 4 GB. If you limit memory with `--memory=` in **Extra Parameters**, give at least `6g` (`4g` for the 2B model).
+- **Model server on the host:** to use Ollama, LM Studio or `llama-server` running
+  on this machine, choose *External OpenAI-compatible model* with
+  `http://host.docker.internal:<port>/v1`. In the container template, add `--add-host=host.docker.internal:host-gateway` to **Extra Parameters**.
+
+See the [Docker guide](../docker/README.md#receipt-reading-engines-optional) for
+all four engines and the user opt-out.
+
 ## Updates and backups
 
 Before an update, record the current image version or digest. Stop Groly and make

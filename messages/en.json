@@ -1610,5 +1610,14 @@
   "receipt_engine_model_none": "No model files.",
   "receipt_engine_audit_model_download_started": "Model download",
   "receipt_engine_audit_model_downloaded": "Model downloaded",
-  "receipt_engine_audit_model_deleted": "Model file deleted"
+  "receipt_engine_audit_model_deleted": "Model file deleted",
+  "shopping_scan_external_notice": "Receipt photos are read by an external service ({provider}).",
+  "shopping_scan_external_more": "What does this mean?",
+  "shopping_scan_external_explain": "The administrator chose an external service to read difficult receipts more accurately. The photo is sent to it only after the built-in reading on this server, usually only when that reading does not add up. The service does not get your name or your shopping list.",
+  "shopping_scan_external_settings": "You can turn this off for your receipts in your account settings.",
+  "shopping_scan_local_only_notice": "Your receipts are read only on this server.",
+  "settings_receipts_local_only": "Read my receipts only locally",
+  "settings_receipts_local_only_desc": "Photos of your receipts are not sent to an external service (such as Azure or a cloud AI model), even if the administrator chose one. The built-in reading and an AI model on the server or in the home network keep working.",
+  "shopping_scan_hint_external": "Take or choose a photo of the receipt, or load a receipt e-mail (.eml, .html). The app server recognises the text, and the photo may also be read by the external service named below; the file is not stored.",
+  "shopping_scan_hint_pdf_external": "Take or choose a photo of the receipt, or load a PDF e-receipt or a receipt e-mail (.eml, .html). The app server reads the text without opening links, and the photo may also be read by the external service named below; the file is not stored."
 }

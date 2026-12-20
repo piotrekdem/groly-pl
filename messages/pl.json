@@ -1610,5 +1610,14 @@
   "receipt_engine_model_none": "Brak plików modeli.",
   "receipt_engine_audit_model_download_started": "Pobieranie modelu",
   "receipt_engine_audit_model_downloaded": "Model pobrany",
-  "receipt_engine_audit_model_deleted": "Usunięto plik modelu"
+  "receipt_engine_audit_model_deleted": "Usunięto plik modelu",
+  "shopping_scan_external_notice": "Zdjęcia paragonów są odczytywane przez usługę zewnętrzną ({provider}).",
+  "shopping_scan_external_more": "Co to znaczy?",
+  "shopping_scan_external_explain": "Administrator wybrał usługę zewnętrzną, żeby dokładniej czytać trudne paragony. Zdjęcie trafia do niej dopiero po wbudowanym odczycie na tym serwerze, zwykle tylko wtedy, gdy ten się nie domyka. Usługa nie dostaje Twojego imienia ani listy zakupów.",
+  "shopping_scan_external_settings": "Możesz to wyłączyć dla swoich paragonów w ustawieniach konta.",
+  "shopping_scan_local_only_notice": "Twoje paragony są czytane tylko na tym serwerze.",
+  "settings_receipts_local_only": "Moje paragony czytaj tylko lokalnie",
+  "settings_receipts_local_only_desc": "Zdjęcia Twoich paragonów nie trafią do usługi zewnętrznej (np. Azure lub model AI w chmurze), nawet jeśli administrator ją wybrał. Wbudowany odczyt i model AI działający na serwerze lub w sieci domowej pracują dalej.",
+  "shopping_scan_hint_external": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-mail z paragonem (.eml, .html). Tekst rozpoznaje serwer aplikacji, a zdjęcie może dodatkowo odczytać usługa zewnętrzna opisana niżej; plik nie jest zapisywany.",
+  "shopping_scan_hint_pdf_external": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-paragon PDF lub e-mail z paragonem (.eml, .html). Tekst odczytuje serwer aplikacji bez otwierania linków, a zdjęcie może dodatkowo odczytać usługa zewnętrzna opisana niżej; plik nie jest zapisywany."
 }

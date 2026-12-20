@@ -364,6 +364,53 @@ This works only for the user named in `ADMIN_USERNAME` (the original admin). For
 
 </details>
 
+## Receipt Reading
+
+Groly reads receipt photos, PDF receipts and e-mail receipts on your own server
+with Tesseract. An administrator can add a more accurate second reader in
+**Settings → Administration → Receipt reading**: an AI vision model that runs inside
+the container (no photo leaves the server), Azure Document Intelligence, or any
+OpenAI-compatible model (Gemini, OpenRouter, Ollama, LM Studio, `llama-server`).
+
+<details>
+<summary><strong>Show receipt reading details</strong></summary>
+
+- **No model in the image.** The image ships `llama-server` (llama.cpp, MIT) but no
+  model. The panel downloads one into `/app/data/models` with a SHA-256 check:
+  Qwen3-VL 4B Instruct Q4_K_M (Apache-2.0, about 3.3 GB, about 6 GB of RAM) or the
+  lighter Qwen3-VL 2B (about 1.9 GB, about 4 GB of RAM). Your own `*.gguf` plus
+  `mmproj*.gguf` files work too.
+- **Fallback.** Tesseract always reads first. Without a key, a model or internet,
+  receipts are read exactly as before.
+- **Keys.** API keys are encrypted (AES-256-GCM) and only shown as `••••abcd`; only
+  administrators can change engine settings.
+- **Privacy.** When photos may go to an external service, the scan screen names it.
+  Each user can switch on **Settings → Sharing → Read my receipts only locally**.
+- **Unconfirmed amounts.** Rows whose amount is neither printed on the photo nor
+  confirmed by quantity × unit price are marked in red in the preview.
+- **Model server elsewhere.** Use `host.docker.internal` (with
+  `extra_hosts: ["host.docker.internal:host-gateway"]`) for a server on the Docker
+  host. See the [Docker guide](docs/docker/README.md#receipt-reading-engines-optional)
+  for memory limits and platform notes.
+
+Measured with the built-in reader alone on the real receipt fixtures in
+`src/lib/receipts/fixtures` (`npx vitest run src/lib/receipts/benchmark.test.ts`):
+
+| Photo | Items | Amounts | Total | Adds up | Store | Date |
+| --- | --- | --- | --- | --- | --- | --- |
+| Leclerc | 17/17 | 15/17 | yes | yes | yes | – |
+| Leclerc, full resolution | 17/17 | 15/17 | yes | no | yes | – |
+| ARAVIE | 20/22 | 13/22 | yes | no | yes | – |
+| ARAVIE, full resolution | 22/22 | 18/22 | yes | no | yes | – |
+| ARAVIE, creased | 15/22 | 11/22 | no | no | yes | – |
+| Castorama | 3/3 | 3/3 | yes | yes | yes | yes |
+| Les Jardins de Kervi, creased | 9/9 | 6/9 | yes | no | yes | yes |
+
+A receipt that does not add up is held in the preview until the user confirms it,
+and is the case the AI engines are meant for (mode *Only when needed*).
+
+</details>
+
 ## Deployment
 
 The published image currently supports **Linux on Intel/AMD (`amd64`)**. ARM devices are not supported.

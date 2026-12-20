@@ -1610,5 +1610,14 @@
   "receipt_engine_model_none": "Keine Modelldateien.",
   "receipt_engine_audit_model_download_started": "Modell-Download",
   "receipt_engine_audit_model_downloaded": "Modell heruntergeladen",
-  "receipt_engine_audit_model_deleted": "Modelldatei gelöscht"
+  "receipt_engine_audit_model_deleted": "Modelldatei gelöscht",
+  "shopping_scan_external_notice": "Fotos von Kassenbons werden von einem externen Dienst gelesen ({provider}).",
+  "shopping_scan_external_more": "Was bedeutet das?",
+  "shopping_scan_external_explain": "Der Administrator hat einen externen Dienst gewählt, um schwierige Kassenbons genauer zu lesen. Das Foto geht erst nach dem eingebauten Lesen auf diesem Server dorthin, meist nur dann, wenn dieses nicht aufgeht. Der Dienst erhält weder deinen Namen noch deine Einkaufsliste.",
+  "shopping_scan_external_settings": "Du kannst das für deine Kassenbons in den Kontoeinstellungen ausschalten.",
+  "shopping_scan_local_only_notice": "Deine Kassenbons werden nur auf diesem Server gelesen.",
+  "settings_receipts_local_only": "Meine Kassenbons nur lokal lesen",
+  "settings_receipts_local_only_desc": "Fotos deiner Kassenbons gehen nicht an einen externen Dienst (z. B. Azure oder ein KI-Modell in der Cloud), auch wenn der Administrator einen gewählt hat. Das eingebaute Lesen und ein KI-Modell auf dem Server oder im Heimnetz arbeiten weiter.",
+  "shopping_scan_hint_external": "Fotografiere oder wähle einen Kassenbon oder lade eine Kassenbon-E-Mail (.eml, .html). Der App-Server erkennt den Text, und das Foto kann zusätzlich vom unten genannten externen Dienst gelesen werden; die Datei wird nicht gespeichert.",
+  "shopping_scan_hint_pdf_external": "Fotografiere oder wähle einen Kassenbon oder lade einen PDF-E-Bon oder eine Kassenbon-E-Mail (.eml, .html). Der App-Server liest den Text, ohne Links zu öffnen, und das Foto kann zusätzlich vom unten genannten externen Dienst gelesen werden; die Datei wird nicht gespeichert."
 }

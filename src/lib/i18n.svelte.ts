@@ -459,3 +459,7 @@ export function receiptEngineModelDeleteConfirm(name: string): string {
 	void _lang;
 	return m.receipt_engine_model_delete_confirm({ name }, { locale: currentLang() });
 }
+export function shoppingScanExternalNotice(provider: string): string {
+	void _lang;
+	return m.shopping_scan_external_notice({ provider }, { locale: currentLang() });
+}

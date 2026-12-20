@@ -145,6 +145,22 @@ from **both** `.env` and the Compose `environment` section, then redeploy. Remov
 only the `.env` value will fail the example's required-variable check. Keep
 `ADMIN_USERNAME` for [admin password recovery](../../README.md#admin-password-recovery).
 
+## Receipt reading AI model (optional)
+
+The image contains no AI model. An administrator can download one in
+**Settings → Administration → Receipt reading**; it is stored in `/app/data/models`,
+which is `data/models` inside the project folder (for example `/volume1/docker/groly/data/models`) on this system. Copy your own `*.gguf` and `mmproj*.gguf`
+files there and click **Refresh list** to use them instead.
+
+- **RAM:** the default Qwen3-VL 4B model needs about 6 GB of free memory, the 2B
+  model about 4 GB. If you set a memory limit for the container in Container Manager, give at least 6 GB (4 GB for the 2B model); a NAS with 8 GB of RAM or more is recommended for the 4B model.
+- **Model server on the host:** to use Ollama, LM Studio or `llama-server` running
+  on this machine, choose *External OpenAI-compatible model* with
+  `http://host.docker.internal:<port>/v1`. Add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `groly` service in the project YAML.
+
+See the [Docker guide](../docker/README.md#receipt-reading-engines-optional) for
+all four engines and the user opt-out.
+
 ## Updates and backups
 
 Before each update:

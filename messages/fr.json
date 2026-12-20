@@ -1610,5 +1610,14 @@
   "receipt_engine_model_none": "Aucun fichier de modèle.",
   "receipt_engine_audit_model_download_started": "Téléchargement du modèle",
   "receipt_engine_audit_model_downloaded": "Modèle téléchargé",
-  "receipt_engine_audit_model_deleted": "Fichier de modèle supprimé"
+  "receipt_engine_audit_model_deleted": "Fichier de modèle supprimé",
+  "shopping_scan_external_notice": "Les photos de tickets sont lues par un service externe ({provider}).",
+  "shopping_scan_external_more": "Qu’est-ce que cela signifie ?",
+  "shopping_scan_external_explain": "L’administrateur a choisi un service externe pour mieux lire les tickets difficiles. La photo lui est envoyée seulement après la lecture intégrée sur ce serveur, en général uniquement quand celle-ci ne tombe pas juste. Le service ne reçoit ni votre nom ni votre liste de courses.",
+  "shopping_scan_external_settings": "Vous pouvez le désactiver pour vos tickets dans les réglages du compte.",
+  "shopping_scan_local_only_notice": "Vos tickets sont lus uniquement sur ce serveur.",
+  "settings_receipts_local_only": "Lire mes tickets uniquement en local",
+  "settings_receipts_local_only_desc": "Les photos de vos tickets ne seront pas envoyées à un service externe (par ex. Azure ou un modèle d’IA dans le cloud), même si l’administrateur l’a choisi. La lecture intégrée et un modèle d’IA sur le serveur ou dans le réseau domestique continuent de fonctionner.",
+  "shopping_scan_hint_external": "Prenez ou choisissez une photo du ticket, ou chargez un e-mail de ticket (.eml, .html). Le serveur de l’application reconnaît le texte, et la photo peut en plus être lue par le service externe indiqué ci-dessous ; le fichier n’est pas enregistré.",
+  "shopping_scan_hint_pdf_external": "Prenez ou choisissez une photo du ticket, ou chargez un ticket PDF ou un e-mail de ticket (.eml, .html). Le serveur de l’application lit le texte sans ouvrir de liens, et la photo peut en plus être lue par le service externe indiqué ci-dessous ; le fichier n’est pas enregistré."
 }

@@ -44,6 +44,17 @@ There is no automatic downgrade or automatic overwrite of user data. Beta users 
 
 Issue #17 caused local-midnight dates east of UTC to be stored one day early. New plans now use local calendar dates. Old stored dates are deliberately not shifted in bulk: their original device timezone is unknown. Some affected old entries will appear one day earlier; move them to the intended day. Supplement date bounds, caffeine quick logging and PDF filename dates use local dates too.
 
+### Receipt reading engines
+
+The image now contains `llama-server` (about 30 MB) next to Tesseract. Nothing has
+to be configured: receipt reading stays on the built-in engine until an administrator
+chooses another one. After the first admin login after the update, the home page
+offers the one-time receipt-reading setup; the preselected basic engine keeps
+everything as before. Downloaded AI models live in `/app/data/models`. They are not
+part of the automatic pre-upgrade snapshots; an independent backup of the data
+directory includes them, or you can exclude that folder and download the model
+again later.
+
 ### Release verification
 
 Application and migration checks run on branch pushes. A release push runs these checks, builds one image, and tests it on the CI runner in the same workflow. Full verification covers fresh installation, direct upgrade from the current stable image and from the current beta image for beta releases, restart, backup failures, recovery, security, and critical browser flows in Chromium and WebKit. The extended historical upgrade and browser suites remain available for targeted verification. A separate job in that run publishes the tested archive to its version tag and matching channel. It verifies both manifest digests before publishing the GitHub release. A publication retry can resume from the verified archive. Verification-only runs keep the image on the runner.
@@ -85,6 +96,17 @@ Es gibt kein automatisches Downgrade und kein automatisches Überschreiben von N
 ### Ältere Essenspläne
 
 Durch Issue #17 wurden Kalendertage östlich von UTC teilweise einen Tag zu früh gespeichert. Neue Pläne verwenden den lokalen Tag. Vorhandene gespeicherte Daten werden nicht pauschal verschoben, weil die damalige Gerätezeitzone unbekannt ist. Betroffene alte Einträge können einen Tag früher erscheinen und müssen auf den gewünschten Tag verschoben werden. Datumsauswahl für Supplements, Koffein-Schnellerfassung und PDF-Dateinamen verwenden ebenfalls lokale Tage.
+
+### Kassenbon-Lesen
+
+Das Image enthält jetzt neben Tesseract auch `llama-server` (etwa 30 MB). Es muss
+nichts eingestellt werden: Kassenbons werden weiter mit dem eingebauten Verfahren
+gelesen, bis ein Administrator etwas anderes wählt. Nach der ersten Admin-Anmeldung
+nach dem Update bietet die Startseite die einmalige Einrichtung an; der vorgewählte
+Basis-Modus lässt alles wie bisher. Heruntergeladene KI-Modelle liegen in
+`/app/data/models`. Sie gehören nicht zu den automatischen Sicherungen vor dem
+Update; eine unabhängige Sicherung des Datenordners enthält sie, oder dieser Ordner
+wird ausgelassen und das Modell später erneut heruntergeladen.
 
 ### Freigabe
 

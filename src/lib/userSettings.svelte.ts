@@ -120,6 +120,7 @@ let _showAllCheckedItems = $state<boolean>(cache.showAllCheckedItems ?? false);
 let _showFavoriteIndicator = $state<boolean>(cache.showFavoriteIndicator ?? true);
 let _showSupplementTracker = $state<boolean>(cache.showSupplementTracker ?? true);
 let _showRecipes = $state<boolean>(cache.showRecipes ?? true);
+let _receiptsLocalOnly = $state<boolean>(cache.receiptsLocalOnly ?? false);
 let _theme = $state<'system' | 'light' | 'dark'>(cache.theme ?? 'system');
 let _colorScheme = $state<'forest' | 'classic' | 'indigo'>(cache.colorScheme ?? 'forest');
 let _supplementSortOrder = $state<'az' | 'za' | 'freq'>(cache.supplementSortOrder ?? 'az');
@@ -183,6 +184,7 @@ function currentSettings(): UserSettings {
 		showFavoriteIndicator: _showFavoriteIndicator,
 		showSupplementTracker: _showSupplementTracker,
 		showRecipes: _showRecipes,
+		receiptsLocalOnly: _receiptsLocalOnly,
 		supplementSortOrder: _supplementSortOrder,
 		waterTrackerEnabled: _waterTrackerEnabled,
 		waterGoalMl: _waterGoalMl,
@@ -359,6 +361,10 @@ export const userSettings = {
 	get showRecipes() { return _showRecipes; },
 	set showRecipes(v: boolean) { _showRecipes = v; scheduleSave({ showRecipes: v }); },
 
+	// Read my receipts only on this server (default: false)
+	get receiptsLocalOnly() { return _receiptsLocalOnly; },
+	set receiptsLocalOnly(v: boolean) { _receiptsLocalOnly = v; scheduleSave({ receiptsLocalOnly: v }); },
+
 	// Theme
 	get theme() { return _theme; },
 	set theme(v: 'system' | 'light' | 'dark') { _theme = v; scheduleSave({ theme: v }); },
@@ -466,6 +472,7 @@ function applySettings(settings: UserSettings) {
 	_showFavoriteIndicator = settings.showFavoriteIndicator ?? true;
 	_showSupplementTracker = settings.showSupplementTracker ?? true;
 	_showRecipes = settings.showRecipes ?? true;
+	_receiptsLocalOnly = settings.receiptsLocalOnly ?? false;
 	_theme = settings.theme ?? 'system';
 	_colorScheme = settings.colorScheme ?? 'forest';
 	_supplementSortOrder = settings.supplementSortOrder ?? 'az';

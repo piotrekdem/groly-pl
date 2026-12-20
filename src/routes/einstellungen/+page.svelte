@@ -38,7 +38,7 @@
 		const anchors: Record<string, keyof typeof openedGroups> = {
 			'schnellzugriff': 'general', 'general-title': 'general',
 			'visibility-title': 'visibility', 'sharing-title': 'sharing', 'app-icon': 'display', 'display-title': 'display',
-			'kategorien-sortieren': 'shopping', 'shopping-lists-title': 'shopping',
+			'kategorien-sortieren': 'shopping', 'shopping-lists-title': 'shopping', 'paragony-lokalnie': 'sharing',
 			'notifications-location-title': 'notifications', 'account-title': 'account'
 		};
 		const locationRequested = page.url.searchParams.get('expand') === 'location';
@@ -556,6 +556,16 @@
 						<div class="flex justify-center w-16"><input type="checkbox" aria-label={`${item.label} — ${t.settings_sharing_global_aria}`} checked={userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing]?.global === true} onchange={(e) => userSettings.setShoppingSharing({ ...userSettings.shoppingSharing, [item.key]: { ...userSettings.shoppingSharing[item.key as keyof typeof userSettings.shoppingSharing], global: e.currentTarget.checked } })} class="accent-[var(--color-primary)] w-4 h-4" /></div>
 					</div>
 				{/each}
+				<div id="paragony-lokalnie" class="border-t" style="border-color: var(--color-outline-variant)" data-testid="receipts-local-only">
+					<SettingsToggleRow
+						label={t.settings_receipts_local_only}
+						description={t.settings_receipts_local_only_desc}
+						checked={userSettings.receiptsLocalOnly}
+						onchange={() => { userSettings.receiptsLocalOnly = !userSettings.receiptsLocalOnly; }}
+					>
+						{#snippet icon()}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{/snippet}
+					</SettingsToggleRow>
+				</div>
 			</div>
 		</SettingsGroup>
 		<SettingsGroup id="display" label={t.settings_group_display} bind:open={openedGroups.display}>

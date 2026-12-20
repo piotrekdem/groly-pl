@@ -108,6 +108,22 @@ for [password recovery](../../README.md#admin-password-recovery). To enable push
 add the [VAPID variables](../../README.md#push-notifications-optional) under
 `environment` and recreate the application. Keep the same keys across updates.
 
+## Receipt reading AI model (optional)
+
+The image contains no AI model. An administrator can download one in
+**Settings → Administration → Receipt reading**; it is stored in `/app/data/models`,
+which is `/share/Container/groly/data/models` on this system. Copy your own `*.gguf` and `mmproj*.gguf`
+files there and click **Refresh list** to use them instead.
+
+- **RAM:** the default Qwen3-VL 4B model needs about 6 GB of free memory, the 2B
+  model about 4 GB. If you set a memory limit in Container Station, give at least 6 GB (4 GB for the 2B model).
+- **Model server on the host:** to use Ollama, LM Studio or `llama-server` running
+  on this machine, choose *External OpenAI-compatible model* with
+  `http://host.docker.internal:<port>/v1`. Add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `groly` service in the Compose file.
+
+See the [Docker guide](../docker/README.md#receipt-reading-engines-optional) for
+all four engines and the user opt-out.
+
 ## Updates and backups
 
 1. Record the currently running image version or digest.

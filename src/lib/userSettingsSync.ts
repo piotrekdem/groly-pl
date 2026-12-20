@@ -38,6 +38,7 @@ export function sanitizeUserSettingsPatch(value: unknown): UserSettingsPatch | n
 			...(isTimeFormat(initial.timeFormat) ? { timeFormat: initial.timeFormat } : {})
 		};
 	}
+	if (plainValue.receiptsLocalOnly !== undefined && typeof plainValue.receiptsLocalOnly !== 'boolean') return null;
 	if (plainValue.listCategorySettings !== undefined && !isRecord(plainValue.listCategorySettings)) return null;
 	if (plainValue.shortcuts !== undefined) {
 		if (!Array.isArray(plainValue.shortcuts)) return null;

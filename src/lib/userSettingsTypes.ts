@@ -60,6 +60,8 @@ export type UserSettings = {
 	showFavoriteIndicator?: boolean;
 	showSupplementTracker?: boolean;
 	showRecipes?: boolean;
+	/** Never send photos of my receipts to a service outside the home network. */
+	receiptsLocalOnly?: boolean;
 	supplementSortOrder?: 'az' | 'za' | 'freq';
 	waterTrackerEnabled?: boolean;
 	waterGoalMl?: number;

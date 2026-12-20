@@ -106,6 +106,22 @@ For push notifications, add the [VAPID variables](../../README.md#push-notificat
 to the service's Compose `environment` mapping and supply their values, then
 update the stack. Keep the same keys across updates.
 
+## Receipt reading AI model (optional)
+
+The image contains no AI model. An administrator can download one in
+**Settings → Administration → Receipt reading**; it is stored in `/app/data/models`,
+which is `models` inside `GROLY_DATA_DIR` on the Docker host. Copy your own `*.gguf` and `mmproj*.gguf`
+files there and click **Refresh list** to use them instead.
+
+- **RAM:** the default Qwen3-VL 4B model needs about 6 GB of free memory, the 2B
+  model about 4 GB. If the stack sets `mem_limit` or `deploy.resources.limits.memory`, give at least 6 GB (4 GB for the 2B model).
+- **Model server on the host:** to use Ollama, LM Studio or `llama-server` running
+  on this machine, choose *External OpenAI-compatible model* with
+  `http://host.docker.internal:<port>/v1`. Add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `groly` service in the stack.
+
+See the [Docker guide](../docker/README.md#receipt-reading-engines-optional) for
+all four engines and the user opt-out.
+
 ## Updates and backups
 
 1. Record the currently running image version or digest.

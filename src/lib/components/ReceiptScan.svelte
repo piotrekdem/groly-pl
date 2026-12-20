@@ -5,7 +5,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
-		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
@@ -64,6 +64,10 @@
 	let engineTimer: ReturnType<typeof setTimeout> | null = null;
 	let engineToken = 0;
 	let pristine = '';
+	// Whether photos may go to a service outside the home network (the admin's choice),
+	// and whether this user asked to keep their receipts on the server.
+	let engineNotice = $state<{ external: { provider: string } | null; localOnly: boolean } | null>(null);
+	const photosLeave = $derived(Boolean(engineNotice?.external && !engineNotice.localOnly));
 
 	const messages = t as unknown as Record<string, string>;
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
@@ -86,6 +90,17 @@
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
 	onDestroy(() => { engineToken++; if (engineTimer) clearTimeout(engineTimer); });
+
+	onMount(async () => {
+		try {
+			const response = await fetch('/api/shopping-hub/receipts/engine');
+			const body = response.ok ? await response.json() : null;
+			if (body && typeof body === 'object') {
+				const provider = typeof body.external?.provider === 'string' ? body.external.provider : null;
+				engineNotice = { external: provider ? { provider } : null, localOnly: body.localOnly === true };
+			}
+		} catch { /* no line about engines */ }
+	});
 
 	onMount(async () => {
 		try {
@@ -370,8 +385,19 @@
 			{batchRunning && batch ? shoppingBatchProgress(batchDone, batch.length) : phase === 'preparing' ? t.shopping_scan_preparing : phase === 'reading' ? t.shopping_scan_reading : t.shopping_scan_button}
 		</button>
 		<input bind:this={fileInput} class="hidden" type="file" multiple {accept} capture={pdfAvailable || emailAvailable ? undefined : 'environment'} onchange={onFile} aria-label={t.shopping_scan_button}/>
-		<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{ocrAvailable && pdfAvailable ? t.shopping_scan_hint_pdf : ocrAvailable ? t.shopping_scan_hint : pdfAvailable ? t.shopping_scan_hint_pdf_only : emailAvailable ? t.shopping_scan_hint_email_only : t.shopping_scan_unavailable}</p>
+		<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{ocrAvailable && pdfAvailable ? (photosLeave ? t.shopping_scan_hint_pdf_external : t.shopping_scan_hint_pdf) : ocrAvailable ? (photosLeave ? t.shopping_scan_hint_external : t.shopping_scan_hint) : pdfAvailable ? t.shopping_scan_hint_pdf_only : emailAvailable ? t.shopping_scan_hint_email_only : t.shopping_scan_unavailable}</p>
 		{#if available}<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_batch_hint}</p>{/if}
+		{#if ocrAvailable && engineNotice?.external}
+			{#if engineNotice.localOnly}
+				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)" data-testid="scan-local-only">{t.shopping_scan_local_only_notice}</p>
+			{:else}
+				<details class="mt-1 text-xs" style="color: var(--color-on-surface-variant)" data-testid="scan-external-notice">
+					<summary class="cursor-pointer">{shoppingScanExternalNotice(engineNotice.external.provider)} <span style="color: var(--color-primary)">{t.shopping_scan_external_more}</span></summary>
+					<p class="mt-1">{t.shopping_scan_external_explain}</p>
+					<p class="mt-1"><a href="/einstellungen#paragony-lokalnie" style="color: var(--color-primary)">{t.shopping_scan_external_settings}</a></p>
+				</details>
+			{/if}
+		{/if}
 		{#if error}<p class="mt-2 text-sm" role="alert" style="color: var(--color-error)">{error}</p>{/if}
 		{#if batch && report}
 			<div class="mt-3 space-y-2" aria-live="polite">
