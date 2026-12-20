@@ -3,6 +3,7 @@
 // poll the `Operation-Location` address, which must stay on the configured host and
 // port. HTTP 429 (free tier limit) is a failure like any other: the scan keeps the
 // built-in reading. Field confidence becomes the row confidence.
+import { findReceiptNumber } from '#lib/receipts/detect';
 import type { SecretBox } from '#lib/server/secretBox';
 import { failureOf, statusFailure } from './engineErrors';
 import { engineRequest, sameEngineOrigin, type EnginePolicy } from './network';
@@ -167,8 +168,22 @@ export function mapAzureReceipt(result: unknown): unknown {
 		items,
 		total: amountOf(fields.Total),
 		itemCount: null,
-		subtotalHT: amountOf(fields.Subtotal)
+		subtotalHT: amountOf(fields.Subtotal),
+		receiptNumber: azureReceiptNumber(result, fields)
 	};
+}
+
+/**
+ * The receipt number: a field Azure may give (ReceiptNumber, TransactionId), else
+ * the line of the raw text the built-in parser recognises ("Ticket 0325",
+ * "TRANS-NO 4711", "Beleg-Nr. 12", "Receipt # 88"). Checked by the validator.
+ */
+function azureReceiptNumber(result: unknown, fields: Record<string, Field>): string | null {
+	const field = textOf(fields.ReceiptNumber) ?? textOf(fields.TransactionId);
+	if (field) return field;
+	const content = (result as { analyzeResult?: { content?: unknown } }).analyzeResult?.content;
+	if (typeof content !== 'string' || !content) return null;
+	return findReceiptNumber(content.split(/\r?\n/u).map(text => ({ text, confidence: 100 })));
 }
 
 function base64(bytes: Uint8Array): string {

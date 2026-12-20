@@ -4,7 +4,7 @@
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
 	import { onDestroy, onMount } from 'svelte';
 	import {
-		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
+		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSimilarMatched, shoppingScanSuggest, shoppingScanDeposit,
 		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
@@ -13,7 +13,7 @@
 	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
 		NEW_PRODUCT, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
-		type EditableReceipt, type ScanResponse, type StoredReceipt
+		type DuplicateField, type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
 	import { engineDecision, fallbackReason, jobProgress, type EngineJobBody, type EngineJobProgress, type EngineQuality } from '#lib/receipts/engineJob';
@@ -82,6 +82,14 @@
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
 	const sortedProducts = $derived([...products].sort((a, b) => a.label.localeCompare(b.label, currentLang())));
 	const similar = $derived(receipt ? similarReceipts(receipt, receipts) : []);
+	const MATCH_LABELS: Record<DuplicateField, () => string> = {
+		receiptNumber: () => t.shopping_scan_match_receipt_number,
+		date: () => t.shopping_scan_match_date,
+		time: () => t.shopping_scan_match_time,
+		count: () => t.shopping_scan_match_count,
+		total: () => t.shopping_scan_match_total
+	};
+	const matchLabel = (field: DuplicateField) => MATCH_LABELS[field]();
 	const itemsTotal = $derived(receipt ? editableTotal(receipt) : 0);
 	const itemsCount = $derived(receipt ? editableCount(receipt) : { lines: 0, pieces: 0 });
 	const gate = $derived(receipt ? saveGate(receipt) : null);
@@ -512,13 +520,14 @@
 		</div>
 		{#if otherCurrency}<p class="text-xs" role="status" style="color: #b45309">{shoppingScanCurrencyOther(otherCurrency)}</p>{/if}
 		<div class="grid grid-cols-2 gap-2">
-			<div><label class="mb-1 block text-xs font-medium" for="scan-date">{t.shopping_hub_purchase_date}</label><input id="scan-date" class="scan-input" type="date" bind:value={receipt.date} required/></div>
-			<div><label class="mb-1 block text-xs font-medium" for="scan-time">{t.shopping_hub_purchase_time}</label><input id="scan-time" class="scan-input" type="time" bind:value={receipt.time}/></div>
+			<div><label class="mb-1 block text-xs font-medium" for="scan-date">{t.shopping_hub_purchase_date}</label><input id="scan-date" class="scan-input" type="date" bind:value={receipt.date} oninput={() => { if (receipt) receipt.dateGuessed = false; }} required/></div>
+			<div><label class="mb-1 block text-xs font-medium" for="scan-time">{t.shopping_hub_purchase_time}</label><input id="scan-time" class="scan-input" type="time" bind:value={receipt.time} oninput={() => { if (receipt) receipt.timeGuessed = false; }}/></div>
 		</div>
 		<div><label class="mb-1 block text-xs font-medium" for="scan-number">{t.shopping_scan_receipt_number}</label><input id="scan-number" class="scan-input" bind:value={receipt.receiptNumber} maxlength="64"/></div>
 		{#each similar as match (match.id)}
 			<p class="rounded-xl p-3 text-xs" role="status" style="background: color-mix(in srgb, #d97706 12%, transparent)">
 				{shoppingScanSimilar(displayDate(new Date(match.purchasedAt), { day: 'numeric', month: 'short', year: 'numeric' }, currentLang()), match.storeName ?? '—', match.total === null ? '—' : money(match.total, match.currency))}
+				<span class="mt-1 block font-medium" data-testid="scan-similar-fields">{shoppingScanSimilarMatched(match.matched.map(field => matchLabel(field)).join(', '))}</span>
 			</p>
 		{/each}
 

@@ -4,7 +4,7 @@
 // at once only when its draft is complete and consistent; anything doubtful is
 // kept as a draft for the person to check in the normal preview.
 
-import { countDiffers, editableTotal, savePayload, similarReceipts, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
+import { countDiffers, editableTotal, savePayload, sameSavedReceipt, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
 
 /** More files than this in one go are refused before anything is read. */
 export const MAX_BATCH_FILES = 20;
@@ -46,10 +46,10 @@ export type BatchDeps<F> = {
 
 /**
  * A receipt the user already has: by receipt number, store and day when both
- * carry a number, otherwise by store, day and total (see `similarReceipts`).
+ * carry a number, otherwise by store, day and total (see `sameSavedReceipt`).
  */
 export function duplicateOf(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt | null {
-	return similarReceipts(receipt, stored)[0] ?? null;
+	return sameSavedReceipt(receipt, stored);
 }
 
 /** Why a draft should be looked at before it is saved, or null when it can be saved as read. */

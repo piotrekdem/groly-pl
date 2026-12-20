@@ -68,6 +68,7 @@
 	let receiptEditDate = $state('');
 	let receiptEditTime = $state('');
 	let receiptEditLines = $state('');
+	let receiptEditNumber = $state('');
 	let receiptSearch = $state('');
 	let receiptRange = $state('all');
 	let productRange = $state('30');
@@ -558,6 +559,7 @@
 		const purchased = new Date(receipt.purchasedAt);
 		receiptEditDate = localDate(purchased);
 		receiptEditTime = localTime(purchased);
+		receiptEditNumber = receipt.receiptNumber ?? '';
 		receiptEditLines = receipt.items.map(item => `${item.productName ?? t.shopping_unknown_product}; ${String(item.price).replace('.', ',')}; ${String(item.quantity).replace('.', ',')}; ${item.unit ?? ''}`).join('\n');
 		error = ''; notice = '';
 	}
@@ -575,7 +577,7 @@
 		try {
 			const response = await fetch(`/api/shopping-hub/receipts/${editingReceiptId}`, {
 				method: 'PUT', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), currency: receiptEditCurrency, items })
+				body: JSON.stringify({ storeName: receiptEditStoreName, purchasedAt: new Date(`${receiptEditDate}T${receiptEditTime}`).getTime(), currency: receiptEditCurrency, receiptNumber: receiptEditNumber.trim() || null, items })
 			});
 			const result = await response.json();
 			if (!response.ok) throw apiFailure(result);
@@ -765,7 +767,7 @@
 			{#if error}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
 			{#if notice}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
-				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (t.shopping_hub_shopping)}</h2>
+				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (t.shopping_hub_shopping)}</h2>{#if selectedReceipt.receiptNumber}<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)" data-testid="receipt-number">{t.shopping_scan_receipt_number}: <span class="font-mono">{selectedReceipt.receiptNumber}</span></p>{/if}
 				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {t.shopping_hub_items}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total, selectedReceipt.currency)}</strong></div>
 					<div class="flex shrink-0 gap-2">
 						<button class="rounded-xl px-3 py-2 text-sm font-semibold" style="background: var(--color-primary); color: var(--color-on-primary)" onclick={() => beginReceiptEdit(selectedReceipt)}>{t.shopping_hub_edit_receipt}</button>
@@ -787,6 +789,7 @@
 					<h3 class="font-semibold">{t.shopping_hub_edit_receipt_details}</h3>
 					<div class="grid grid-cols-[1fr_6rem] gap-2"><input class="hub-input" aria-label={t.shopping_hub_store} placeholder={t.shopping_hub_store} bind:value={receiptEditStoreName}/><select id="edit-receipt-currency" class="hub-input" aria-label={t.shopping_currency_label} bind:value={receiptEditCurrency}>{#each SHOPPING_CURRENCIES as code}<option value={code}>{code}</option>{/each}</select></div>
 					<div class="grid grid-cols-2 gap-2"><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-date">{t.shopping_hub_purchase_date}</label><input id="edit-receipt-date" class="hub-input" type="date" bind:value={receiptEditDate} required/></div><div><label class="mb-1 block text-xs font-medium" for="edit-receipt-time">{t.shopping_hub_time}</label><input id="edit-receipt-time" class="hub-input" type="time" bind:value={receiptEditTime} required/></div></div>
+					<div><label class="mb-1 block text-xs font-medium" for="edit-receipt-number">{t.shopping_scan_receipt_number}</label><input id="edit-receipt-number" class="hub-input" bind:value={receiptEditNumber} maxlength="64" autocomplete="off"/></div>
 					<label class="block text-xs font-medium" for="edit-receipt-lines">{t.shopping_hub_items_put_the_price_at_the}</label>
 					<textarea id="edit-receipt-lines" class="hub-input min-h-40 resize-y" bind:value={receiptEditLines} required></textarea>
 					{#if receiptEditPriceWarnings.length}

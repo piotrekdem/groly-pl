@@ -151,7 +151,7 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 		storeName: ocr.storeChain ? ocr.storeName : extraction.storeName ?? ocr.storeName,
 		storeChain: ocr.storeChain,
 		purchasedAt,
-		receiptNumber: ocr.receiptNumber,
+		receiptNumber: ocr.receiptNumber ?? extraction.receiptNumber,
 		items,
 		total,
 		deposit,

@@ -126,6 +126,15 @@ describe('Azure Document Intelligence adapter', () => {
 		expect(validateExtraction(mapAzureReceipt(answer([hache])))!.items[0].confidence).toBe(96);
 	});
 
+	it('maps the receipt number from a field or from the raw text, never a card number', () => {
+		const answer = (content: string, fields: Record<string, unknown> = {}) => ({ analyzeResult: { content, documents: [{ fields: { Items: { valueArray: [] }, ...fields } }] } });
+		const number = (value: unknown) => validateExtraction(mapAzureReceipt(value))!.receiptNumber;
+		expect(number(answer('LECLERC\nTicket 0325 Caisse 002 le 05/12/2026\nTotal 5,46'))).toBe('0325');
+		expect(number(answer('REWE\nBeleg-Nr. 4711\nSUMME 3,10'))).toBe('4711');
+		expect(number(answer('', { TransactionId: { valueString: 'TRANS-NO 88' } }))).toBe('TRANS-NO 88');
+		expect(number(answer('CARTE **** **** **** 1234\nTOTAL 3,10'))).toBeNull();
+	});
+
 	it('adds a product line Azure left out of Items when the items fall short of Total (HACHE 20.18)', () => {
 		const content = ['E.Leclerc', 'MERGUEZ TRAD 9.09', 'HACHE 20.18', 'PAIN 1.20', 'TVA 5.5% 1.10', 'Total 3 articles 30.47', 'CB 30.47'].join('\n');
 		const offsetOf = (text: string) => content.indexOf(text);

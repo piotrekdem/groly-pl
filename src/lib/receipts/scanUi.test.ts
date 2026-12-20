@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exifOrientation, jpegSize, orientationTransform, rowCrop, targetSize, toGrayscale } from './imagePrep';
 import {
-	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts,
+	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts, duplicateFields, sameSavedReceipt,
 	type ScanResponse
 } from './scanDraft';
 import { parseReceiptQr } from './qr';
@@ -171,31 +171,80 @@ describe('scan preview', () => {
 		}
 	});
 
-	it('warns about a similar receipt already saved (same store, day and total)', () => {
-		const receipt = editableFromScan(scan, [], 'EUR');
-		const at = new Date('2026-12-18T10:00').getTime();
+	it('warns about a saved receipt of the same store matching 3 of date, time, count and total, naming the fields', () => {
+		// Biedronka, 2026-12-18 19:22, 2 lines (2 pieces), 10,48 PLN, no number on either side here.
+		const receipt = { ...editableFromScan(scan, [], 'EUR'), receiptNumber: '' };
+		const at = (time: string, day = '2026-12-18') => new Date(`${day}T${time}`).getTime();
+		const lines = [{ quantity: 1, unit: null }, { quantity: 1.234, unit: 'kg' }];
 		const stored = [
-			{ id: 'same', storeName: 'BIEDRONKA', purchasedAt: at, total: 10.48, currency: 'PLN' },
-			{ id: 'other-day', storeName: 'Biedronka', purchasedAt: at - 86400000, total: 10.48, currency: 'PLN' },
-			{ id: 'other-total', storeName: 'Biedronka', purchasedAt: at, total: 11, currency: 'PLN' },
-			{ id: 'other-store', storeName: 'Lidl', purchasedAt: at, total: 10.48, currency: 'PLN' }
+			{ id: 'all-four', storeName: 'BIEDRONKA', purchasedAt: at('19:22'), total: 10.48, currency: 'PLN', itemCount: 2, items: lines },
+			{ id: 'time-4-min', storeName: 'Biedronka', purchasedAt: at('19:26'), total: 10.48, currency: 'PLN', itemCount: 5 },
+			{ id: 'other-day', storeName: 'Biedronka', purchasedAt: at('19:22', '2026-12-17'), total: 10.48, currency: 'PLN', itemCount: 2 },
+			{ id: 'two-only', storeName: 'Biedronka', purchasedAt: at('10:00'), total: 10.48, currency: 'PLN', itemCount: 7 },
+			{ id: 'other-store', storeName: 'Lidl', purchasedAt: at('19:22'), total: 10.48, currency: 'PLN', itemCount: 2 }
 		];
-		expect(similarReceipts(receipt, stored).map(entry => entry.id)).toEqual(['same']);
+		const found = similarReceipts(receipt, stored);
+		expect(found.map(entry => [entry.id, entry.matched])).toEqual([
+			['all-four', ['date', 'time', 'count', 'total']],
+			['time-4-min', ['date', 'time', 'total']],
+			['other-day', ['time', 'count', 'total']]
+		]);
+		// Live: an edit of the total in the preview changes the result.
+		receipt.total = 12;
+		receipt.lines[0].unitPrice = '9,51';
+		expect(similarReceipts(receipt, stored).map(entry => entry.id)).toEqual(['all-four']);
 	});
 
-	it('compares receipt numbers when both receipts have one, on the same day and in the same store', () => {
+	it('counts pieces as well as lines and accepts the printed total or the sum of the lines', () => {
+		const receipt = { ...editableFromScan(scan, [], 'EUR'), receiptNumber: '' };
+		const at = new Date('2026-12-18T19:22').getTime();
+		// 1 line saved (2 pieces of one product) against 2 lines of 1 piece each: the pieces match.
+		const byPieces = { id: 'pieces', storeName: 'Biedronka', purchasedAt: at, total: 99, currency: 'PLN', itemCount: 1, items: [{ quantity: 2, unit: null }] };
+		expect(duplicateFields(receipt, byPieces)).toEqual(['date', 'time', 'count']);
+		expect(duplicateFields(receipt, { ...byPieces, items: [{ quantity: 3, unit: null }] })).toEqual(['date', 'time']);
+		// The printed total is 10,48; a saved total of 10,49 is within 0,01.
+		expect(duplicateFields(receipt, { id: 'x', storeName: null, purchasedAt: at, total: 10.49, currency: 'PLN' })).toEqual(['date', 'time', 'total']);
+		expect(duplicateFields(receipt, { id: 'x', storeName: null, purchasedAt: at, total: 10.48, currency: 'EUR' })).toEqual(['date', 'time']);
+	});
+
+	it('looks ±2 days around a date that was not read and ignores a time that was not read', () => {
+		const noDate = editableFromScan({ ...scan, draft: { ...scan.draft, purchasedAt: null, receiptNumber: null } }, [], 'EUR', new Date('2026-12-20T09:00'));
+		expect([noDate.date, noDate.time, noDate.dateGuessed, noDate.timeGuessed]).toEqual(['2026-12-20', '12:00', true, true]);
+		const at = (day: string) => new Date(`${day}T12:01`).getTime();
+		const stored = [
+			{ id: 'two-days-before', storeName: 'Biedronka', purchasedAt: at('2026-12-18'), total: 10.48, currency: 'PLN', itemCount: 2 },
+			{ id: 'three-days-before', storeName: 'Biedronka', purchasedAt: at('2026-12-17'), total: 10.48, currency: 'PLN', itemCount: 2 }
+		];
+		expect(similarReceipts(noDate, stored).map(entry => [entry.id, entry.matched])).toEqual([['two-days-before', ['date', 'count', 'total']]]);
+		// Once the user types the date, only that day counts.
+		expect(similarReceipts({ ...noDate, dateGuessed: false }, stored)).toEqual([]);
+	});
+
+	it('flags the same receipt number in the same store whatever else differs, and never two different numbers', () => {
+		const receipt = editableFromScan(scan, [], 'EUR');
+		const at = new Date('2026-12-18T19:22').getTime();
+		const stored = [
+			{ id: 'same-number', storeName: 'Biedronka', purchasedAt: at - 5 * 86400000, total: 99, currency: 'PLN', receiptNumber: ' 003460 ' },
+			{ id: 'other-number', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3461', itemCount: 2 },
+			{ id: 'same-number-other-store', storeName: 'Lidl', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
+			{ id: 'no-number', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: null }
+		];
+		expect(similarReceipts(receipt, stored).map(entry => [entry.id, entry.matched])).toEqual([
+			['no-number', ['date', 'time', 'total']],
+			['same-number', ['receiptNumber', 'time']]
+		]);
+	});
+
+	it('skips in a multi-file import only the same store and day with the same number, or the same total without numbers', () => {
 		const receipt = editableFromScan(scan, [], 'EUR');
 		const at = new Date('2026-12-18T10:00').getTime();
 		const stored = [
-			{ id: 'same-number', storeName: 'Biedronka', purchasedAt: at, total: 99, currency: 'PLN', receiptNumber: '003460' },
-			{ id: 'same-total-other-number', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3461' },
 			{ id: 'same-number-other-day', storeName: 'Biedronka', purchasedAt: at - 86400000, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
-			{ id: 'same-number-other-store', storeName: 'Lidl', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
-			{ id: 'no-number-fallback', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: null }
+			{ id: 'same-number', storeName: 'Biedronka', purchasedAt: at, total: 99, currency: 'PLN', receiptNumber: '003460' }
 		];
-		expect(similarReceipts(receipt, stored).map(entry => entry.id)).toEqual(['same-number', 'no-number-fallback']);
-		// Without a number on the scanned receipt, store + day + total decide.
-		expect(similarReceipts({ ...receipt, receiptNumber: ' ' }, stored).map(entry => entry.id)).toEqual(['same-total-other-number', 'no-number-fallback']);
+		expect(sameSavedReceipt(receipt, stored)?.id).toBe('same-number');
+		expect(sameSavedReceipt({ ...receipt, receiptNumber: '' }, [{ id: 'total', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN' }])?.id).toBe('total');
+		expect(sameSavedReceipt(receipt, [{ id: 'other', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3461' }])).toBeNull();
 	});
 
 	it('normalises receipt numbers for the comparison', () => {

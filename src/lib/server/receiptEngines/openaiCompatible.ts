@@ -22,14 +22,14 @@ export const OPENAI_PRESET_DEFAULTS: Record<OpenAiPreset, { baseUrl: string | nu
 };
 
 const INSTRUCTIONS: Record<ReceiptLanguage, string> = {
-	pl: 'Odczytaj paragon ze zdjęcia. Przepisz każdą pozycję dokładnie tak, jak jest wydrukowana: nazwę, ilość, cenę jednostkową, kwotę i rabat. Nie wymyślaj pozycji ani kwot, których nie widać. Odpowiedz wyłącznie obiektem JSON zgodnym ze schematem.',
-	fr: 'Lis le ticket de caisse sur la photo. Recopie chaque article exactement comme il est imprimé : nom, quantité, prix unitaire, montant et remise. N’invente aucun article ni montant invisible. Réponds uniquement par un objet JSON conforme au schéma.',
-	de: 'Lies den Kassenbon auf dem Foto. Übernimm jede Position genau wie gedruckt: Name, Menge, Einzelpreis, Betrag und Rabatt. Erfinde keine Positionen oder Beträge, die nicht zu sehen sind. Antworte nur mit einem JSON-Objekt nach dem Schema.',
-	en: 'Read the receipt in the photo. Copy every item exactly as printed: name, quantity, unit price, amount and discount. Do not invent items or amounts that are not visible. Answer with a JSON object that follows the schema, and nothing else.'
+	pl: 'Odczytaj paragon ze zdjęcia. Przepisz każdą pozycję dokładnie tak, jak jest wydrukowana: nazwę, ilość, cenę jednostkową, kwotę i rabat. Nie wymyślaj pozycji ani kwot, których nie widać. Podaj też numer paragonu (receiptNumber), np. z linii „Nr paragonu”, „Ticket”, „TRANS-NO”, „Beleg-Nr.” lub „Receipt #”, ale nigdy numer karty, telefonu ani NIP; gdy go nie ma, null. Odpowiedz wyłącznie obiektem JSON zgodnym ze schematem.',
+	fr: 'Lis le ticket de caisse sur la photo. Recopie chaque article exactement comme il est imprimé : nom, quantité, prix unitaire, montant et remise. N’invente aucun article ni montant invisible. Donne aussi le numéro du ticket (receiptNumber), par exemple d’une ligne « Ticket », « TRANS-NO », « Beleg-Nr. » ou « Receipt # », jamais un numéro de carte, de téléphone ou de SIRET ; null s’il n’y en a pas. Réponds uniquement par un objet JSON conforme au schéma.',
+	de: 'Lies den Kassenbon auf dem Foto. Übernimm jede Position genau wie gedruckt: Name, Menge, Einzelpreis, Betrag und Rabatt. Erfinde keine Positionen oder Beträge, die nicht zu sehen sind. Gib auch die Belegnummer an (receiptNumber), etwa aus einer Zeile „Beleg-Nr.“, „Bon-Nr.“, „TRANS-NO“, „Ticket“ oder „Receipt #“, nie eine Karten-, Telefon- oder Steuernummer; null, wenn keine da ist. Antworte nur mit einem JSON-Objekt nach dem Schema.',
+	en: 'Read the receipt in the photo. Copy every item exactly as printed: name, quantity, unit price, amount and discount. Do not invent items or amounts that are not visible. Also give the receipt number (receiptNumber), e.g. from a line "Receipt #", "Ticket", "TRANS-NO" or "Beleg-Nr.", never a card, phone or tax number; null when there is none. Answer with a JSON object that follows the schema, and nothing else.'
 };
 
 /** The JSON shape spelled out, for servers that ignore `response_format`. */
-const SHAPE = 'JSON: {"storeName":string|null,"purchasedAt":"YYYY-MM-DDTHH:MM"|null,"currency":"EUR"|"PLN"|...|null,"items":[{"name":string,"code":string|null,"quantity":number,"unit":"kg"|null,"unitPrice":number|null,"amount":number,"discount":number,"vat":string|null,"confidence":number|null}],"total":number|null,"itemCount":integer|null,"subtotalHT":number|null}';
+const SHAPE = 'JSON: {"storeName":string|null,"purchasedAt":"YYYY-MM-DDTHH:MM"|null,"currency":"EUR"|"PLN"|...|null,"items":[{"name":string,"code":string|null,"quantity":number,"unit":"kg"|null,"unitPrice":number|null,"amount":number,"discount":number,"vat":string|null,"confidence":number|null}],"total":number|null,"itemCount":integer|null,"subtotalHT":number|null,"receiptNumber":string|null}';
 
 export type OpenAiTarget = { baseUrl: string; model: string; key: string | null; policy: EnginePolicy };
 

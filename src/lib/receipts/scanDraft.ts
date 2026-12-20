@@ -68,6 +68,10 @@ export type EditableReceipt = {
 	printedCount?: PrintedCount | null;
 	/** Layout of the scanned photo, learnt for its store once the receipt adds up. */
 	layout?: ScanLayout | null;
+	/** The date was not read: today was filled in (duplicates are looked for ±2 days around it). */
+	dateGuessed?: boolean;
+	/** The time was not read: 12:00 was filled in (not compared with saved receipts). */
+	timeGuessed?: boolean;
 };
 
 const decimal = (value: number) => String(value).replace('.', ',');
@@ -126,6 +130,8 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 	return {
 		storeName: draft.storeName ?? (link?.kind === 'store_link' ? link.storeChain ?? '' : ''),
 		date, time,
+		dateGuessed: !purchasedAt,
+		timeGuessed: !(purchasedAt && purchasedAt.length > 10),
 		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
 		detectedCurrency,
 		currency,
@@ -310,7 +316,11 @@ export function newClientRequestId(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export type StoredReceipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null };
+export type StoredReceipt = {
+	id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null;
+	/** Lines saved for the receipt, and the lines themselves for their pieces (both optional). */
+	itemCount?: number; items?: Array<{ quantity?: number; unit?: string | null; [field: string]: unknown }>;
+};
 
 const storeKey = (value: string | null) => (value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -318,24 +328,81 @@ const storeKey = (value: string | null) => (value ?? '').normalize('NFKD').repla
 export const receiptNumberKey = (value: string | null | undefined) =>
 	(value ?? '').normalize('NFKC').toLocaleUpperCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/^0+(?=\p{N})/u, '');
 
+const pad2 = (value: number) => String(value).padStart(2, '0');
+const localDay = (at: Date) => `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`;
+const dayNumber = (day: string) => Math.round(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000);
+const minuteOfDay = (time: string) => /^\d{2}:\d{2}/u.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null;
+
+/** What a saved receipt shares with the one in the preview. */
+export type DuplicateField = 'receiptNumber' | 'date' | 'time' | 'count' | 'total';
+export type SimilarReceipt = StoredReceipt & { matched: DuplicateField[] };
+
+/** Days around a guessed date (today filled in) and minutes around a read time that still count as the same. */
+export const DUPLICATE_DAY_WINDOW = 2;
+export const DUPLICATE_MINUTE_WINDOW = 5;
+
+/** The fields of a saved receipt that match the preview (the store is checked apart). */
+export function duplicateFields(receipt: EditableReceipt, candidate: StoredReceipt): DuplicateField[] {
+	const matched: DuplicateField[] = [];
+	const number = receiptNumberKey(receipt.receiptNumber);
+	const candidateNumber = receiptNumberKey(candidate.receiptNumber);
+	if (number && candidateNumber && number === candidateNumber) matched.push('receiptNumber');
+	const at = new Date(candidate.purchasedAt);
+	if (/^\d{4}-\d{2}-\d{2}$/u.test(receipt.date)) {
+		const days = Math.abs(dayNumber(localDay(at)) - dayNumber(receipt.date));
+		if (days === 0 || (receipt.dateGuessed && days <= DUPLICATE_DAY_WINDOW)) matched.push('date');
+	}
+	const minute = receipt.timeGuessed ? null : minuteOfDay(receipt.time);
+	if (minute !== null) {
+		const gap = Math.abs(at.getHours() * 60 + at.getMinutes() - minute);
+		if (Math.min(gap, 1440 - gap) <= DUPLICATE_MINUTE_WINDOW) matched.push('time');
+	}
+	const { lines, pieces } = editableCount(receipt);
+	const candidatePieces = candidate.items ? piecesOf(candidate.items.map(item => ({ quantity: item.quantity ?? 1, unit: item.unit === 'kg' ? 'kg' as const : null }))) : null;
+	if (lines > 0 && ((candidate.itemCount !== undefined && candidate.itemCount === lines) || (candidatePieces !== null && candidatePieces === pieces))) matched.push('count');
+	const totals = [receipt.total, receipt.lines.length ? editableTotal(receipt) : null].filter((value): value is number => value !== null);
+	if (candidate.total !== null && candidate.currency === receipt.currency && totals.some(value => Math.abs(value - candidate.total!) <= 0.01 + 1e-9)) matched.push('total');
+	return matched;
+}
+
 /**
- * Receipts the user already saved that look like this one. When both carry a
- * receipt number, the number decides together with the store and the day
- * (short ticket numbers repeat across days and shops), whatever the totals:
- * two equal purchases on one day with different numbers are not duplicates.
- * Without a number on either side: the same store, the same day and the same
- * total. Shown as a warning before saving; it never blocks the save.
+ * Saved receipts that look like the one in the preview, compared live (after an AI
+ * engine replaced the draft and after every edit), only within the same store
+ * (a store missing on either side does not rule it out):
+ * - the same receipt number (spaces, separators and case aside), or
+ * - at least 3 of: the date (±2 days when the date was not read), the time
+ *   (±5 minutes when both are known), the number of lines or pieces, the total
+ *   (printed or the sum of the lines, ±0,01).
+ * Two receipts that both carry a number and the numbers differ are not the same
+ * receipt. Shown as a warning that names the matching fields; it never blocks the save.
  */
-export function similarReceipts(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt[] {
+export function similarReceipts(receipt: EditableReceipt, stored: StoredReceipt[]): SimilarReceipt[] {
+	const store = storeKey(receipt.storeName);
+	const number = receiptNumberKey(receipt.receiptNumber);
+	return stored.flatMap(candidate => {
+		if (store && candidate.storeName && storeKey(candidate.storeName) !== store) return [];
+		const candidateNumber = receiptNumberKey(candidate.receiptNumber);
+		if (number && candidateNumber && number !== candidateNumber) return [];
+		const matched = duplicateFields(receipt, candidate);
+		const others = matched.filter(field => field !== 'receiptNumber').length;
+		return matched.includes('receiptNumber') || others >= 3 ? [{ ...candidate, matched }] : [];
+	}).sort((a, b) => b.matched.length - a.matched.length);
+}
+
+/**
+ * The receipt a multi-file import skips as already saved (stricter than the warning,
+ * because nobody looks at it): the same store and day with the same receipt number
+ * when both carry one, otherwise the same store, day and total.
+ */
+export function sameSavedReceipt(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt | null {
 	const total = receipt.total ?? editableTotal(receipt);
 	const store = storeKey(receipt.storeName);
 	const number = receiptNumberKey(receipt.receiptNumber);
-	return stored.filter(candidate => {
+	return stored.find(candidate => {
 		const sameStore = !store || !candidate.storeName || storeKey(candidate.storeName) === store;
-		const day = new Date(candidate.purchasedAt);
-		const sameDay = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` === receipt.date;
+		const sameDay = localDay(new Date(candidate.purchasedAt)) === receipt.date;
 		const candidateNumber = receiptNumberKey(candidate.receiptNumber);
 		if (number && candidateNumber) return sameDay && sameStore && number === candidateNumber;
 		return sameDay && sameStore && candidate.total !== null && Math.abs(candidate.total - total) < 0.01 && candidate.currency === receipt.currency;
-	});
+	}) ?? null;
 }

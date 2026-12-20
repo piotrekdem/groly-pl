@@ -33,6 +33,8 @@ export type ReceiptExtraction = {
 	itemCount: number | null;
 	/** Net subtotal (HT / netto), when printed. */
 	subtotalHT: number | null;
+	/** Receipt or transaction number ("Ticket 0325", "TRANS-NO 4711", "Beleg-Nr. 12"), never a card or phone number. */
+	receiptNumber: string | null;
 };
 
 export const MAX_ITEMS = 300;
@@ -45,7 +47,7 @@ const nullable = (type: string, extra: Record<string, unknown> = {}) => ({ type:
 export const RECEIPT_EXTRACTION_SCHEMA = {
 	type: 'object',
 	additionalProperties: false,
-	required: ['storeName', 'purchasedAt', 'currency', 'items', 'total', 'itemCount', 'subtotalHT'],
+	required: ['storeName', 'purchasedAt', 'currency', 'items', 'total', 'itemCount', 'subtotalHT', 'receiptNumber'],
 	properties: {
 		storeName: nullable('string', { description: 'Store name as printed at the top' }),
 		purchasedAt: nullable('string', { description: 'Purchase date and time, YYYY-MM-DDTHH:MM or YYYY-MM-DD' }),
@@ -72,7 +74,8 @@ export const RECEIPT_EXTRACTION_SCHEMA = {
 		},
 		total: nullable('number', { description: 'Total paid (gross)' }),
 		itemCount: nullable('integer', { description: 'Number of lines or articles printed on the receipt' }),
-		subtotalHT: nullable('number', { description: 'Net subtotal, when printed' })
+		subtotalHT: nullable('number', { description: 'Net subtotal, when printed' }),
+		receiptNumber: nullable('string', { description: 'Receipt or transaction number as printed (Ticket, TRANS-NO, Beleg-Nr., Receipt #, Nr paragonu); never a card, phone or tax number' })
 	}
 } as const;
 
@@ -112,6 +115,20 @@ function item(value: unknown): ExtractedItem | null {
 }
 
 /**
+ * A receipt number as printed, or null for what is not one: no digit, a masked card
+ * number ("**** 1234", "XXXXXXXX1234"), a phone number ("+33 1 23 45 67 89",
+ * "01 23 45 67 89") or a bare card-length number of 15–19 digits.
+ */
+export function receiptNumberOf(value: unknown): string | null {
+	const clean = text(value, 64);
+	if (!clean || !/\d/u.test(clean)) return null;
+	if (/[*•]|X{3,}/u.test(clean)) return null;
+	if (/^(?:\+\d{1,3}[\s.-]?)?\(?0?\d{1,3}\)?(?:[\s.-]\d{2,4}){3,}$/u.test(clean)) return null;
+	if (/^\d{15,19}$/u.test(clean.replace(/[\s-]/gu, '')) && /[\s-]/u.test(clean)) return null;
+	return clean.replace(/^(?:n[°o]|nr|#)\s*[.:#]?\s*/iu, '').slice(0, 40) || null;
+}
+
+/**
  * Checks an engine answer and turns it into a ReceiptExtraction, or null when it is
  * not one. Lenient where services differ (amounts as "12,34", confidence 0–1 or
  * 0–100, extra fields), strict where a wrong value would mislead (no name or amount
@@ -132,7 +149,8 @@ export function validateExtraction(value: unknown): ReceiptExtraction | null {
 		items,
 		total: money(input.total),
 		itemCount: count,
-		subtotalHT: money(input.subtotalHT)
+		subtotalHT: money(input.subtotalHT),
+		receiptNumber: receiptNumberOf(input.receiptNumber)
 	};
 }
 

@@ -4,17 +4,25 @@ import { RECEIPT_EXTRACTION_SCHEMA, jsonFromText, validateExtraction } from './s
 describe('ReceiptExtraction validator', () => {
 	it('accepts a strict answer and fills the optional fields', () => {
 		const value = validateExtraction({
-			storeName: ' E.Leclerc ', purchasedAt: '2026-12-19T17:15:00', currency: 'eur', total: 7.4, itemCount: 2, subtotalHT: null,
+			storeName: ' E.Leclerc ', purchasedAt: '2026-12-19T17:15:00', currency: 'eur', total: 7.4, itemCount: 2, subtotalHT: null, receiptNumber: ' Ticket 0325 ',
 			items: [{ name: 'Café moulu', code: '3410532200668', quantity: 2, unit: null, unitPrice: 2.5, amount: 5, discount: 0, vat: 'A', confidence: 0.97 },
 				{ name: 'Tomates', quantity: 0.85, unit: 'KG', amount: '2,40', discount: -0.1 }]
 		});
 		expect(value).toEqual({
-			storeName: 'E.Leclerc', purchasedAt: '2026-12-19T17:15', currency: 'EUR', total: 7.4, itemCount: 2, subtotalHT: null,
+			storeName: 'E.Leclerc', purchasedAt: '2026-12-19T17:15', currency: 'EUR', total: 7.4, itemCount: 2, subtotalHT: null, receiptNumber: 'Ticket 0325',
 			items: [
 				{ name: 'Café moulu', code: '3410532200668', quantity: 2, unit: null, unitPrice: 2.5, amount: 5, discount: 0, vat: 'A', confidence: 97 },
 				{ name: 'Tomates', code: null, quantity: 0.85, unit: 'kg', unitPrice: null, amount: 2.4, discount: 0.1, vat: null, confidence: null }
 			]
 		});
+	});
+
+	it('keeps a receipt number and refuses card, phone and digit-less values', () => {
+		const number = (receiptNumber: unknown) => validateExtraction({ items: [], receiptNumber })!.receiptNumber;
+		expect(number('TRANS-NO 4711')).toBe('TRANS-NO 4711');
+		expect(number('Nr 0042/2026')).toBe('0042/2026');
+		expect(number('Beleg-Nr. 12')).toBe('Beleg-Nr. 12');
+		for (const bad of ['**** **** **** 1234', 'XXXXXXXXXXXX1234', '+33 1 23 45 67 89', '01 23 45 67 89', '4970 1012 3456 7890', 'TICKET', '', null, 42]) expect(number(bad)).toBeNull();
 	});
 
 	it('drops lines without a name or an amount and refuses what is not a receipt', () => {

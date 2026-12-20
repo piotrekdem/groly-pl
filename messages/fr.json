@@ -1665,5 +1665,11 @@
   "receipt_engine_help_local_3": "Serveur dans le réseau local : son adresse LAN, par ex. http://192.168.1.20:11434/v1.",
   "receipt_engine_help_local_4": "Choisissez un modèle qui lit les images (vision) et cliquez sur « Tester ».",
   "shopping_scan_row_unconfirmed_arithmetic": "Ce montant ne correspond pas à quantité × prix. Vérifiez-le sur le ticket.",
-  "shopping_scan_row_unconfirmed_low_confidence": "Le moteur a lu ce montant avec une faible confiance. Vérifiez-le sur le ticket."
+  "shopping_scan_row_unconfirmed_low_confidence": "Le moteur a lu ce montant avec une faible confiance. Vérifiez-le sur le ticket.",
+  "shopping_scan_similar_matched": "Correspondance : {fields}.",
+  "shopping_scan_match_receipt_number": "numéro du ticket",
+  "shopping_scan_match_date": "date",
+  "shopping_scan_match_time": "heure",
+  "shopping_scan_match_count": "nombre de lignes ou d’articles",
+  "shopping_scan_match_total": "montant"
 }

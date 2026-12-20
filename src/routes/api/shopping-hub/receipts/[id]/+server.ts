@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { parseShoppingCurrency, sumMoney } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, shoppingError } from '#lib/shoppingErrors';
-import { upsertReceiptLines, validateReceiptBody } from '#lib/server/shoppingReceipts';
+import { RECEIPT_NUMBER_MAX, upsertReceiptLines, validateReceiptBody } from '#lib/server/shoppingReceipts';
 
 function ownReceipt(receiptId: string, userId: string) {
 	return db.select().from(shoppingReceipts)
@@ -43,6 +43,25 @@ export const PUT: RequestHandler = async (event) => {
 		throw failure;
 	}
 	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency });
+};
+
+/**
+ * Changes only the receipt number (sent as a string, or null to clear it); the
+ * lines, prices, store and date stay. Store, date and lines change through PUT,
+ * which rewrites the price observations with them.
+ */
+export const PATCH: RequestHandler = async (event) => {
+	const { error, user } = authGuard(event);
+	if (error) return error;
+	const receiptId = event.params.id;
+	const body = await event.request.json().catch(() => null) as Record<string, unknown> | null;
+	if (!body || typeof body !== 'object' || Array.isArray(body) || body.receiptNumber === undefined) return shoppingError('invalid_receipt', 400);
+	if (body.receiptNumber !== null && (typeof body.receiptNumber !== 'string' || body.receiptNumber.trim().length > RECEIPT_NUMBER_MAX)) return shoppingError('invalid_receipt', 400, { field: 'receiptNumber' });
+	const existing = receiptId ? ownReceipt(receiptId, user!.id) : undefined;
+	if (!existing) return shoppingError('receipt_not_found', 404);
+	const receiptNumber = typeof body.receiptNumber === 'string' ? body.receiptNumber.trim() || null : null;
+	db.update(shoppingReceipts).set({ receiptNumber }).where(and(eq(shoppingReceipts.id, receiptId), eq(shoppingReceipts.userId, user!.id))).run();
+	return Response.json({ ok: true, receiptId, receiptNumber });
 };
 
 // Deletes the receipt with its price observations and snapshots; catalog products stay.

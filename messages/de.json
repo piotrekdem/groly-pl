@@ -1665,5 +1665,11 @@
   "receipt_engine_help_local_3": "Server im Heimnetz: seine LAN-Adresse, z. B. http://192.168.1.20:11434/v1.",
   "receipt_engine_help_local_4": "Wähle ein Modell, das Bilder erkennt (Vision), und klicke auf „Testen“.",
   "shopping_scan_row_unconfirmed_arithmetic": "Dieser Betrag passt nicht zu Menge × Preis. Prüfe ihn auf dem Kassenbon.",
-  "shopping_scan_row_unconfirmed_low_confidence": "Das Verfahren hat diesen Betrag mit geringer Sicherheit gelesen. Prüfe ihn auf dem Kassenbon."
+  "shopping_scan_row_unconfirmed_low_confidence": "Das Verfahren hat diesen Betrag mit geringer Sicherheit gelesen. Prüfe ihn auf dem Kassenbon.",
+  "shopping_scan_similar_matched": "Übereinstimmung: {fields}.",
+  "shopping_scan_match_receipt_number": "Belegnummer",
+  "shopping_scan_match_date": "Datum",
+  "shopping_scan_match_time": "Uhrzeit",
+  "shopping_scan_match_count": "Anzahl der Positionen oder Stück",
+  "shopping_scan_match_total": "Betrag"
 }

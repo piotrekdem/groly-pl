@@ -206,4 +206,16 @@ describe('receipt number', () => {
 		expect(other.status).toBe(404);
 		expect(number()).toBe('4522');
 	});
+
+	it('changes only the number through PATCH, and clears it with null', async () => {
+		const { receiptId } = await (await createReceipt({ receiptNumber: '4521', storeName: 'Lidl', items: [{ name: 'Kawa', price: 5 }] })).json();
+		const row = () => sqlite.prepare('SELECT receipt_number AS n, store_name AS s, total AS t FROM shopping_receipts WHERE id = ?').get(receiptId) as { n: string | null; s: string | null; t: number };
+		expect(await json(await receiptRoute.PATCH(event(session, 'PATCH', { receiptNumber: ' T-0325 ' }, { id: receiptId })))).toMatchObject({ status: 200, receiptNumber: 'T-0325' });
+		expect(row()).toEqual({ n: 'T-0325', s: 'Lidl', t: 5 });
+		expect(await json(await receiptRoute.PATCH(event(session, 'PATCH', { receiptNumber: 'x'.repeat(65) }, { id: receiptId })))).toMatchObject({ status: 400, field: 'receiptNumber' });
+		expect((await receiptRoute.PATCH(event(session, 'PATCH', {}, { id: receiptId }))).status).toBe(400);
+		expect((await receiptRoute.PATCH(event(bob, 'PATCH', { receiptNumber: 'X' }, { id: receiptId }))).status).toBe(404);
+		await receiptRoute.PATCH(event(session, 'PATCH', { receiptNumber: null }, { id: receiptId }));
+		expect(row().n).toBeNull();
+	});
 });

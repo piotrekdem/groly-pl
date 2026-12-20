@@ -1665,5 +1665,11 @@
   "receipt_engine_help_local_3": "Serwer w sieci domowej: jego adres LAN, np. http://192.168.1.20:11434/v1.",
   "receipt_engine_help_local_4": "Wybierz model rozpoznający obrazy (vision) i kliknij „Testuj”.",
   "shopping_scan_row_unconfirmed_arithmetic": "Ta kwota nie zgadza się z ilością × ceną. Sprawdź ją z paragonem.",
-  "shopping_scan_row_unconfirmed_low_confidence": "Silnik odczytał tę kwotę z niską pewnością. Sprawdź ją z paragonem."
+  "shopping_scan_row_unconfirmed_low_confidence": "Silnik odczytał tę kwotę z niską pewnością. Sprawdź ją z paragonem.",
+  "shopping_scan_similar_matched": "Zgadza się: {fields}.",
+  "shopping_scan_match_receipt_number": "numer paragonu",
+  "shopping_scan_match_date": "data",
+  "shopping_scan_match_time": "godzina",
+  "shopping_scan_match_count": "liczba pozycji lub sztuk",
+  "shopping_scan_match_total": "kwota"
 }

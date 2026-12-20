@@ -10,7 +10,7 @@ const ocr = parseReceiptText(OCR_LINES, { country: 'FR', ocr: true });
 const entry = (name: string, amount: number, extra: Partial<ExtractedItem> = {}): ExtractedItem =>
 	({ name, amount, code: null, quantity: 1, unit: null, unitPrice: null, discount: 0, vat: null, confidence: null, ...extra });
 const extraction = (items: ExtractedItem[], extra: Partial<ReceiptExtraction> = {}): ReceiptExtraction =>
-	({ storeName: 'Carrefour Market', purchasedAt: '2026-12-19', currency: 'EUR', items, total: 7.4, itemCount: null, subtotalHT: null, ...extra });
+	({ storeName: 'Carrefour Market', purchasedAt: '2026-12-19', currency: 'EUR', items, total: 7.4, itemCount: null, subtotalHT: null, receiptNumber: null, ...extra });
 
 describe('reconcile an engine reading with the OCR', () => {
 	it('collects the amounts printed on the photo', () => {
@@ -100,6 +100,11 @@ describe('reconcile an engine reading with the OCR', () => {
 		// A quantity x price contradiction stays red even on a closed receipt.
 		const wrong = items.map(item => item.name === 'BEURRE DOUX' ? { ...item, unitPrice: 2.5 } : item);
 		expect(reconcileExtraction(extraction(wrong, { total: 77.65, itemCount: 20 }), tesseract, ocrLines).items.filter(item => item.unconfirmed).map(item => [item.name, item.unconfirmedReason])).toEqual([['BEURRE DOUX', 'arithmetic']]);
+	});
+
+	it('takes the engine receipt number when the OCR found none', () => {
+		expect(ocr.receiptNumber).toBeNull();
+		expect(reconcileExtraction(extraction([entry('CAFE', 3.1)], { receiptNumber: '0325' }), ocr, OCR_LINES).receiptNumber).toBe('0325');
 	});
 
 	it('keeps the total the photo confirms over an invented one', () => {

@@ -487,3 +487,7 @@ export function shoppingScanEngineWorse(items: number, difference: string, ocrIt
 	void _lang;
 	return m.shopping_scan_engine_worse({ items: String(items), difference, ocrItems: String(ocrItems), ocrDifference }, { locale: currentLang() });
 }
+export function shoppingScanSimilarMatched(fields: string): string {
+	void _lang;
+	return m.shopping_scan_similar_matched({ fields }, { locale: currentLang() });
+}
