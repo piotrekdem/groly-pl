@@ -6,7 +6,7 @@ function draft(overrides: Partial<EditableReceipt> & { items?: [string, string][
 	const { items = [['MLEKO 1L', '3,49'], ['CHLEB', '4,99']], ...rest } = overrides;
 	return {
 		storeName: 'Biedronka', date: '2026-12-18', time: '19:22', receiptNumber: '4521', detectedCurrency: 'PLN', currency: 'PLN', source: 'ocr', total: 8.48,
-		lines: items.map(([name, price]) => ({ ...emptyLine(), name, grossPrice: price })),
+		lines: items.map(([name, price]) => ({ ...emptyLine(), name, unitPrice: price })),
 		...rest
 	};
 }

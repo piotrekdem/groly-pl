@@ -61,7 +61,7 @@ describe('price column', () => {
 	it('leaves the price empty in the preview when it could not be read', () => {
 		const item = { name: 'MAIS', quantity: 1, unit: null, unitPrice: null, grossPrice: 0, discount: 0, price: 0, vatCode: null, confidence: 50, lines: [2], lowConfidence: true, priceMissing: true, barcode: null, match: null };
 		const receipt = editableFromScan({ input: 'image', draft: { country: 'FR', language: 'fr', currency: 'EUR', storeName: null, storeChain: null, purchasedAt: null, receiptNumber: null, total: null, itemsTotal: 0, warnings: [], items: [item] } }, [], 'EUR', new Date('2026-12-19T12:00:00'));
-		expect(receipt.lines[0].grossPrice).toBe('');
+		expect(receipt.lines[0].unitPrice).toBe('');
 	});
 
 	it('uses "N x price" under a name to choose its amount', () => {

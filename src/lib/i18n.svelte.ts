@@ -463,3 +463,11 @@ export function shoppingScanExternalNotice(provider: string): string {
 	void _lang;
 	return m.shopping_scan_external_notice({ provider }, { locale: currentLang() });
 }
+export function shoppingScanLineMath(quantity: string, price: string, amount: string): string {
+	void _lang;
+	return m.shopping_scan_line_math({ quantity, price, amount }, { locale: currentLang() });
+}
+export function shoppingScanItemsCount(lines: number, pieces: number): string {
+	void _lang;
+	return m.shopping_scan_items_count({ lines: String(lines), pieces: String(pieces) }, { locale: currentLang() });
+}

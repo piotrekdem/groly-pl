@@ -1272,7 +1272,6 @@
   "shopping_scan_currency_other": "The receipt shows the currency {currency}. It can be saved in PLN or EUR.",
   "shopping_scan_item_name": "Name",
   "shopping_scan_quantity": "Quantity",
-  "shopping_scan_gross_price": "Price before discount",
   "shopping_scan_discount": "Discount",
   "shopping_scan_paid": "Paid: {amount}",
   "shopping_scan_product": "Catalog product",
@@ -1619,5 +1618,8 @@
   "settings_receipts_local_only": "Read my receipts only locally",
   "settings_receipts_local_only_desc": "Photos of your receipts are not sent to an external service (such as Azure or a cloud AI model), even if the administrator chose one. The built-in reading and an AI model on the server or in the home network keep working.",
   "shopping_scan_hint_external": "Take or choose a photo of the receipt, or load a receipt e-mail (.eml, .html). The app server recognises the text, and the photo may also be read by the external service named below; the file is not stored.",
-  "shopping_scan_hint_pdf_external": "Take or choose a photo of the receipt, or load a PDF e-receipt or a receipt e-mail (.eml, .html). The app server reads the text without opening links, and the photo may also be read by the external service named below; the file is not stored."
+  "shopping_scan_hint_pdf_external": "Take or choose a photo of the receipt, or load a PDF e-receipt or a receipt e-mail (.eml, .html). The app server reads the text without opening links, and the photo may also be read by the external service named below; the file is not stored.",
+  "shopping_scan_unit_price": "Unit price",
+  "shopping_scan_line_math": "{quantity} × {price} = {amount}",
+  "shopping_scan_items_count": "Lines: {lines} · pieces: {pieces}"
 }

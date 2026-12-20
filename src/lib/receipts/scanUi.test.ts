@@ -90,9 +90,9 @@ describe('scan preview', () => {
 	it('builds editable lines with gross price, discount, match and low confidence', () => {
 		const receipt = editableFromScan(scan, [], 'EUR');
 		expect(receipt).toMatchObject({ storeName: 'Biedronka', date: '2026-12-18', time: '19:22', receiptNumber: '3460', currency: 'PLN', detectedCurrency: 'PLN', source: 'ocr', total: 10.48 });
-		expect(receipt.lines.map(line => [line.name, line.quantity, line.grossPrice, line.discount, line.productId, line.matchedVia, line.lowConfidence])).toEqual([
+		expect(receipt.lines.map(line => [line.name, line.quantity, line.unitPrice, line.discount, line.productId, line.matchedVia, line.lowConfidence])).toEqual([
 			['MASLO', '1', '7,99', '1,00', 'p-butter', 'alias', false],
-			['ZIEMNIAKI', '1,234', '3,49', '0,00', NEW_PRODUCT, null, true]
+			['ZIEMNIAKI', '1,234', '2,83', '0,00', NEW_PRODUCT, null, true]
 		]);
 		expect(editableTotal(receipt)).toBe(10.48);
 	});
@@ -128,11 +128,11 @@ describe('scan preview', () => {
 	});
 
 	it('validates lines and computes the amount paid', () => {
-		const line = { ...emptyLine(), name: 'Kawa', grossPrice: '24,99', discount: '5' };
+		const line = { ...emptyLine(), name: 'Kawa', unitPrice: '24,99', discount: '5' };
 		expect(lineProblems(line)).toEqual([]);
 		expect(linePaid(line)).toBe(19.99);
 		expect(lineProblems({ ...line, name: ' ', quantity: '0', discount: '30' })).toEqual(['name', 'quantity', 'discount']);
-		expect(lineProblems({ ...line, grossPrice: 'abc' })).toEqual(['price']);
+		expect(lineProblems({ ...line, unitPrice: 'abc' })).toEqual(['price']);
 		expect(parseDecimal('1 234,5')).toBe(1234.5);
 		expect(parseDecimal('-1')).toBeNull();
 	});

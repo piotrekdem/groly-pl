@@ -1272,7 +1272,6 @@
   "shopping_scan_currency_other": "Auf dem Bon wurde die Währung {currency} erkannt. Gespeichert werden kann in PLN oder EUR.",
   "shopping_scan_item_name": "Name",
   "shopping_scan_quantity": "Menge",
-  "shopping_scan_gross_price": "Preis vor Rabatt",
   "shopping_scan_discount": "Rabatt",
   "shopping_scan_paid": "Bezahlt: {amount}",
   "shopping_scan_product": "Produkt im Katalog",
@@ -1619,5 +1618,8 @@
   "settings_receipts_local_only": "Meine Kassenbons nur lokal lesen",
   "settings_receipts_local_only_desc": "Fotos deiner Kassenbons gehen nicht an einen externen Dienst (z. B. Azure oder ein KI-Modell in der Cloud), auch wenn der Administrator einen gewählt hat. Das eingebaute Lesen und ein KI-Modell auf dem Server oder im Heimnetz arbeiten weiter.",
   "shopping_scan_hint_external": "Fotografiere oder wähle einen Kassenbon oder lade eine Kassenbon-E-Mail (.eml, .html). Der App-Server erkennt den Text, und das Foto kann zusätzlich vom unten genannten externen Dienst gelesen werden; die Datei wird nicht gespeichert.",
-  "shopping_scan_hint_pdf_external": "Fotografiere oder wähle einen Kassenbon oder lade einen PDF-E-Bon oder eine Kassenbon-E-Mail (.eml, .html). Der App-Server liest den Text, ohne Links zu öffnen, und das Foto kann zusätzlich vom unten genannten externen Dienst gelesen werden; die Datei wird nicht gespeichert."
+  "shopping_scan_hint_pdf_external": "Fotografiere oder wähle einen Kassenbon oder lade einen PDF-E-Bon oder eine Kassenbon-E-Mail (.eml, .html). Der App-Server liest den Text, ohne Links zu öffnen, und das Foto kann zusätzlich vom unten genannten externen Dienst gelesen werden; die Datei wird nicht gespeichert.",
+  "shopping_scan_unit_price": "Einzelpreis",
+  "shopping_scan_line_math": "{quantity} × {price} = {amount}",
+  "shopping_scan_items_count": "Zeilen: {lines} · Stück: {pieces}"
 }

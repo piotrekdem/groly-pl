@@ -5,14 +5,14 @@
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
-		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
 	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
@@ -74,6 +74,7 @@
 	const sortedProducts = $derived([...products].sort((a, b) => a.label.localeCompare(b.label, currentLang())));
 	const similar = $derived(receipt ? similarReceipts(receipt, receipts) : []);
 	const itemsTotal = $derived(receipt ? editableTotal(receipt) : 0);
+	const itemsCount = $derived(receipt ? editableCount(receipt) : { lines: 0, pieces: 0 });
 	const gate = $derived(receipt ? saveGate(receipt) : null);
 	// A fix that makes the receipt add up drops a pending confirmation.
 	$effect(() => { if (!gate) confirmGate = false; });
@@ -472,11 +473,12 @@
 				{@const problems = showProblems ? lineProblems(line) : []}
 				{@const paid = linePaid(line)}
 				{@const status = lineStatus(line)}
+				{@const gross = lineGross(line)}
 				<li class="scan-line rounded-xl p-3" class:scan-line-ok={status === 'ok'} class:scan-line-low={status === 'check'} class:scan-line-missing={status === 'missing'} class:scan-line-unconfirmed={status === 'unconfirmed'} data-status={status}>
 					{#if status === 'unconfirmed'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)" data-testid="scan-unconfirmed">⚠ {t.shopping_scan_row_unconfirmed}</p>
 					{:else if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
 					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
-					{:else if line.checked}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
+					{:else if line.checked && !lineEdited(line)}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
 					{#if status !== 'ok' && line.suggestion && line.suggestion.name !== line.name}
 						<div class="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="scan-suggestion">
 							<span>{shoppingScanSuggest(line.suggestion.name)}</span>
@@ -488,7 +490,7 @@
 					<input id="scan-name-{line.key}" class="scan-input" class:scan-invalid={problems.includes('name')} bind:value={line.name} maxlength="160"/>
 					<div class="mt-2 grid grid-cols-3 gap-2">
 						<div><label class="mb-1 block text-xs font-medium" for="scan-qty-{line.key}">{t.shopping_scan_quantity}{line.unit ? ` (${line.unit})` : ''}</label><input id="scan-qty-{line.key}" class="scan-input" class:scan-invalid={problems.includes('quantity')} inputmode="decimal" bind:value={line.quantity}/></div>
-						<div><label class="mb-1 block text-xs font-medium" for="scan-gross-{line.key}">{t.shopping_scan_gross_price}</label><input id="scan-gross-{line.key}" class="scan-input" class:scan-invalid={problems.includes('price')} inputmode="decimal" bind:value={line.grossPrice}/></div>
+						<div><label class="mb-1 block text-xs font-medium" for="scan-unit-price-{line.key}">{t.shopping_scan_unit_price}{line.unit ? ` / ${line.unit}` : ''}</label><input id="scan-unit-price-{line.key}" class="scan-input" class:scan-invalid={problems.includes('price')} inputmode="decimal" bind:value={line.unitPrice} data-testid="scan-unit-price"/></div>
 						<div><label class="mb-1 block text-xs font-medium" for="scan-discount-{line.key}">{t.shopping_scan_discount}</label><input id="scan-discount-{line.key}" class="scan-input" class:scan-invalid={problems.includes('discount')} inputmode="decimal" bind:value={line.discount}/></div>
 					</div>
 					<label class="mt-2 mb-1 block text-xs font-medium" for="scan-product-{line.key}">{t.shopping_scan_product}</label>
@@ -497,7 +499,7 @@
 						{#each sortedProducts as product (product.id)}<option value={product.id}>{product.label}</option>{/each}
 					</select>
 					<div class="mt-2 flex items-center justify-between gap-2 text-xs" style="color: var(--color-on-surface-variant)">
-						<span>{paid === null ? '' : shoppingScanPaid(money(paid, receipt.currency))}{line.matchedVia ? ` · ${viaLabel(line.matchedVia)}` : ''}</span>
+						<span data-testid="scan-line-paid">{gross !== null && line.quantity.trim() !== '1' ? `${shoppingScanLineMath(line.quantity.trim(), line.unitPrice.trim(), money(gross, receipt.currency))} · ` : ''}{paid === null ? '' : shoppingScanPaid(money(paid, receipt.currency))}{line.matchedVia ? ` · ${viaLabel(line.matchedVia)}` : ''}</span>
 						<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="color: var(--color-error)" aria-label="{t.shopping_scan_remove_line} {index + 1}" onclick={() => removeLine(line.key)}>{t.shopping_scan_remove_line}</button>
 					</div>
 				</li>
@@ -506,7 +508,8 @@
 		<button type="button" class="w-full rounded-xl py-2 text-sm font-semibold" style="background: var(--color-surface); color: var(--color-primary); border: 1px solid var(--color-outline-variant)" onclick={() => receipt!.lines.push(emptyLine())}>+ {t.shopping_scan_add_line}</button>
 
 		<div class="text-sm">
-			<p class="font-semibold">{shoppingScanItemsTotal(money(itemsTotal, receipt.currency))}</p>
+			<p class="font-semibold" data-testid="scan-items-total">{shoppingScanItemsTotal(money(itemsTotal, receipt.currency))}</p>
+			<p class="text-xs" style="color: var(--color-on-surface-variant)" data-testid="scan-items-count">{shoppingScanItemsCount(itemsCount.lines, itemsCount.pieces)}</p>
 			{#if receipt.deposit}
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingScanDeposit(money(receipt.deposit, receipt.currency))}</p>
 			{/if}

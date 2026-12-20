@@ -65,7 +65,7 @@ describe('row status', () => {
 		const lines = editableFromScan(response, [], 'EUR').lines;
 		expect(lines.map(lineStatus)).toEqual(['missing', 'check', 'ok']);
 		expect(lines.map(line => line.checked)).toEqual([false, false, true]);
-		lines[0].grossPrice = '0,50';
+		lines[0].unitPrice = '0,50';
 		expect(lineStatus(lines[0])).toBe('ok');
 		expect(lineStatus(emptyLine())).toBe('missing');
 	});

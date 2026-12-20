@@ -14,9 +14,12 @@ describe('amounts no source confirmed', () => {
 	it('stand apart in the preview until the amount is edited', () => {
 		const receipt = editableFromScan(response([item('A', 1), item('B', 2, { unconfirmed: true, lowConfidence: true })]), [], 'EUR');
 		expect(receipt.lines.map(lineStatus)).toEqual(['ok', 'unconfirmed']);
-		receipt.lines[1].grossPrice = '2,10';
-		expect(lineStatus(receipt.lines[1])).toBe('check');
-		receipt.lines[1].grossPrice = '';
+		// Corrected by hand: the line is the user's, no mark left.
+		receipt.lines[1].unitPrice = '2,10';
+		expect(lineStatus(receipt.lines[1])).toBe('ok');
+		receipt.lines[1].unitPrice = '2,00';
+		expect(lineStatus(receipt.lines[1])).toBe('unconfirmed');
+		receipt.lines[1].unitPrice = '';
 		expect(lineStatus(receipt.lines[1])).toBe('missing');
 	});
 });

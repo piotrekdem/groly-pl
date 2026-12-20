@@ -2,7 +2,7 @@
 // plus local QR hints) and its conversion to the POST /api/shopping-hub/receipts body.
 // Pure functions shared by the preview component and its tests.
 import { roundMoney } from '#lib/shoppingMoney';
-import { printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type PrintedCount } from './common';
+import { piecesOf, printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type PrintedCount } from './common';
 import type { ReceiptQrResult } from './qr';
 
 export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
@@ -23,7 +23,9 @@ export type EditableLine = {
 	name: string;
 	/** Text fields, as typed (comma or dot decimals). */
 	quantity: string;
-	grossPrice: string;
+	/** Price of one piece (or one kilogram when `unit` is 'kg'); the line amount follows from it. */
+	unitPrice: string;
+	/** Discount on the whole line. */
 	discount: string;
 	unit: string | null;
 	barcode: string | null;
@@ -36,9 +38,16 @@ export type EditableLine = {
 	box?: ItemBox | null;
 	/** Known name close to the read one, until taken or the name is edited. */
 	suggestion?: NameSuggestion | null;
-	/** The amount as read when no source confirmed it; the mark goes once the amount is edited. */
-	unconfirmed?: string | null;
+	/** An amount no source confirmed; the mark goes once the user edits the line. */
+	unconfirmed?: boolean;
+	/**
+	 * The line as read, to tell user edits apart and to keep the printed line amount
+	 * exact while quantity and unit price are unchanged (gross null: amount not read).
+	 */
+	read?: LineReading | null;
 };
+
+export type LineReading = { name: string; quantity: string; unitPrice: string; discount: string; gross: number | null };
 
 export type EditableReceipt = {
 	storeName: string;
@@ -61,11 +70,24 @@ export type EditableReceipt = {
 
 const decimal = (value: number) => String(value).replace('.', ',');
 const moneyText = (value: number) => value.toFixed(2).replace('.', ',');
+/** A unit price with up to 4 decimals, at least 2 ("0,3333", "3,9823", "1,50"). */
+const unitPriceText = (value: number) => value.toFixed(4).replace(/(\.\d\d\d*?)0+$/u, '$1').replace('.', ',');
+
+/**
+ * Unit price shown for a read item: the amount itself for one piece; the printed unit
+ * price when quantity x unit price gives the amount; otherwise the amount / quantity.
+ */
+function readUnitPrice(item: ParsedReceiptItem): string {
+	if (item.priceMissing) return '';
+	if (item.quantity === 1 || item.quantity <= 0) return moneyText(item.grossPrice);
+	if (item.unitPrice !== null && Math.abs(roundMoney(item.quantity * item.unitPrice) - item.grossPrice) < 0.015) return unitPriceText(item.unitPrice);
+	return unitPriceText(item.grossPrice / item.quantity);
+}
 let keyCounter = 0;
 export const lineKey = () => `line-${Date.now().toString(36)}-${(keyCounter++).toString(36)}`;
 
 export function emptyLine(): EditableLine {
-	return { key: lineKey(), name: '', quantity: '1', grossPrice: '', discount: '0,00', unit: null, barcode: null, productId: NEW_PRODUCT, matchedVia: null, lowConfidence: false };
+	return { key: lineKey(), name: '', quantity: '1', unitPrice: '', discount: '0,00', unit: null, barcode: null, productId: NEW_PRODUCT, matchedVia: null, lowConfidence: false };
 }
 
 /** Number typed in a field ("1,5", "2.49"); null when empty or invalid. */
@@ -110,13 +132,17 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		deposit: draft.deposit ?? 0,
 		printedCount: draft.printedCount ?? null,
 		layout: response.layout ? { storeKey: response.layout.storeKey, strategy: response.layout.strategy, columnLeft: response.layout.columnLeft, columnRight: response.layout.columnRight } : null,
-		lines: draft.items.map(item => ({
+		lines: draft.items.map(item => {
+			const quantity = decimal(item.quantity);
+			// An amount the receipt prints but OCR could not read: left empty to fill in.
+			const unitPrice = readUnitPrice(item);
+			const discount = moneyText(item.discount);
+			return {
 			key: lineKey(),
 			name: item.name,
-			quantity: decimal(item.quantity),
-			// An amount the receipt prints but OCR could not read: left empty to fill in.
-			grossPrice: item.priceMissing ? '' : moneyText(item.grossPrice),
-			discount: moneyText(item.discount),
+			quantity,
+			unitPrice,
+			discount,
 			unit: item.unit,
 			barcode: item.barcode,
 			productId: item.match?.productId ?? NEW_PRODUCT,
@@ -125,8 +151,10 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			checked: item.arithmetic === 'ok',
 			box: item.box ?? null,
 			suggestion: item.suggestion ?? null,
-			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: moneyText(item.grossPrice) } : {})
-		}))
+			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true } : {}),
+			read: { name: item.name, quantity, unitPrice, discount, gross: item.priceMissing ? null : item.grossPrice }
+			};
+		})
 	};
 }
 
@@ -143,14 +171,37 @@ export function takeSuggestion(line: EditableLine): void {
 
 export type LineStatus = 'ok' | 'check' | 'unconfirmed' | 'missing';
 
+/** Whether the user changed the name, quantity, unit price or discount of a read line. */
+export function lineEdited(line: EditableLine): boolean {
+	const read = line.read;
+	if (!read) return false;
+	return line.name !== read.name || line.quantity !== read.quantity || line.unitPrice !== read.unitPrice || line.discount !== read.discount;
+}
+
 /**
- * Traffic light of a preview line: missing (red) while it has no valid amount,
+ * Amount of the line before its discount: quantity x unit price, rounded to cents.
+ * While quantity and unit price are as read, the amount printed on the receipt
+ * (the unit price shown may be rounded). null when either field is invalid.
+ */
+export function lineGross(line: EditableLine): number | null {
+	const quantity = parseDecimal(line.quantity);
+	const unitPrice = parseDecimal(line.unitPrice);
+	if (quantity === null || quantity <= 0 || unitPrice === null) return null;
+	const read = line.read;
+	if (read && read.gross !== null && line.quantity === read.quantity && line.unitPrice === read.unitPrice) return read.gross;
+	return roundMoney(quantity * unitPrice);
+}
+
+/**
+ * Traffic light of a preview line: missing (red) while it has no valid price,
  * unconfirmed (red, dashed) while an engine amount that nothing confirmed is unchanged,
  * check (yellow) when the reading was uncertain or restored, ok (green) otherwise.
+ * A line the user corrected by hand is theirs: it loses the yellow and red marks.
  */
 export function lineStatus(line: EditableLine): LineStatus {
-	if (parseDecimal(line.grossPrice) === null) return 'missing';
-	if (line.unconfirmed && line.grossPrice === line.unconfirmed) return 'unconfirmed';
+	if (parseDecimal(line.unitPrice) === null) return 'missing';
+	if (lineEdited(line)) return 'ok';
+	if (line.unconfirmed) return 'unconfirmed';
 	return line.lowConfidence ? 'check' : 'ok';
 }
 
@@ -162,18 +213,19 @@ export function lineProblems(line: EditableLine): LineProblem[] {
 	if (!line.name.trim()) problems.push('name');
 	const quantity = parseDecimal(line.quantity);
 	if (quantity === null || quantity <= 0) problems.push('quantity');
-	const gross = parseDecimal(line.grossPrice);
-	if (gross === null) problems.push('price');
+	if (parseDecimal(line.unitPrice) === null) problems.push('price');
+	// With an invalid quantity, the discount is still checked against one piece.
+	const gross = lineGross(line) ?? parseDecimal(line.unitPrice);
 	const discount = line.discount.trim() ? parseDecimal(line.discount) : 0;
 	if (discount === null || (gross !== null && roundMoney(discount) > roundMoney(gross))) problems.push('discount');
 	return problems;
 }
 
-/** Amount paid for a line (price before discount minus discount), or null when invalid. */
+/** Amount paid for a line (quantity x unit price minus discount), or null when invalid. */
 export function linePaid(line: EditableLine): number | null {
-	const gross = parseDecimal(line.grossPrice);
+	const gross = lineGross(line);
 	const discount = line.discount.trim() ? parseDecimal(line.discount) : 0;
-	if (gross === null || discount === null || discount > gross) return null;
+	if (gross === null || discount === null || roundMoney(discount) > gross) return null;
 	return roundMoney(gross - discount);
 }
 
@@ -201,6 +253,12 @@ export function saveGate(receipt: EditableReceipt): SaveGate | null {
 	return total === null && count === null ? null : { totalDifference: total, printedCount: count, lines: receipt.lines.length };
 }
 
+/** Lines and pieces of the preview (a weighed line counts as one piece), as the printed count does. */
+export function editableCount(receipt: EditableReceipt): { lines: number; pieces: number } {
+	const items = receipt.lines.map(line => ({ quantity: parseDecimal(line.quantity) ?? 1, unit: line.unit === 'kg' ? 'kg' as const : null }));
+	return { lines: items.length, pieces: piecesOf(items) };
+}
+
 export function editableTotal(receipt: EditableReceipt): number {
 	return roundMoney(receipt.lines.reduce((sum, line) => sum + (linePaid(line) ?? 0), 0));
 }
@@ -222,7 +280,8 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 		items: receipt.lines.map(line => ({
 			name: line.name.trim(),
 			quantity: parseDecimal(line.quantity)!,
-			price: roundMoney(parseDecimal(line.grossPrice)!),
+			// The save contract: price is the whole line before its discount.
+			price: lineGross(line)!,
 			discount: roundMoney(line.discount.trim() ? parseDecimal(line.discount)! : 0),
 			unit: line.unit,
 			barcode: line.barcode,

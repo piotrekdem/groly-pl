@@ -1272,7 +1272,6 @@
   "shopping_scan_currency_other": "Na paragonie wykryto walutę {currency}. Zapisać można w PLN lub EUR.",
   "shopping_scan_item_name": "Nazwa",
   "shopping_scan_quantity": "Ilość",
-  "shopping_scan_gross_price": "Cena przed rabatem",
   "shopping_scan_discount": "Rabat",
   "shopping_scan_paid": "Zapłacono: {amount}",
   "shopping_scan_product": "Produkt w katalogu",
@@ -1619,5 +1618,8 @@
   "settings_receipts_local_only": "Moje paragony czytaj tylko lokalnie",
   "settings_receipts_local_only_desc": "Zdjęcia Twoich paragonów nie trafią do usługi zewnętrznej (np. Azure lub model AI w chmurze), nawet jeśli administrator ją wybrał. Wbudowany odczyt i model AI działający na serwerze lub w sieci domowej pracują dalej.",
   "shopping_scan_hint_external": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-mail z paragonem (.eml, .html). Tekst rozpoznaje serwer aplikacji, a zdjęcie może dodatkowo odczytać usługa zewnętrzna opisana niżej; plik nie jest zapisywany.",
-  "shopping_scan_hint_pdf_external": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-paragon PDF lub e-mail z paragonem (.eml, .html). Tekst odczytuje serwer aplikacji bez otwierania linków, a zdjęcie może dodatkowo odczytać usługa zewnętrzna opisana niżej; plik nie jest zapisywany."
+  "shopping_scan_hint_pdf_external": "Zrób lub wybierz zdjęcie paragonu albo wczytaj e-paragon PDF lub e-mail z paragonem (.eml, .html). Tekst odczytuje serwer aplikacji bez otwierania linków, a zdjęcie może dodatkowo odczytać usługa zewnętrzna opisana niżej; plik nie jest zapisywany.",
+  "shopping_scan_unit_price": "Cena jedn.",
+  "shopping_scan_line_math": "{quantity} × {price} = {amount}",
+  "shopping_scan_items_count": "Wiersze: {lines} · sztuki: {pieces}"
 }

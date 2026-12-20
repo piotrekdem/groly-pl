@@ -1272,7 +1272,6 @@
   "shopping_scan_currency_other": "Devise détectée sur le ticket : {currency}. L'enregistrement est possible en PLN ou en EUR.",
   "shopping_scan_item_name": "Nom",
   "shopping_scan_quantity": "Quantité",
-  "shopping_scan_gross_price": "Prix avant remise",
   "shopping_scan_discount": "Remise",
   "shopping_scan_paid": "Payé : {amount}",
   "shopping_scan_product": "Produit du catalogue",
@@ -1619,5 +1618,8 @@
   "settings_receipts_local_only": "Lire mes tickets uniquement en local",
   "settings_receipts_local_only_desc": "Les photos de vos tickets ne seront pas envoyées à un service externe (par ex. Azure ou un modèle d’IA dans le cloud), même si l’administrateur l’a choisi. La lecture intégrée et un modèle d’IA sur le serveur ou dans le réseau domestique continuent de fonctionner.",
   "shopping_scan_hint_external": "Prenez ou choisissez une photo du ticket, ou chargez un e-mail de ticket (.eml, .html). Le serveur de l’application reconnaît le texte, et la photo peut en plus être lue par le service externe indiqué ci-dessous ; le fichier n’est pas enregistré.",
-  "shopping_scan_hint_pdf_external": "Prenez ou choisissez une photo du ticket, ou chargez un ticket PDF ou un e-mail de ticket (.eml, .html). Le serveur de l’application lit le texte sans ouvrir de liens, et la photo peut en plus être lue par le service externe indiqué ci-dessous ; le fichier n’est pas enregistré."
+  "shopping_scan_hint_pdf_external": "Prenez ou choisissez une photo du ticket, ou chargez un ticket PDF ou un e-mail de ticket (.eml, .html). Le serveur de l’application lit le texte sans ouvrir de liens, et la photo peut en plus être lue par le service externe indiqué ci-dessous ; le fichier n’est pas enregistré.",
+  "shopping_scan_unit_price": "Prix unitaire",
+  "shopping_scan_line_math": "{quantity} × {price} = {amount}",
+  "shopping_scan_items_count": "Lignes : {lines} · articles : {pieces}"
 }
