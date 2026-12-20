@@ -1,6 +1,7 @@
 import { db } from '#lib/db';
 import { barcodeCache, items, lists, itemHistory, sessions, supplementLogs, mealPlanEntries, userInvites } from '#lib/db/schema';
 import { and, eq, lt, lte, or, isNotNull, inArray } from 'drizzle-orm';
+import { pruneUsage } from '#lib/server/receiptEngines/settings';
 
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
 const TWO_MONTHS_S = 60 * 24 * 60 * 60;
@@ -34,4 +35,6 @@ export function cleanupOldData() {
 	const inviteCutoff = nowS - THIRTY_DAYS_S;
 	db.update(userInvites).set({ tokenValue: null }).where(lte(userInvites.expiresAt, nowS)).run();
 	db.delete(userInvites).where(or(isNotNull(userInvites.usedAt), lt(userInvites.expiresAt, inviteCutoff))).run();
+	// Receipt engine usage counters: keep the current and the previous month
+	pruneUsage(db);
 }

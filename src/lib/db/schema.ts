@@ -814,6 +814,64 @@ export const receiptStoreTemplates = sqliteTable('receipt_store_templates', {
 	uniqueIndex('receipt_store_templates_user_store_unique').on(t.userId, t.storeKey)
 ]);
 
+/**
+ * The receipt engine chosen by the administrator (one row, id 'default'). API keys are
+ * stored only as secretBox envelopes; the API shows their mask, never the value.
+ */
+export const receiptEngineSettings = sqliteTable('receipt_engine_settings', {
+	id: text('id').primaryKey(),
+	engine: text('engine', { enum: ['tesseract', 'local_model', 'azure', 'openai'] }).notNull().default('tesseract'),
+	/** when_needed: only receipts the built-in reading cannot close; always: every photo. */
+	mode: text('mode', { enum: ['when_needed', 'always'] }).notNull().default('when_needed'),
+	/** Time the administrator agreed that photos are sent to the chosen service; null: not agreed. */
+	consentAt: integer('consent_at'),
+	azureEndpoint: text('azure_endpoint'),
+	azureKey: text('azure_key'),
+	azureKeySetAt: integer('azure_key_set_at'),
+	openaiPreset: text('openai_preset'),
+	openaiBaseUrl: text('openai_base_url'),
+	openaiModel: text('openai_model'),
+	openaiKey: text('openai_key'),
+	openaiKeySetAt: integer('openai_key_set_at'),
+	/** The administrator allowed an engine address on this same server (loopback). */
+	allowLoopback: integer('allow_loopback', { mode: 'boolean' }).notNull().default(false),
+	/** Requests per calendar month for the chosen external engine; null: no limit. */
+	monthlyLimit: integer('monthly_limit'),
+	/** Requests per user and day; null: no limit. */
+	userDailyLimit: integer('user_daily_limit'),
+	localProcessMode: text('local_process_mode', { enum: ['on_demand', 'always_on'] }).notNull().default('on_demand'),
+	localModel: text('local_model'),
+	updatedAt: integer('updated_at').notNull(),
+	updatedBy: text('updated_by').references(() => users.id, { onDelete: 'set null' })
+});
+
+/** Who changed the receipt engine and when, test results; never a key value. */
+export const receiptEngineAudit = sqliteTable('receipt_engine_audit', {
+	id: text('id').primaryKey(),
+	userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+	action: text('action').notNull(),
+	/** JSON with the names of the changed fields and plain values (no secrets). */
+	detail: text('detail'),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	index('receipt_engine_audit_created_idx').on(t.createdAt)
+]);
+
+/** Requests to receipt engines per day, engine and user: limits and the usage bar. */
+export const receiptEngineUsage = sqliteTable('receipt_engine_usage', {
+	day: text('day').notNull(),
+	engine: text('engine').notNull(),
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	requests: integer('requests').notNull().default(0),
+	successes: integer('successes').notNull().default(0),
+	failures: integer('failures').notNull().default(0),
+	/** Readings that fell back to the built-in engine (error, limit, time-out). */
+	fallbacks: integer('fallbacks').notNull().default(0)
+}, (t) => [
+	primaryKey({ columns: [t.day, t.engine, t.userId] }),
+	index('receipt_engine_usage_engine_day_idx').on(t.engine, t.day)
+]);
+
 /** Recipe sites a person added to the recipe import page (plain links, per language). */
 export const recipeSources = sqliteTable('recipe_sources', {
 	id: text('id').primaryKey(),

@@ -49,7 +49,9 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 			// moved by the app through the API after the upgrade, never by the migration.
 			recipe_sources: [],
 			// Store templates are learnt from receipts confirmed after the upgrade.
-			receipt_store_templates: []
+			receipt_store_templates: [],
+			// The receipt engine starts as the built-in one: no settings, audit or usage rows.
+			receipt_engine_settings: [], receipt_engine_audit: [], receipt_engine_usage: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;
