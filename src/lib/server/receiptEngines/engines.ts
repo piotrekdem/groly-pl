@@ -2,3 +2,4 @@
 // Imported once by the scan endpoint and the admin test endpoint.
 import './openaiCompatible';
 import './azure';
+import './localModel';

@@ -1578,5 +1578,10 @@
   "receipt_engine_error_not_configured": "Complétez et enregistrez les paramètres.",
   "receipt_engine_error_network": "Connexion au service impossible.",
   "receipt_engine_error_invalid_answer": "Le service a répondu autre chose qu’un ticket.",
-  "shopping_scan_row_unconfirmed": "Ce montant n’apparaît pas sur la photo et ne découle pas de quantité × prix. Vérifiez-le sur le ticket."
+  "shopping_scan_row_unconfirmed": "Ce montant n’apparaît pas sur la photo et ne découle pas de quantité × prix. Vérifiez-le sur le ticket.",
+  "receipt_engine_local_state": "État du modèle",
+  "receipt_engine_local_state_off": "Arrêté",
+  "receipt_engine_local_state_loading": "Chargement du modèle",
+  "receipt_engine_local_state_ready": "Prêt",
+  "receipt_engine_local_state_failed": "Échec du démarrage"
 }

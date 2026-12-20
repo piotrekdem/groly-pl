@@ -1578,5 +1578,10 @@
   "receipt_engine_error_not_configured": "Uzupełnij ustawienia i zapisz je.",
   "receipt_engine_error_network": "Brak połączenia z usługą.",
   "receipt_engine_error_invalid_answer": "Usługa odpowiedziała czymś, co nie jest paragonem.",
-  "shopping_scan_row_unconfirmed": "Tej kwoty nie ma na zdjęciu i nie wynika z ilości × ceny. Sprawdź ją z paragonem."
+  "shopping_scan_row_unconfirmed": "Tej kwoty nie ma na zdjęciu i nie wynika z ilości × ceny. Sprawdź ją z paragonem.",
+  "receipt_engine_local_state": "Stan modelu",
+  "receipt_engine_local_state_off": "Wyłączony",
+  "receipt_engine_local_state_loading": "Ładuje model",
+  "receipt_engine_local_state_ready": "Gotowy",
+  "receipt_engine_local_state_failed": "Nie udało się uruchomić"
 }

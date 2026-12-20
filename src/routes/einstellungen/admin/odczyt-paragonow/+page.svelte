@@ -19,6 +19,7 @@
 	let form = $state(formFromSettings(initial.settings as PublicSettings, initial.engine));
 	let usage = $state(initial.usage as Record<string, { requests: number }>);
 	let audit = $state(initial.audit);
+	let local = $state(initial.local as { state: 'off' | 'loading' | 'ready' | 'failed' });
 	let saving = $state(false);
 	let status = $state<{ ok: boolean; text: string } | null>(null);
 	let testing = $state(false);
@@ -50,7 +51,7 @@
 		const response = await fetch('/api/admin/receipt-engine');
 		if (!response.ok) return;
 		const body = await response.json();
-		settings = body.settings; usage = body.usage; audit = body.audit;
+		settings = body.settings; usage = body.usage; audit = body.audit; if (body.local) local = body.local;
 	}
 
 	async function save() {
@@ -122,6 +123,7 @@
 				<h2 id="engine-process">{t.receipt_engine_process_title}</h2>
 				<label class="engine-option"><input type="radio" name="engine-process" value="on_demand" bind:group={form.localProcessMode} /><span><b>{t.receipt_engine_process_on_demand}</b><small>{t.receipt_engine_process_on_demand_hint}</small></span></label>
 				<label class="engine-option"><input type="radio" name="engine-process" value="always_on" bind:group={form.localProcessMode} /><span><b>{t.receipt_engine_process_always_on}</b><small>{t.receipt_engine_process_always_on_hint}</small></span></label>
+				<p class="engine-usage" data-testid="engine-local-state">{t.receipt_engine_local_state}: <b>{messages[`receipt_engine_local_state_${local.state}`]}</b></p>
 			</section>
 		{/if}
 

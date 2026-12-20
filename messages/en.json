@@ -1578,5 +1578,10 @@
   "receipt_engine_error_not_configured": "Fill in and save the settings.",
   "receipt_engine_error_network": "Could not connect to the service.",
   "receipt_engine_error_invalid_answer": "The service answered with something that is not a receipt.",
-  "shopping_scan_row_unconfirmed": "This amount is not on the photo and does not follow from quantity × price. Check it on the receipt."
+  "shopping_scan_row_unconfirmed": "This amount is not on the photo and does not follow from quantity × price. Check it on the receipt.",
+  "receipt_engine_local_state": "Model status",
+  "receipt_engine_local_state_off": "Off",
+  "receipt_engine_local_state_loading": "Loading the model",
+  "receipt_engine_local_state_ready": "Ready",
+  "receipt_engine_local_state_failed": "Could not start"
 }

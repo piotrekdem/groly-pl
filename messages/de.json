@@ -1578,5 +1578,10 @@
   "receipt_engine_error_not_configured": "Ergänze und speichere die Einstellungen.",
   "receipt_engine_error_network": "Keine Verbindung zum Dienst.",
   "receipt_engine_error_invalid_answer": "Der Dienst hat keinen Kassenbon geliefert.",
-  "shopping_scan_row_unconfirmed": "Dieser Betrag steht nicht auf dem Foto und ergibt sich nicht aus Menge × Preis. Prüfe ihn auf dem Bon."
+  "shopping_scan_row_unconfirmed": "Dieser Betrag steht nicht auf dem Foto und ergibt sich nicht aus Menge × Preis. Prüfe ihn auf dem Bon.",
+  "receipt_engine_local_state": "Modellstatus",
+  "receipt_engine_local_state_off": "Aus",
+  "receipt_engine_local_state_loading": "Lädt das Modell",
+  "receipt_engine_local_state_ready": "Bereit",
+  "receipt_engine_local_state_failed": "Start fehlgeschlagen"
 }

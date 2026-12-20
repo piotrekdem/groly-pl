@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import { adminGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { secretBox } from '#lib/server/secretBox';
+import { applyLocalModelSettings, localModelServer } from '#lib/server/receiptEngines/localModel';
 import { auditLog, checkEngineAddresses, publicEngineSettings, readEngineSettings, saveEngineSettings, usageOverview, validateEngineSettings } from '#lib/server/receiptEngines/settings';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -13,7 +14,8 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json({
 		settings: publicEngineSettings(readEngineSettings(db), secretBox()),
 		usage: usageOverview(db),
-		audit: auditLog(db)
+		audit: auditLog(db),
+		local: localModelServer().status()
 	});
 };
 
@@ -29,5 +31,6 @@ export const PUT: RequestHandler = async (event) => {
 	if (!network.ok) return Response.json({ error: network.code, field: network.field }, { status: 400 });
 	const saved = db.transaction(tx => saveEngineSettings(tx, user!.id, parsed.value, secretBox()));
 	if (!saved.ok) return Response.json({ error: saved.code, field: saved.field }, { status: saved.code === 'secret_box_unavailable' ? 503 : 400 });
+	applyLocalModelSettings(saved.row);
 	return Response.json({ settings: publicEngineSettings(saved.row, secretBox()) });
 };
