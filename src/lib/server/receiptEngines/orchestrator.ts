@@ -23,6 +23,11 @@ export function registerEngine(id: ExtraEngineId, factory: EngineFactory | null)
 	else factories.delete(id);
 }
 
+/** The adapter of an engine, if one is registered. */
+export function engineFactory(id: ExtraEngineId): EngineFactory | null {
+	return factories.get(id) ?? null;
+}
+
 export type SkipReason = 'built_in' | 'not_needed' | 'consent_missing' | 'monthly_limit' | 'daily_limit' | EngineFailureCode;
 export type EnginePlan = { run: true; engine: ReceiptEngine } | { run: false; reason: SkipReason };
 

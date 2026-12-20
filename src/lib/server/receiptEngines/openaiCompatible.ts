@@ -1,0 +1,147 @@
+// Engine 4: any service with an OpenAI-compatible chat API that reads images
+// (Gemini's compatible endpoint, OpenRouter, Ollama or llama-server on the home
+// network, anything else). Also the way the local model (engine 2, llama-server)
+// is spoken to. Every request goes through the engine network policy.
+import type { ReceiptLanguage } from '#lib/receipts/index';
+import type { SecretBox } from '#lib/server/secretBox';
+import { EngineNetworkError, engineRequest, type EnginePolicy, type EngineResponse } from './network';
+import { registerEngine } from './orchestrator';
+import { RECEIPT_EXTRACTION_SCHEMA, jsonFromText } from './schema';
+import { openKey, type EngineSettingsRow, type OpenAiPreset } from './settings';
+import { EngineFailure, type EngineHints, type EngineImage, type ReceiptEngine } from './types';
+
+/** Ready-made settings: the address to start from and whether the service needs a key. */
+export const OPENAI_PRESET_DEFAULTS: Record<OpenAiPreset, { baseUrl: string | null; needsKey: boolean }> = {
+	gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', needsKey: true },
+	openrouter: { baseUrl: 'https://openrouter.ai/api/v1', needsKey: true },
+	ollama: { baseUrl: 'http://host.docker.internal:11434/v1', needsKey: false },
+	llama_server: { baseUrl: 'http://host.docker.internal:8080/v1', needsKey: false },
+	custom: { baseUrl: null, needsKey: false }
+};
+
+const INSTRUCTIONS: Record<ReceiptLanguage, string> = {
+	pl: 'Odczytaj paragon ze zdjęcia. Przepisz każdą pozycję dokładnie tak, jak jest wydrukowana: nazwę, ilość, cenę jednostkową, kwotę i rabat. Nie wymyślaj pozycji ani kwot, których nie widać. Odpowiedz wyłącznie obiektem JSON zgodnym ze schematem.',
+	fr: 'Lis le ticket de caisse sur la photo. Recopie chaque article exactement comme il est imprimé : nom, quantité, prix unitaire, montant et remise. N’invente aucun article ni montant invisible. Réponds uniquement par un objet JSON conforme au schéma.',
+	de: 'Lies den Kassenbon auf dem Foto. Übernimm jede Position genau wie gedruckt: Name, Menge, Einzelpreis, Betrag und Rabatt. Erfinde keine Positionen oder Beträge, die nicht zu sehen sind. Antworte nur mit einem JSON-Objekt nach dem Schema.',
+	en: 'Read the receipt in the photo. Copy every item exactly as printed: name, quantity, unit price, amount and discount. Do not invent items or amounts that are not visible. Answer with a JSON object that follows the schema, and nothing else.'
+};
+
+/** The JSON shape spelled out, for servers that ignore `response_format`. */
+const SHAPE = 'JSON: {"storeName":string|null,"purchasedAt":"YYYY-MM-DDTHH:MM"|null,"currency":"EUR"|"PLN"|...|null,"items":[{"name":string,"code":string|null,"quantity":number,"unit":"kg"|null,"unitPrice":number|null,"amount":number,"discount":number,"vat":string|null,"confidence":number|null}],"total":number|null,"itemCount":integer|null,"subtotalHT":number|null}';
+
+export type OpenAiTarget = { baseUrl: string; model: string; key: string | null; policy: EnginePolicy };
+
+function base64(bytes: Uint8Array): string {
+	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+}
+
+function failureOf(error: unknown): EngineFailure {
+	if (error instanceof EngineFailure) return error;
+	if (error instanceof EngineNetworkError) {
+		if (error.code === 'timeout' || error.code === 'connect_timeout' || error.code === 'aborted') return new EngineFailure('timeout', error.code);
+		if (error.code === 'not_json' || error.code === 'response_too_large') return new EngineFailure('invalid_answer', error.code);
+		return new EngineFailure('network', error.code);
+	}
+	return new EngineFailure('failed');
+}
+
+function statusFailure(response: EngineResponse): EngineFailure {
+	if (response.status === 401 || response.status === 403) return new EngineFailure('refused', String(response.status));
+	if (response.status === 429) return new EngineFailure('rate_limited');
+	return new EngineFailure('failed', String(response.status));
+}
+
+/** The text of the first choice; some servers send it as a list of parts. */
+function answerText(json: unknown): string | null {
+	const content = (json as { choices?: Array<{ message?: { content?: unknown } }> } | null)?.choices?.[0]?.message?.content;
+	if (typeof content === 'string') return content;
+	if (Array.isArray(content)) return content.map(part => typeof part?.text === 'string' ? part.text : '').join('');
+	return null;
+}
+
+function headers(key: string | null): Record<string, string> {
+	return key ? { Authorization: `Bearer ${key}` } : {};
+}
+
+/**
+ * Reads one receipt: the photo as a data URL, the schema as `response_format`.
+ * A server that refuses `response_format` (400/422) is asked once more without it,
+ * with the shape in the prompt; our validator checks the answer either way.
+ */
+export async function chatExtract(target: OpenAiTarget, image: EngineImage, hints: EngineHints, signal: AbortSignal): Promise<unknown> {
+	const instructions = INSTRUCTIONS[hints.language ?? 'en'];
+	const context = [hints.country ? `Country: ${hints.country}.` : '', hints.currency ? `Currency: ${hints.currency}.` : ''].filter(Boolean).join(' ');
+	const request = (structured: boolean) => ({
+		model: target.model,
+		temperature: 0,
+		messages: [
+			{ role: 'system', content: structured ? instructions : `${instructions}\n${SHAPE}` },
+			{ role: 'user', content: [
+				{ type: 'text', text: context || 'Receipt photo:' },
+				{ type: 'image_url', image_url: { url: `data:${image.mime};base64,${base64(image.bytes)}` } }
+			] }
+		],
+		...(structured ? { response_format: { type: 'json_schema', json_schema: { name: 'receipt_extraction', strict: true, schema: RECEIPT_EXTRACTION_SCHEMA } } } : {})
+	});
+	try {
+		let response = await engineRequest(`${target.baseUrl}/chat/completions`, target.policy, { method: 'POST', json: request(true), headers: headers(target.key), signal });
+		if (response.status === 400 || response.status === 422) {
+			response = await engineRequest(`${target.baseUrl}/chat/completions`, target.policy, { method: 'POST', json: request(false), headers: headers(target.key), signal });
+		}
+		if (response.status < 200 || response.status >= 300) throw statusFailure(response);
+		const text = answerText(response.json);
+		if (text === null) throw new EngineFailure('invalid_answer');
+		return jsonFromText(text);
+	} catch (error) {
+		throw failureOf(error);
+	}
+}
+
+/** Model names the server offers (`GET /models`), when it lists them. */
+export async function listModels(target: Omit<OpenAiTarget, 'model'>, signal: AbortSignal = AbortSignal.timeout(15_000)): Promise<string[]> {
+	try {
+		const response = await engineRequest(`${target.baseUrl}/models`, target.policy, { headers: headers(target.key), signal, totalTimeoutMs: 15_000 });
+		if (response.status < 200 || response.status >= 300) throw statusFailure(response);
+		const data = (response.json as { data?: unknown; models?: unknown } | null);
+		const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+		const names = list.map(entry => typeof entry === 'string' ? entry : (entry as { id?: unknown; name?: unknown })?.id ?? (entry as { name?: unknown })?.name)
+			.filter((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= 200)
+			// Gemini lists "models/gemini-…"; the chat API takes the name without the prefix.
+			.map(name => name.replace(/^models\//u, ''));
+		return [...new Set(names)].sort((a, b) => a.localeCompare(b)).slice(0, 500);
+	} catch (error) {
+		throw failureOf(error);
+	}
+}
+
+/** Where the configured service is and how to sign in; null fields when not configured. */
+export function openAiTarget(row: EngineSettingsRow, box: SecretBox | null): { baseUrl: string | null; model: string | null; key: string | null; keyUnreadable: boolean; needsKey: boolean; policy: EnginePolicy } {
+	const preset = OPENAI_PRESET_DEFAULTS[(row.openaiPreset ?? 'custom') as OpenAiPreset] ?? OPENAI_PRESET_DEFAULTS.custom;
+	const key = openKey(row, 'openaiKey', box);
+	return {
+		baseUrl: row.openaiBaseUrl ?? preset.baseUrl,
+		model: row.openaiModel,
+		key,
+		keyUnreadable: row.openaiKey !== null && key === null,
+		needsKey: preset.needsKey,
+		policy: { allowLoopback: row.allowLoopback }
+	};
+}
+
+export function createOpenAiEngine(row: EngineSettingsRow, box: SecretBox | null): ReceiptEngine {
+	const target = openAiTarget(row, box);
+	return {
+		id: 'openai',
+		available() {
+			if (target.keyUnreadable) return { ok: false, reason: 'key_unreadable' };
+			if (!target.baseUrl || !target.model || (target.needsKey && !target.key)) return { ok: false, reason: 'not_configured' };
+			return { ok: true };
+		},
+		extract(image, hints, signal) {
+			if (!target.baseUrl || !target.model) throw new EngineFailure('not_configured');
+			return chatExtract({ baseUrl: target.baseUrl, model: target.model, key: target.key, policy: target.policy }, image, hints, signal);
+		}
+	};
+}
+
+registerEngine('openai', createOpenAiEngine);
