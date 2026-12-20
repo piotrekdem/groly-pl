@@ -1698,5 +1698,11 @@
   "shopping_product_category_saved": "Zapisano kategorię.",
   "shopping_names_base": "nazwa główna",
   "shopping_unit_piece": "szt.",
-  "shopping_unit_pack": "opak."
+  "shopping_unit_pack": "opak.",
+  "shopping_category_conflict": "{product}: w katalogu kategoria „{current}”, na paragonie dział „{proposed}”.",
+  "shopping_category_keep": "Zachowaj obecną kategorię",
+  "shopping_category_use_receipt": "Zmień na kategorię z paragonu",
+  "shopping_category_questions_title": "Kategorie do potwierdzenia",
+  "shopping_category_changed": "Zmieniono kategorię.",
+  "shopping_product_category_receipt": "z działu paragonu"
 }

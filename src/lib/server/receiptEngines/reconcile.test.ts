@@ -119,4 +119,15 @@ describe('reconcile an engine reading with the OCR', () => {
 		const worse = reconcileExtraction(extraction([entry('CAFE', 1)], { total: 3 }), good, goodLines);
 		expect(preferEngine(good, worse)).toBe(false);
 	});
+
+	it('passes the department of the receipt to the items read by the engine', () => {
+		const lines = ['E.LECLERC', '>> BOUCHERIE TRAD.', 'MERGUEZ TRAD 9,09', '>> EPICERIE', 'OREO 2,10', 'TOTAL 11,19'].map(line);
+		const parsed = parseReceiptText(lines, { country: 'FR', ocr: true });
+		const fromPhoto = reconcileExtraction(extraction([entry('MERGUEZ TRAD', 9.09), entry('OREO', 2.1)], { total: 11.19 }), parsed, lines);
+		expect(fromPhoto.items.map(item => [item.name, item.section, item.sectionBroad ?? false])).toEqual([['MERGUEZ TRAD', 'fleisch', false], ['OREO', 'gewuerze', true]]);
+		// The engine's own section text wins, and no heading is ever an item.
+		const fromEngine = reconcileExtraction(extraction([entry('MERGUEZ TRAD', 9.09, { section: '>> LEGUMES' }), entry('OREO', 2.1)], { total: 11.19 }), parsed, lines);
+		expect(fromEngine.items.map(item => item.section)).toEqual(['obst', 'gewuerze']);
+		expect(fromEngine.items.some(item => /BOUCHERIE|EPICERIE/u.test(item.name))).toBe(false);
+	});
 });

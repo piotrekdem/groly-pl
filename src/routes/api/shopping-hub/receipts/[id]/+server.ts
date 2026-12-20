@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { parseShoppingCurrency, sumMoney } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, shoppingError } from '#lib/shoppingErrors';
-import { RECEIPT_NUMBER_MAX, upsertReceiptLines, validateReceiptBody } from '#lib/server/shoppingReceipts';
+import { RECEIPT_NUMBER_MAX, upsertReceiptLines, validateReceiptBody, type CategoryConflict } from '#lib/server/shoppingReceipts';
 
 function ownReceipt(receiptId: string, userId: string) {
 	return db.select().from(shoppingReceipts)
@@ -25,6 +25,7 @@ export const PUT: RequestHandler = async (event) => {
 	const currency = parsed.value.currency ?? parseShoppingCurrency(existing.currency) ?? 'EUR';
 	const total = sumMoney(lines.map(line => line.price));
 	const updatedAt = Date.now();
+	let categoryConflicts: CategoryConflict[] = [];
 	try {
 		db.transaction(tx => {
 			const snapshots = tx.select().from(shoppingReceiptItemSnapshots)
@@ -36,13 +37,13 @@ export const PUT: RequestHandler = async (event) => {
 				.where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();
 			tx.delete(shoppingPriceObservations)
 				.where(and(eq(shoppingPriceObservations.receiptId, receiptId), eq(shoppingPriceObservations.userId, user!.id))).run();
-			upsertReceiptLines(tx, { userId: user!.id, receiptId, storeName, purchasedAt, currency, lines, createdAt: updatedAt, deletedProductNames, language: parsed.value.language, source: parsed.value.source });
+			categoryConflicts = upsertReceiptLines(tx, { userId: user!.id, receiptId, storeName, purchasedAt, currency, lines, createdAt: updatedAt, deletedProductNames, language: parsed.value.language, source: parsed.value.source });
 		});
 	} catch (failure) {
 		if (failure instanceof ShoppingApiError) return failure.toResponse();
 		throw failure;
 	}
-	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency });
+	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency, ...(categoryConflicts.length ? { categoryConflicts } : {}) });
 };
 
 /**

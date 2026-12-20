@@ -1698,5 +1698,11 @@
   "shopping_product_category_saved": "Kategorie gespeichert.",
   "shopping_names_base": "Hauptname",
   "shopping_unit_piece": "Stk.",
-  "shopping_unit_pack": "Pkg."
+  "shopping_unit_pack": "Pkg.",
+  "shopping_category_conflict": "{product}: Kategorie „{current}“ im Katalog, Abteilung „{proposed}“ auf dem Bon.",
+  "shopping_category_keep": "Aktuelle Kategorie behalten",
+  "shopping_category_use_receipt": "Kategorie vom Bon übernehmen",
+  "shopping_category_questions_title": "Zu bestätigende Kategorien",
+  "shopping_category_changed": "Kategorie geändert.",
+  "shopping_product_category_receipt": "aus der Bon-Abteilung"
 }

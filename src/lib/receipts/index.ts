@@ -3,6 +3,7 @@
 // English and German receipts, and the line-shape rules work as a general fallback
 // for any other receipt. Pure function, no external services.
 import { finishReceipt, findPurchaseDate, fixWeightTypos, keyText, normalizeLines, type ParsedReceipt, type ReceiptCountry, type ReceiptTextLine } from './common';
+import { assignSectionsByLine, markHeadings } from './sections';
 import { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectReceiptLanguage, findPrintedCount, findReceiptNumber, languageOfCountry } from './detect';
 import { chooseReading, type ReceiptTemplate } from './strategies';
 import { findStoreChain, findStoreName } from './stores';
@@ -19,7 +20,8 @@ export { currencyOfCountry, detectReceiptCountry, detectReceiptCurrency, detectR
  * `template`: how the user's confirmed receipts of this store read best (a hint).
  */
 export function parseReceiptText(input: ReceiptTextLine[] | string, options: { country?: ReceiptCountry | null; ocr?: boolean; template?: ReceiptTemplate | null } = {}): ParsedReceipt {
-	const lines = normalizeLines(input);
+	// Department headings without ">>" ("NABIAŁ", "OBST & GEMÜSE") are marked so no reading takes them for items.
+	const lines = markHeadings(normalizeLines(input));
 	const chain = findStoreChain(lines);
 	const printedCurrency = detectReceiptCurrency(lines);
 	const country = options.country ?? detectReceiptCountry(lines, chain?.country ?? null, printedCurrency);
@@ -38,6 +40,8 @@ export function parseReceiptText(input: ReceiptTextLine[] | string, options: { c
 		item.name = item.name.slice(0, vat.index).trim();
 		item.vatCode ??= vat[1];
 	}
+	// Every item takes the department heading printed above it.
+	assignSectionsByLine(parsed.items, lines);
 	return finishReceipt({
 		country,
 		language,

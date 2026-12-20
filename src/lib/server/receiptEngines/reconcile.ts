@@ -2,6 +2,7 @@
 // A model can be confidently wrong; OCR rarely invents a number that is not printed.
 // The result has the shape of the built-in parser's draft, so the preview, the
 // save gate and the row statuses work the same for every engine.
+import { departmentOf, departmentsByText } from '#lib/receipts/sections';
 import { roundMoney } from '#lib/shoppingMoney';
 import { LOW_CONFIDENCE, finishReceipt, piecesOf, printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
 import type { ReceiptExtraction } from './schema';
@@ -86,7 +87,9 @@ export function preferEngine(ocr: ParsedReceipt, engine: ParsedReceipt): boolean
 export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedReceipt, lines: ReceiptTextLine[]): ParsedReceipt {
 	const seen = ocrAmounts(lines);
 	const unused = [...ocr.items];
-	const items: ParsedReceiptItem[] = extraction.items.map(entry => {
+	// Department headings of the OCR text, for items the engine gave no heading.
+	const byText = departmentsByText(extraction.items.map(entry => entry.name), lines);
+	const items: ParsedReceiptItem[] = extraction.items.map((entry, index) => {
 		let arithmetic: ParsedReceiptItem['arithmetic'] = null;
 		if (entry.unitPrice !== null && entry.quantity > 0) {
 			arithmetic = Math.abs(roundMoney(entry.quantity * entry.unitPrice) - entry.amount) < 0.015 ? 'ok' : 'failed';
@@ -102,7 +105,10 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 		// Red only for a contradiction, a low confidence, or an amount nothing vouches for (no confidence given).
 		const unconfirmedReason = arithmetic === 'failed' ? 'arithmetic' as const : unsure ? 'low_confidence' as const
 			: !confirmed && entry.confidence === null ? 'unseen' as const : null;
+		// The engine's heading, else the OCR twin's, else the OCR text's.
+		const department = departmentOf(entry.section) ?? (source?.section ? { category: source.section, broad: !!source.sectionBroad } : null) ?? byText[index];
 		return {
+			...(department ? { section: department.category, ...(department.broad ? { sectionBroad: true } : {}) } : {}),
 			name: entry.name,
 			quantity: entry.quantity,
 			unit: entry.unit,

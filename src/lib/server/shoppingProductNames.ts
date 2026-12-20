@@ -141,12 +141,39 @@ export function refreshAutoCategory(tx: Tx, userId: string, productId: string): 
 	if (!product || product.categorySource === 'manual') return false;
 	const rows = namesByProduct(tx, [userId], [productId], { receiptNames: true }).get(productId) ?? [];
 	const ordered = [...rows.filter(row => row.source !== 'receipt'), ...rows.filter(row => row.source === 'receipt')];
-	const category = detectProductCategory([{ name: product.name, locale: product.nameLocale }, ...ordered.map(row => ({ name: row.name, locale: row.locale }))]);
+	const detected = detectProductCategory([{ name: product.name, locale: product.nameLocale }, ...ordered.map(row => ({ name: row.name, locale: row.locale }))]);
+	// A department heading of a receipt stays until the rules know the product.
+	if (!detected && product.categorySource === 'receipt') return false;
+	const category = detected;
 	const source = category ? 'auto' : null;
 	if (product.category === category && product.categorySource === source) return false;
 	tx.update(shoppingProducts).set({ category, categorySource: source })
 		.where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).run();
 	return true;
+}
+
+/**
+ * The department heading of a receipt line for its product: the user's choice on the
+ * preview is kept as theirs; a product without a category takes it (source
+ * 'receipt'); a product with another category keeps it, and the difference is
+ * returned to be asked about, unless the product was just created (its own rules
+ * won) or the heading is a broad one (">> EPICERIE").
+ */
+export function applyReceiptSection(tx: Tx, userId: string, productId: string, line: { section?: string | null; sectionBroad?: boolean; useSection?: boolean }, created: boolean): { current: string; proposed: string } | null {
+	if (!line.section) return null;
+	const product = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).get() as Product | undefined;
+	if (!product) return null;
+	if (line.useSection) {
+		if (product.category !== line.section || product.categorySource !== 'manual') setProductCategory(tx, userId, productId, line.section);
+		return null;
+	}
+	if (!product.category) {
+		tx.update(shoppingProducts).set({ category: line.section, categorySource: 'receipt' })
+			.where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).run();
+		return null;
+	}
+	if (product.category === line.section || created || line.sectionBroad) return null;
+	return { current: product.category, proposed: line.section };
 }
 
 /** The user's category for a product (null gives it back to the rules). */

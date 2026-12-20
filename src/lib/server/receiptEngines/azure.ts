@@ -4,6 +4,7 @@
 // port. HTTP 429 (free tier limit) is a failure like any other: the scan keeps the
 // built-in reading. Field confidence becomes the row confidence.
 import { findReceiptNumber } from '#lib/receipts/detect';
+import { headingsByText } from '#lib/receipts/sections';
 import type { SecretBox } from '#lib/server/secretBox';
 import { failureOf, statusFailure } from './engineErrors';
 import { engineRequest, sameEngineOrigin, type EnginePolicy } from './network';
@@ -46,7 +47,7 @@ function contentName(content: string | undefined): string | null {
 
 type MappedItem = {
 	name: string | null; code: string | null; quantity: number; unit: 'kg' | null; unitPrice: number | null;
-	amount: number | null; discount: number; vat: null; confidence: number | null;
+	amount: number | null; discount: number; vat: null; confidence: number | null; section?: string;
 };
 type AzureWord = { content?: string; confidence?: number; span?: { offset?: number; length?: number } };
 
@@ -159,6 +160,12 @@ export function mapAzureReceipt(result: unknown): unknown {
 		};
 	});
 	recoverContentLines(result, fields, items);
+	// Department headings of the raw text (">> LEGUMES") for the items under them.
+	const content = (result as { analyzeResult?: { content?: unknown } }).analyzeResult?.content;
+	if (typeof content === 'string' && content) {
+		const headings = headingsByText(items.map(item => item.name ?? ''), content.split(/\r?\n/u).map(text => ({ text })));
+		headings.forEach((heading, index) => { if (heading) items[index].section = heading; });
+	}
 	const date = fields.TransactionDate?.valueDate ?? null;
 	const time = fields.TransactionTime?.valueTime?.slice(0, 5) ?? null;
 	return {

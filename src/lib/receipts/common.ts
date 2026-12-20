@@ -65,6 +65,10 @@ export type ParsedReceiptItem = {
 	names?: Partial<Record<ReceiptLanguage, string>>;
 	/** The shop's own article code cut from the front of the name ("MO88203"), never an EAN. */
 	storeItemCode?: string | null;
+	/** Category key of the department heading printed above it (">> LEGUMES" → 'obst'). */
+	section?: string | null;
+	/** The heading is a broad one (">> EPICERIE"): the product's own rules win. */
+	sectionBroad?: boolean;
 };
 
 export type ReceiptWarning =

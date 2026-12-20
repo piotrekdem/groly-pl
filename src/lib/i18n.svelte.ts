@@ -503,3 +503,7 @@ export function shoppingCatalogReviewCategorized(count: number): string {
 	void _lang;
 	return m.shopping_catalog_review_categorized({ count: String(count) }, { locale: currentLang() });
 }
+export function shoppingCategoryConflict(product: string, current: string, proposed: string): string {
+	void _lang;
+	return m.shopping_category_conflict({ product, current, proposed }, { locale: currentLang() });
+}

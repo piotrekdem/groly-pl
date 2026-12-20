@@ -9,7 +9,7 @@
 	import { categoryLabel } from '#lib/productCategory';
 	import { catalogUnitPrice, localizeQuantityText, unitLabel, type UnitLabels } from '#lib/shoppingUnits';
 	import { estimateLineName } from '#lib/productNames/display';
-	import { t, shoppingCatalogReviewFilled, shoppingCatalogReviewCategorized, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
+	import { t, shoppingCategoryConflict, shoppingCatalogReviewFilled, shoppingCatalogReviewCategorized, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
@@ -26,7 +26,7 @@
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
-	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; storeCodes?: Array<{ store: string; code: string }>; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[]; category?: string | null; categorySource?: 'auto' | 'manual' | null };
+	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; storeCodes?: Array<{ store: string; code: string }>; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[]; category?: string | null; categorySource?: 'auto' | 'receipt' | 'manual' | null };
 	type ReceiptItem = Price & { productName: string | null };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
@@ -108,8 +108,27 @@
 	let importAvailable = $state(0);
 	// The scanned receipt preview replaces the manual form while it is open.
 	let scanPreviewOpen = $state(false);
-	const scanProducts = $derived(data.products.map(product => ({ id: product.id, label: shown(product) })));
-	async function receiptScanned(saved: { receiptId: string; itemCount: number; duplicate: boolean }) {
+	const scanProducts = $derived(data.products.map(product => ({ id: product.id, label: shown(product), category: product.category ?? null })));
+	type CategoryConflict = { line: number; productId: string; productName: string; current: string; proposed: string };
+	// Saved receipt lines whose product has another category than the receipt's department.
+	let categoryConflicts = $state<CategoryConflict[]>([]);
+	async function answerCategoryConflict(conflict: CategoryConflict, useReceipt: boolean) {
+		if (useReceipt) {
+			saving = true; error = '';
+			try {
+				const response = await fetch('/api/shopping-hub/category', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: conflict.productId, category: conflict.proposed }) });
+				const result = await response.json();
+				if (!response.ok) throw apiFailure(result);
+				notice = t.shopping_category_changed;
+				await loadData();
+			} catch (e) { error = failureText(e); return; }
+			finally { saving = false; }
+		}
+		categoryConflicts = categoryConflicts.filter(entry => entry.productId !== conflict.productId);
+	}
+
+	async function receiptScanned(saved: { receiptId: string; itemCount: number; duplicate: boolean; categoryConflicts?: CategoryConflict[] }) {
+		categoryConflicts = saved.categoryConflicts ?? [];
 		error = '';
 		notice = saved.duplicate ? t.shopping_scan_already_saved : shoppingReceiptSaved(saved.itemCount);
 		section = 'overview';
@@ -768,7 +787,7 @@
 				<div class="mt-3" data-testid="product-category">
 					<div class="mb-1 flex items-center justify-between gap-2">
 						<label class="text-xs font-medium" for="product-category">{t.shopping_product_category}</label>
-						<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: var(--color-surface)">{selectedProduct.categorySource === 'manual' ? t.shopping_product_category_manual : selectedProduct.category ? t.shopping_product_category_auto : t.shopping_product_category_none}</span>
+						<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: var(--color-surface)">{selectedProduct.categorySource === 'manual' ? t.shopping_product_category_manual : selectedProduct.categorySource === 'receipt' ? t.shopping_product_category_receipt : selectedProduct.category ? t.shopping_product_category_auto : t.shopping_product_category_none}</span>
 					</div>
 					<select id="product-category" class="hub-select w-full" value={selectedProduct.categorySource === 'manual' ? selectedProduct.category ?? '' : ''} disabled={saving} onchange={(event) => void saveProductCategory(event.currentTarget.value)}>
 						<option value="">{t.shopping_product_category_detect}{selectedProduct.categorySource !== 'manual' && selectedProduct.category ? ` (${categoryLabel(selectedProduct.category, currentLang())})` : ''}</option>
@@ -858,6 +877,20 @@
 			<button class="mb-4 text-sm font-semibold" style="color: var(--color-primary)" onclick={() => selectedReceiptId = null}>← {t.shopping_hub_back_to_receipts}</button>
 			{#if error}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
 			{#if notice}<div class="mb-3 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
+			{#if categoryConflicts.length}
+				<section class="mb-3 rounded-2xl p-3 text-sm" style="background: var(--color-surface-container)" aria-labelledby="category-questions-title" data-testid="category-questions">
+					<h3 id="category-questions-title" class="font-semibold">{t.shopping_category_questions_title}</h3>
+					{#each categoryConflicts as conflict (conflict.productId)}
+						<div class="mt-2 border-t pt-2" style="border-color: var(--color-outline-variant)">
+							<p class="text-xs">{shoppingCategoryConflict(shown(data.products.find(product => product.id === conflict.productId) ?? { name: conflict.productName, nameLocale: null, names: [] }), categoryLabel(conflict.current, currentLang()), categoryLabel(conflict.proposed, currentLang()))}</p>
+							<div class="mt-1 flex flex-wrap gap-2">
+								<button type="button" class="rounded-lg px-2 py-1 text-xs font-semibold" style="background: var(--color-surface); color: var(--color-primary)" disabled={saving} onclick={() => void answerCategoryConflict(conflict, false)}>{t.shopping_category_keep}</button>
+								<button type="button" class="rounded-lg px-2 py-1 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} onclick={() => void answerCategoryConflict(conflict, true)}>{t.shopping_category_use_receipt}</button>
+							</div>
+						</div>
+					{/each}
+				</section>
+			{/if}
 			<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{dateTimeText(selectedReceipt.purchasedAt)}</p><h2 class="mt-1 text-xl font-bold">{selectedReceipt.storeName ?? (t.shopping_hub_shopping)}</h2>{#if selectedReceipt.receiptNumber}<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)" data-testid="receipt-number">{t.shopping_scan_receipt_number}: <span class="font-mono">{selectedReceipt.receiptNumber}</span></p>{/if}
 				<div class="mt-3 flex items-center justify-between gap-3"><div><p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedReceipt.itemCount} {t.shopping_hub_items}</p><strong>{selectedReceipt.total === null ? '—' : money(selectedReceipt.total, selectedReceipt.currency)}</strong></div>
@@ -910,6 +943,20 @@
 			</nav>
 			{#if error}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
 			{#if notice}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
+			{#if categoryConflicts.length}
+				<section class="mb-3 rounded-2xl p-3 text-sm" style="background: var(--color-surface-container)" aria-labelledby="category-questions-title" data-testid="category-questions">
+					<h3 id="category-questions-title" class="font-semibold">{t.shopping_category_questions_title}</h3>
+					{#each categoryConflicts as conflict (conflict.productId)}
+						<div class="mt-2 border-t pt-2" style="border-color: var(--color-outline-variant)">
+							<p class="text-xs">{shoppingCategoryConflict(shown(data.products.find(product => product.id === conflict.productId) ?? { name: conflict.productName, nameLocale: null, names: [] }), categoryLabel(conflict.current, currentLang()), categoryLabel(conflict.proposed, currentLang()))}</p>
+							<div class="mt-1 flex flex-wrap gap-2">
+								<button type="button" class="rounded-lg px-2 py-1 text-xs font-semibold" style="background: var(--color-surface); color: var(--color-primary)" disabled={saving} onclick={() => void answerCategoryConflict(conflict, false)}>{t.shopping_category_keep}</button>
+								<button type="button" class="rounded-lg px-2 py-1 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} onclick={() => void answerCategoryConflict(conflict, true)}>{t.shopping_category_use_receipt}</button>
+							</div>
+						</div>
+					{/each}
+				</section>
+			{/if}
 			{#if section === 'overview'}
 				<div class="mb-5 grid grid-cols-3 gap-2">
 					{#each [{ label: t.shopping_hub_products, value: data.stats.productCount }, { label: t.shopping_hub_prices_2, value: data.stats.priceCount }, { label: t.shopping_hub_receipts, value: data.stats.receiptCount }] as stat}

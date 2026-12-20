@@ -46,6 +46,12 @@ export type EditableLine = {
 	storeItemCode?: string | null;
 	/** Generic names from the AI engine; sent with the line while its read name is kept. */
 	names?: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>>;
+	/** Category key of the department heading printed above the line (">> LEGUMES" → 'obst'). */
+	section?: string | null;
+	/** A broad heading (">> EPICERIE"): only a hint, never asked about. */
+	sectionBroad?: boolean;
+	/** The user's answer when the chosen product has another category: keep it, or take the receipt's. */
+	categoryChoice?: 'keep' | 'receipt';
 	/**
 	 * The line as read, to tell user edits apart and to keep the printed line amount
 	 * exact while quantity and unit price are unchanged (gross null: amount not read).
@@ -108,6 +114,16 @@ export function newProductName(line: EditableLine, locale: string): string | nul
 	if (line.productId !== NEW_PRODUCT || (line.read && line.read.name !== line.name)) return null;
 	const name = line.names?.[locale as 'pl' | 'fr' | 'en' | 'de']?.trim();
 	return name && name.toLocaleLowerCase() !== line.name.trim().toLocaleLowerCase() ? name : null;
+}
+
+/**
+ * The question to ask when the chosen catalog product already has another category
+ * than the receipt's department heading: both category keys, or null (a new
+ * product, a broad heading, no heading, the same category, a product without one).
+ */
+export function categoryQuestion(line: EditableLine, productCategory: string | null | undefined): { current: string; proposed: string } | null {
+	if (line.productId === NEW_PRODUCT || !line.section || line.sectionBroad || !productCategory || productCategory === line.section) return null;
+	return { current: productCategory, proposed: line.section };
 }
 
 export function emptyLine(): EditableLine {
@@ -181,6 +197,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true, unconfirmedReason: item.unconfirmedReason ?? 'unseen' } : {}),
 			...(item.names && Object.keys(item.names).length ? { names: item.names } : {}),
 			...(item.storeItemCode ? { storeItemCode: item.storeItemCode } : {}),
+			...(item.section ? { section: item.section, ...(item.sectionBroad ? { sectionBroad: true } : {}) } : {}),
 			read: { name: item.name, quantity, unitPrice, discount, gross: item.priceMissing ? null : item.grossPrice }
 			};
 		})
@@ -323,6 +340,12 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 			barcode: line.barcode,
 			...(line.productId !== NEW_PRODUCT ? { productId: line.productId } : {}),
 			...(line.storeItemCode ? { storeItemCode: line.storeItemCode } : {}),
+			// "Keep the current category" answered on the preview: the heading is not sent at all.
+			...(line.section && line.categoryChoice !== 'keep' ? {
+				section: line.section,
+				...(line.sectionBroad ? { sectionBroad: true } : {}),
+				...(line.categoryChoice === 'receipt' && line.productId !== NEW_PRODUCT ? { useSection: true } : {})
+			} : {}),
 			// The engine's generic names describe the name it read, not one typed over it.
 			...(line.names && line.productId === NEW_PRODUCT && (!line.read || line.read.name === line.name) ? { names: line.names } : {})
 		}))

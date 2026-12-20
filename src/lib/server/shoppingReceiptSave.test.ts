@@ -388,6 +388,35 @@ describe('categories of catalog products', () => {
 		expect(await setCategory(bob, raisins.id, 'snacks')).toMatchObject({ status: 404 });
 	});
 
+	it('gives new products the category of the receipt department, but a specific rule wins over a broad one', async () => {
+		await createReceipt({ currency: 'EUR', items: [
+			{ name: 'XYZQ TRAD', price: 9.09, section: 'fleisch' },
+			{ name: 'OREO', price: 2.1, section: 'gewuerze', sectionBroad: true },
+			{ name: 'QWERTY 6P', price: 3.5, section: 'haushalt' }
+		] });
+		const list = await products();
+		expect(Object.fromEntries(list.map(product => [product.name, [product.category, product.categorySource]]))).toMatchObject({
+			'XYZQ TRAD': ['fleisch', 'receipt'], OREO: ['snacks', 'auto'], 'QWERTY 6P': ['haushalt', 'receipt']
+		});
+		expect(await createReceipt({ currency: 'EUR', items: [{ name: 'X', price: 1, section: 'zboza' }] })).toMatchObject({ status: 400 });
+	});
+
+	it('asks instead of changing the category of an existing product, and changes it only on the answer', async () => {
+		await createReceipt({ currency: 'PLN', items: [{ name: 'Rodzynki', price: 5 }] });
+		const raisins = await byName('Rodzynki');
+		await setCategory(session, raisins.id, 'snacks');
+		const saved = await json(await createReceipt({ currency: 'PLN', items: [{ name: 'Rodzynki', price: 5, productId: raisins.id, section: 'obst' }] }));
+		expect(saved.categoryConflicts).toEqual([{ line: 0, productId: raisins.id, productName: 'Rodzynki', current: 'snacks', proposed: 'obst' }]);
+		expect(await byName('Rodzynki')).toMatchObject({ category: 'snacks', categorySource: 'manual' });
+		// A broad department never asks.
+		const broad = await json(await createReceipt({ currency: 'PLN', items: [{ name: 'Rodzynki', price: 5, productId: raisins.id, section: 'gewuerze', sectionBroad: true }] }));
+		expect(broad.categoryConflicts).toBeUndefined();
+		// "Change to the receipt category" stores it as the user's own choice.
+		const changed = await json(await createReceipt({ currency: 'PLN', items: [{ name: 'Rodzynki', price: 5, productId: raisins.id, section: 'obst', useSection: true }] }));
+		expect(changed.categoryConflicts).toBeUndefined();
+		expect(await byName('Rodzynki')).toMatchObject({ category: 'obst', categorySource: 'manual' });
+	});
+
 	it('fills the categories of older products on the catalog check', async () => {
 		await createReceipt({ currency: 'PLN', items: [{ name: 'Majeranek', price: 2 }, { name: 'Goździki', price: 2 }] });
 		sqlite.exec('UPDATE shopping_products SET category = NULL, category_source = NULL');

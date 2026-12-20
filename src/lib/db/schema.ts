@@ -708,8 +708,11 @@ export const shoppingProducts = sqliteTable('shopping_products', {
 	updatedAt: integer('updated_at').notNull(),
 	/** Shopping-list category key (src/lib/categories.ts); null until detected. */
 	category: text('category'),
-	/** 'auto': found by the local rules and kept current; 'manual': chosen by the user, never changed. */
-	categorySource: text('category_source', { enum: ['auto', 'manual'] })
+	/**
+	 * 'auto': found by the local rules and kept current; 'receipt': from a department
+	 * heading of a receipt, until the rules know the product; 'manual': chosen by the user, never changed.
+	 */
+	categorySource: text('category_source', { enum: ['auto', 'receipt', 'manual'] })
 }, (t) => [
 	index('shopping_products_user_name_idx').on(t.userId, t.name),
 	index('shopping_products_barcode_idx').on(t.userId, t.barcode)

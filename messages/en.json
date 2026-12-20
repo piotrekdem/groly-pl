@@ -1698,5 +1698,11 @@
   "shopping_product_category_saved": "Category saved.",
   "shopping_names_base": "base name",
   "shopping_unit_piece": "pc",
-  "shopping_unit_pack": "pack"
+  "shopping_unit_pack": "pack",
+  "shopping_category_conflict": "{product}: category “{current}” in the catalog, department “{proposed}” on the receipt.",
+  "shopping_category_keep": "Keep the current category",
+  "shopping_category_use_receipt": "Use the receipt's category",
+  "shopping_category_questions_title": "Categories to confirm",
+  "shopping_category_changed": "Category changed.",
+  "shopping_product_category_receipt": "from the receipt department"
 }

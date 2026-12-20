@@ -6,7 +6,7 @@ import { shoppingPriceObservations, shoppingReceiptItemSnapshots, shoppingReceip
 import { and, count, eq } from 'drizzle-orm';
 import { sumMoney } from '#lib/shoppingMoney';
 import { ShoppingApiError, shoppingError } from '#lib/shoppingErrors';
-import { upsertReceiptLines, validateReceiptBody } from '#lib/server/shoppingReceipts';
+import { upsertReceiptLines, validateReceiptBody, type CategoryConflict } from '#lib/server/shoppingReceipts';
 import { recordStoreTemplate, validateStoreLayout } from '#lib/server/receiptTemplates';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -42,6 +42,7 @@ export const POST: RequestHandler = async (event) => {
 	// Each line price is the amount paid for that line; the total is rounded to cents.
 	const total = sumMoney(lines.map(line => line.price));
 	let existing: ReturnType<typeof storedRequest> = null;
+	let categoryConflicts: CategoryConflict[] = [];
 	try {
 		existing = db.transaction(tx => {
 			// A retried save (same key, same user) returns the first receipt instead of a copy.
@@ -51,7 +52,7 @@ export const POST: RequestHandler = async (event) => {
 				id: receiptId, userId, storeName, purchasedAt, total,
 				currency, source, status: 'confirmed', createdAt, clientRequestId, receiptNumber
 			}).run();
-			upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt, language: parsed.value.language, source: parsed.value.source });
+			categoryConflicts = upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt, language: parsed.value.language, source: parsed.value.source });
 			if (layout) recordStoreTemplate(tx, userId, layout, createdAt);
 			return null;
 		});
@@ -63,5 +64,6 @@ export const POST: RequestHandler = async (event) => {
 		throw failure;
 	}
 	if (existing) return Response.json(existing);
-	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency, source }, { status: 201 });
+	// Products whose category differs from the receipt's department: the user decides (keep / change).
+	return Response.json({ ok: true, receiptId, itemCount: lines.length, total, currency, source, ...(categoryConflicts.length ? { categoryConflicts } : {}) }, { status: 201 });
 };

@@ -129,6 +129,15 @@ describe('Azure Document Intelligence adapter', () => {
 		expect(validateExtraction(mapAzureReceipt(answer([hache])))!.items[0].confidence).toBe(96);
 	});
 
+	it('takes the department headings from the raw text of the receipt', () => {
+		const item = (name: string, amount: number) => ({ confidence: 0.95, content: `${name} ${amount}`, valueObject: { Description: { valueString: name }, TotalPrice: { valueCurrency: { amount } } } });
+		const answer = { analyzeResult: { content: 'E.LECLERC\n>> BOUCHERIE TRAD.\nMERGUEZ TRAD 9.09\n>> VAISSELLES\nASSIETTE 3.50\nTOTAL 12.59', documents: [{ fields: {
+			Items: { valueArray: [item('MERGUEZ TRAD', 9.09), item('ASSIETTE', 3.5)] }
+		} }] } };
+		const reading = validateExtraction(mapAzureReceipt(answer))!;
+		expect(reading.items.map(entry => [entry.name, entry.section])).toEqual([['MERGUEZ TRAD', '>> BOUCHERIE TRAD.'], ['ASSIETTE', '>> VAISSELLES']]);
+	});
+
 	it('maps the receipt number from a field or from the raw text, never a card number', () => {
 		const answer = (content: string, fields: Record<string, unknown> = {}) => ({ analyzeResult: { content, documents: [{ fields: { Items: { valueArray: [] }, ...fields } }] } });
 		const number = (value: unknown) => validateExtraction(mapAzureReceipt(value))!.receiptNumber;

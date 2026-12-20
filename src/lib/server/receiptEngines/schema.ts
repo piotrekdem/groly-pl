@@ -21,6 +21,8 @@ export type ExtractedItem = {
 	confidence: number | null;
 	/** Short generic product name in the four app languages, without shop codes ("Pomidor", "Tomate"). */
 	names?: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>>;
+	/** Department heading printed above the item (">> LEGUMES", "NABIAŁ"), as printed. */
+	section?: string;
 };
 
 export type ReceiptExtraction = {
@@ -60,7 +62,7 @@ export const RECEIPT_EXTRACTION_SCHEMA = {
 			items: {
 				type: 'object',
 				additionalProperties: false,
-				required: ['name', 'code', 'quantity', 'unit', 'unitPrice', 'amount', 'discount', 'vat', 'confidence', 'names'],
+				required: ['name', 'code', 'quantity', 'unit', 'unitPrice', 'amount', 'discount', 'vat', 'confidence', 'names', 'section'],
 				properties: {
 					name: { type: 'string', description: 'Product name as printed' },
 					code: nullable('string', { description: 'Article code or EAN printed with the item' }),
@@ -77,7 +79,8 @@ export const RECEIPT_EXTRACTION_SCHEMA = {
 						required: ['pl', 'fr', 'en', 'de'],
 						description: 'Short generic product name in Polish, French, English and German, without brand, size or shop code (e.g. Pomidor / Tomate / Tomato / Tomate)',
 						properties: { pl: nullable('string'), fr: nullable('string'), en: nullable('string'), de: nullable('string') }
-					}
+					},
+					section: nullable('string', { description: 'Department heading printed above the item (e.g. ">> LEGUMES", "NABIAŁ", "BAKERY"), as printed; null when none' })
 				}
 			}
 		},
@@ -122,8 +125,10 @@ function item(value: unknown): ExtractedItem | null {
 			if (value && /\p{L}/u.test(value)) names[locale] = value;
 		}
 	}
+	const section = text(input.section, 60);
 	return {
 		...(Object.keys(names).length ? { names } : {}),
+		...(section && /\p{L}{2}/u.test(section) ? { section } : {}),
 		name, amount, quantity, unit, discount, confidence,
 		code: text(input.code, 40),
 		unitPrice: money(input.unitPrice, false),

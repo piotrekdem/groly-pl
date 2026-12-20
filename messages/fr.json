@@ -1698,5 +1698,11 @@
   "shopping_product_category_saved": "Catégorie enregistrée.",
   "shopping_names_base": "nom principal",
   "shopping_unit_piece": "pc",
-  "shopping_unit_pack": "paquet"
+  "shopping_unit_pack": "paquet",
+  "shopping_category_conflict": "{product} : catégorie « {current} » dans le catalogue, rayon « {proposed} » sur le ticket.",
+  "shopping_category_keep": "Garder la catégorie actuelle",
+  "shopping_category_use_receipt": "Prendre la catégorie du ticket",
+  "shopping_category_questions_title": "Catégories à confirmer",
+  "shopping_category_changed": "Catégorie modifiée.",
+  "shopping_product_category_receipt": "du rayon du ticket"
 }

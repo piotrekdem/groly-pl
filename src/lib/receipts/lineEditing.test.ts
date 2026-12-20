@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateReceiptBody } from '#lib/server/shoppingReceipts';
 import { parseReceiptText } from './index';
 import {
-	editableCount, editableFromScan, editableTotal, lineEdited, lineGross, linePaid, lineProblems, lineStatus, newClientRequestId, saveGate, savePayload,
+	categoryQuestion, editableCount, editableFromScan, editableTotal, lineEdited, lineGross, linePaid, lineProblems, lineStatus, newClientRequestId, saveGate, savePayload,
 	type ScanResponse
 } from './scanDraft';
 
@@ -77,5 +77,39 @@ describe('editing a line of the scan preview', () => {
 		expect(lineGross(line)).toBe(1.99);
 		line.quantity = '0,452';
 		expect(lineGross(line)).toBe(1.8);
+	});
+});
+
+describe('category of the receipt department on the preview', () => {
+	const sectioned = (): ScanResponse => {
+		const draft = parseReceiptText(['E.LECLERC', '>> BOUCHERIE TRAD.', 'MERGUEZ TRAD 9.09', '>> EPICERIE', 'OREO 2.10', 'Total 2 articles 11.19'].join('\n'), { country: 'FR' });
+		return { draft: { ...draft, items: draft.items.map(item => ({ ...item, barcode: null, match: null })) }, input: 'image' };
+	};
+
+	it('asks only when an existing product has another category and the department is specific', () => {
+		const receipt = editableFromScan(sectioned(), [], 'EUR');
+		const [merguez, oreo] = receipt.lines;
+		expect([merguez.section, oreo.section, oreo.sectionBroad]).toEqual(['fleisch', 'gewuerze', true]);
+		// A new product takes the department without a question.
+		expect(categoryQuestion(merguez, null)).toBeNull();
+		const existing = { ...merguez, productId: 'p1' };
+		expect(categoryQuestion(existing, 'snacks')).toEqual({ current: 'snacks', proposed: 'fleisch' });
+		expect(categoryQuestion(existing, 'fleisch')).toBeNull();
+		expect(categoryQuestion(existing, null)).toBeNull();
+		// A broad department (>> EPICERIE) never questions a more specific category.
+		expect(categoryQuestion({ ...oreo, productId: 'p2' }, 'snacks')).toBeNull();
+	});
+
+	it('sends the department, and the answer of the question, with the save', () => {
+		const receipt = editableFromScan(sectioned(), [], 'EUR');
+		expect(savePayload(receipt, 'id')!.items.map(item => [item.section, item.sectionBroad, item.useSection])).toEqual([
+			['fleisch', undefined, undefined], ['gewuerze', true, undefined]
+		]);
+		receipt.lines[0] = { ...receipt.lines[0], productId: 'p1', categoryChoice: 'receipt' };
+		receipt.lines[1] = { ...receipt.lines[1], productId: 'p2', categoryChoice: 'keep' };
+		const [use, keep] = savePayload(receipt, 'id')!.items;
+		expect(use).toMatchObject({ section: 'fleisch', useSection: true });
+		expect(keep.section).toBeUndefined();
+		expect(validateReceiptBody(savePayload(receipt, newClientRequestId()))).toMatchObject({ ok: true });
 	});
 });

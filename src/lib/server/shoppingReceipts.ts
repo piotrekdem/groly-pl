@@ -4,13 +4,14 @@ import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProductName
 import { isStoreItemCode, storeItemStoreKey } from '#lib/receipts/storeItemCode';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
-import { addEngineNames, addReceiptName, catalogEntries, entriesFor, isProductNameLocale, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
+import { addEngineNames, addReceiptName, applyReceiptSection, catalogEntries, entriesFor, isProductNameLocale, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
 import { detectProductNameLocale } from '#lib/productNames/translate';
 import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
 import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
 import { matchCatalog } from '#lib/server/catalogMatch';
+import { isValidCategoryKey } from '#lib/categories';
 import { inferReceiptLanguage } from '#lib/receipts/receiptLanguage';
 
 export const RECEIPT_MAX_LINES = 100;
@@ -45,7 +46,16 @@ export type ReceiptLine = {
 	names?: Partial<Record<ProductNameLocale, string>>;
 	/** The shop's own article code of the line ("MO88203"), never an EAN. */
 	storeItemCode?: string | null;
+	/** Category key of the department heading printed above the line (">> LEGUMES" → 'obst'). */
+	section?: string | null;
+	/** That heading is a broad one (">> EPICERIE"): never asked about, rules win. */
+	sectionBroad?: boolean;
+	/** The user chose the heading's category over the product's (the preview question). */
+	useSection?: boolean;
 };
+
+/** A matched product whose category differs from the receipt's department: the user decides. */
+export type CategoryConflict = { line: number; productId: string; productName: string; current: string; proposed: string };
 
 export type ReceiptInput = {
 	storeName: string | null;
@@ -151,11 +161,14 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 			if (!isStoreItemCode(code)) return fail('invalid_receipt_line', { line: index, field: 'storeItemCode' });
 			storeItemCode = code;
 		}
+		if (line.section !== undefined && line.section !== null && !isValidCategoryKey(line.section)) return fail('invalid_receipt_line', { line: index, field: 'section' });
+		const section = isValidCategoryKey(line.section) ? line.section : null;
 		lines.push({
 			name, brand: brand.value, barcode, unit: unit.value,
 			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId,
 			...(names && Object.keys(names).length ? { names } : {}),
-			...(storeItemCode ? { storeItemCode } : {})
+			...(storeItemCode ? { storeItemCode } : {}),
+			...(section ? { section, ...(line.sectionBroad === true ? { sectionBroad: true } : {}), ...(line.useSection === true ? { useSection: true } : {}) } : {})
 		});
 	}
 	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource, language, ...(receiptNumber !== undefined ? { receiptNumber } : {}) } };
@@ -215,13 +228,19 @@ export function rememberStoreItemCode(tx: Tx, userId: string, storeName: string 
  * A line with an unknown EAN whose name matches an existing product throws
  * barcode_name_conflict instead of silently attaching the code.
  */
-export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
+export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs): CategoryConflict[] {
 	const { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt } = args;
 	// Keep the in-memory catalog current so repeated lines for a product created
 	// earlier in this receipt do not create duplicates.
 	// Alternative names count: a "Lait" line goes to the product "Mleko".
 	const catalog: CatalogEntry[] = catalogEntries(tx, userId);
 	let fallbackLocale: ProductNameLocale | null = null;
+	const conflicts: CategoryConflict[] = [];
+	const section = (index: number, product: Product, line: ReceiptLine, created: boolean) => {
+		const conflict = applyReceiptSection(tx, userId, product.id, line, created);
+		// One question per product, even when it is on the receipt twice.
+		if (conflict && !conflicts.some(entry => entry.productId === product.id)) conflicts.push({ line: index, productId: product.id, productName: product.name, ...conflict });
+	};
 	// A scanned receipt saved without a language (an older client, a QR or AI reading):
 	// the store, the currency and the read names tell it. Typed and imported lines never.
 	const language = args.language ?? (args.source && SCANNED_SOURCES.has(args.source)
@@ -244,6 +263,7 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 				unit: line.unit ?? chosen.unit, currency, purchasedAt, createdAt
 			}).run();
 			rememberStoreItemCode(tx, userId, storeName, line.storeItemCode, chosen.id, createdAt);
+			section(index, chosen, line, false);
 			continue;
 		}
 		// The receipt's language, or the user's when the client did not say it.
@@ -272,6 +292,7 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			}).run();
 			continue;
 		}
+		const created = !product;
 		if (!product) {
 			const productId = generateId(16);
 			fallbackLocale ??= userProductLocale(tx, userId);
@@ -298,5 +319,7 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			unit: line.unit ?? product.unit, currency, purchasedAt, createdAt
 		}).run();
 		rememberStoreItemCode(tx, userId, storeName, line.storeItemCode, product.id, createdAt);
+		section(index, product, line, created);
 	}
+	return conflicts;
 }

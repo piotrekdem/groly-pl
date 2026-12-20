@@ -5,22 +5,24 @@
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSimilarMatched, shoppingScanSuggest, shoppingScanDeposit,
-		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse, shoppingScanSavedAs
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse, shoppingScanSavedAs, shoppingCategoryConflict
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
 	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, newProductName, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
+		NEW_PRODUCT, categoryQuestion, newProductName, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
 		type DuplicateField, type EditableLine, type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
+	import { categoryLabel } from '#lib/productCategory';
 	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
 	import { engineDecision, fallbackReason, jobProgress, type EngineJobBody, type EngineJobProgress, type EngineQuality } from '#lib/receipts/engineJob';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
 
-	type ProductOption = { id: string; label: string };
-	type Saved = { receiptId: string; itemCount: number; duplicate: boolean };
+	type ProductOption = { id: string; label: string; category?: string | null };
+	type Saved = { receiptId: string; itemCount: number; duplicate: boolean; categoryConflicts?: CategoryConflict[] };
+	type CategoryConflict = { line: number; productId: string; productName: string; current: string; proposed: string };
 	let { products, receipts, fallbackCurrency, active = $bindable(false), onSaved, onImported, shared = null }: {
 		products: ProductOption[];
 		receipts: StoredReceipt[];
@@ -106,6 +108,8 @@
 		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'count' ? t.shopping_batch_review_count : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
 		: entry.error || t.shopping_error_generic;
 	const savedAsName = (line: EditableLine) => newProductName(line, currentLang());
+	// The chosen product has another category than the receipt's department heading: the user decides.
+	const lineCategoryQuestion = (line: EditableLine) => categoryQuestion(line, products.find(product => product.id === line.productId)?.category);
 	const viaLabel = (via: string | null) => via === 'store_code' ? t.shopping_scan_matched_store_code : via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
@@ -326,7 +330,8 @@
 			});
 			const body = await response.json().catch(() => null);
 			if (!response.ok) return { ok: false as const, error: shoppingErrorText(body, messages) };
-			return { ok: true as const, receiptId: String(body.receiptId), itemCount: Number(body.itemCount) || 0, duplicate: Boolean(body.duplicate) };
+			return { ok: true as const, receiptId: String(body.receiptId), itemCount: Number(body.itemCount) || 0, duplicate: Boolean(body.duplicate),
+				categoryConflicts: Array.isArray(body.categoryConflicts) ? body.categoryConflicts as CategoryConflict[] : [] };
 		} catch {
 			return { ok: false as const, error: t.shopping_error_generic };
 		}
@@ -431,7 +436,7 @@
 			onImported?.();
 			return;
 		}
-		onSaved({ receiptId: saved.receiptId, itemCount: saved.itemCount, duplicate: saved.duplicate });
+		onSaved({ receiptId: saved.receiptId, itemCount: saved.itemCount, duplicate: saved.duplicate, categoryConflicts: saved.categoryConflicts });
 	}
 </script>
 
@@ -565,6 +570,16 @@
 						<option value={NEW_PRODUCT}>{t.shopping_scan_new_product}</option>
 						{#each sortedProducts as product (product.id)}<option value={product.id}>{product.label}</option>{/each}
 					</select>
+					{#if lineCategoryQuestion(line)}
+						{@const question = lineCategoryQuestion(line)!}
+						<div class="mt-2 rounded-lg p-2 text-xs" style="background: var(--color-surface-container)" data-testid="scan-category-question">
+							<p>{shoppingCategoryConflict(products.find(product => product.id === line.productId)?.label ?? line.name, categoryLabel(question.current, currentLang()), categoryLabel(question.proposed, currentLang()))}</p>
+							<div class="mt-1 flex flex-wrap gap-2">
+								<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="background: {line.categoryChoice === 'keep' ? 'var(--color-primary)' : 'var(--color-surface)'}; color: {line.categoryChoice === 'keep' ? 'var(--color-on-primary)' : 'var(--color-primary)'}" aria-pressed={line.categoryChoice === 'keep'} onclick={() => line.categoryChoice = 'keep'}>{t.shopping_category_keep}</button>
+								<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="background: {line.categoryChoice === 'receipt' ? 'var(--color-primary)' : 'var(--color-surface)'}; color: {line.categoryChoice === 'receipt' ? 'var(--color-on-primary)' : 'var(--color-primary)'}" aria-pressed={line.categoryChoice === 'receipt'} onclick={() => line.categoryChoice = 'receipt'}>{t.shopping_category_use_receipt}</button>
+							</div>
+						</div>
+					{/if}
 					<div class="mt-2 flex items-center justify-between gap-2 text-xs" style="color: var(--color-on-surface-variant)">
 						<span data-testid="scan-line-paid">{gross !== null && line.quantity.trim() !== '1' ? `${shoppingScanLineMath(line.quantity.trim(), line.unitPrice.trim(), money(gross, receipt.currency))} · ` : ''}{paid === null ? '' : shoppingScanPaid(money(paid, receipt.currency))}{line.matchedVia ? ` · ${viaLabel(line.matchedVia)}` : ''}</span>
 						<button type="button" class="rounded-lg px-2 py-1 font-semibold" style="color: var(--color-error)" aria-label="{t.shopping_scan_remove_line} {index + 1}" onclick={() => removeLine(line.key)}>{t.shopping_scan_remove_line}</button>
