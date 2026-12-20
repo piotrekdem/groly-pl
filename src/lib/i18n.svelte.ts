@@ -471,3 +471,19 @@ export function shoppingScanItemsCount(lines: number, pieces: number): string {
 	void _lang;
 	return m.shopping_scan_items_count({ lines: String(lines), pieces: String(pieces) }, { locale: currentLang() });
 }
+export function receiptEngineProgressElapsed(elapsed: string): string {
+	void _lang;
+	return m.receipt_engine_progress_elapsed({ elapsed }, { locale: currentLang() });
+}
+export function receiptEngineProgressItems(count: number): string {
+	void _lang;
+	return m.receipt_engine_progress_items({ count: String(count) }, { locale: currentLang() });
+}
+export function receiptEngineThreadsHint(count: number): string {
+	void _lang;
+	return m.receipt_engine_threads_hint({ count: String(count) }, { locale: currentLang() });
+}
+export function shoppingScanEngineWorse(items: number, difference: string, ocrItems: number, ocrDifference: string): string {
+	void _lang;
+	return m.shopping_scan_engine_worse({ items: String(items), difference, ocrItems: String(ocrItems), ocrDifference }, { locale: currentLang() });
+}

@@ -23,7 +23,7 @@ import { setEngineResolver } from './network';
 import * as route from '../../../routes/api/admin/receipt-engine/+server';
 import * as rotateRoute from '../../../routes/api/admin/receipt-engine/rotate-key/+server';
 import {
-	engineUrlSyntax, monthlyUsage, openKey, pruneUsage, readEngineSettings, recordUsage, usageDay, userDailyUsage, validateEngineSettings, withinLimits
+	auditLog, engineUrlSyntax, monthlyUsage, openKey, readLocalThreads, pruneUsage, readEngineSettings, recordUsage, usageDay, userDailyUsage, validateEngineSettings, withinLimits
 } from './settings';
 
 const KEY = 'azure-secret-key-0123456789wxyz';
@@ -123,6 +123,16 @@ describe('receipt engine settings API', () => {
 		}
 		expect(validateEngineSettings({ azureKey: KEY, removeKeys: ['azureKey'] })).toMatchObject({ ok: false, field: 'removeKeys' });
 		expect(engineUrlSyntax('http://192.168.1.20:11434/v1/')).toBe('http://192.168.1.20:11434/v1');
+	});
+
+	it('keeps the CPU threads of the local model without a column of its own, and logs the change', async () => {
+		expect((await get()).body.threads).toEqual({ value: null, default: expect.any(Number) });
+		for (const bad of [0, 65, 2.5, '4']) expect((await put({ localThreads: bad })).status, String(bad)).toBe(400);
+		expect((await put({ localThreads: 3 })).body.threads.value).toBe(3);
+		expect(readLocalThreads(db)).toBe(3);
+		expect(auditLog(db)[0]).toMatchObject({ action: 'settings_changed', detail: { localThreads: 3 } });
+		expect((await put({ localThreads: null })).body.threads.value).toBeNull();
+		expect(auditLog(db)[0]).toMatchObject({ detail: { localThreads: 'default' } });
 	});
 
 	it('checks engine addresses against the network policy on save', async () => {

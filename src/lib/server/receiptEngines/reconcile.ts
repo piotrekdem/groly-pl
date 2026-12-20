@@ -3,7 +3,7 @@
 // The result has the shape of the built-in parser's draft, so the preview, the
 // save gate and the row statuses work the same for every engine.
 import { roundMoney } from '#lib/shoppingMoney';
-import { finishReceipt, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
+import { finishReceipt, piecesOf, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
 import type { ReceiptExtraction } from './schema';
 
 const cents = (value: number) => Math.round(value * 100);
@@ -25,9 +25,52 @@ export function readingComplete(draft: ParsedReceipt): boolean {
 		&& !draft.warnings.some(warning => warning.code === 'total_mismatch' || warning.code === 'item_count_mismatch' || warning.code === 'total_missing');
 }
 
-/** The engine reading replaces the built-in one unless only the built-in one adds up. */
+/** How good a reading is: it adds up, how far its items are from the total, how far from the printed count. */
+export type ReadingQuality = { closes: boolean; items: number; difference: number | null; countGap: number | null };
+
+export function readingQuality(draft: ParsedReceipt): ReadingQuality {
+	const itemsTotal = roundMoney(draft.items.reduce((sum, item) => sum + item.price, 0));
+	const difference = draft.total === null ? null : Math.abs(roundMoney(draft.total - itemsTotal - (draft.deposit ?? 0)));
+	const count = draft.printedCount;
+	let countGap: number | null = null;
+	if (count) {
+		const lines = Math.abs(draft.items.length - count.value);
+		countGap = count.kind === 'lines' ? lines : Math.min(lines, Math.abs(piecesOf(draft.items) - count.value));
+	}
+	return { closes: readingComplete(draft), items: draft.items.length, difference, countGap };
+}
+
+/** "Clearly fewer items": half or less of what the built-in reading found (at least 2 of them). */
+function clearlyFewer(engine: ReadingQuality, ocr: ReadingQuality): boolean {
+	return ocr.items >= 2 && engine.items * 2 <= ocr.items;
+}
+
+/**
+ * Whether the engine reading may replace the built-in one in the preview without
+ * asking: (1) the one that adds up wins; (2) otherwise the smaller difference to the
+ * printed total; (3) then the count closer to the printed one. A reading with a
+ * bigger difference or clearly fewer items never replaces a better built-in draft
+ * (it is only offered to look at).
+ */
+export function compareReadings(ocr: ParsedReceipt, engine: ParsedReceipt): { better: boolean; ocr: ReadingQuality; engine: ReadingQuality } {
+	const a = readingQuality(ocr);
+	const b = readingQuality(engine);
+	const verdict = (better: boolean) => ({ better, ocr: a, engine: b });
+	if (!a.items) return verdict(b.items > 0);
+	if (a.closes !== b.closes) return verdict(b.closes);
+	if (a.difference !== null && b.difference !== null && b.difference > a.difference + 0.005) return verdict(false);
+	if (clearlyFewer(b, a)) return verdict(false);
+	// Both add up: the engine's names and details are kept unless it misses the count.
+	if (a.closes) return verdict(a.countGap === null || b.countGap === null || b.countGap <= a.countGap);
+	if (a.difference !== null && b.difference !== null && b.difference < a.difference - 0.005) return verdict(true);
+	if (a.countGap !== null && b.countGap !== null && b.countGap !== a.countGap) return verdict(b.countGap < a.countGap);
+	// Nothing to tell them apart by a number: the engine is not worse, it reads names better.
+	return verdict(a.difference === null || b.difference === null || Math.abs(a.difference - b.difference) <= 0.005);
+}
+
+/** The engine reading replaces the built-in one (see compareReadings). */
 export function preferEngine(ocr: ParsedReceipt, engine: ParsedReceipt): boolean {
-	return readingComplete(engine) || !readingComplete(ocr);
+	return compareReadings(ocr, engine).better;
 }
 
 /**

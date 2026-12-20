@@ -9,7 +9,9 @@
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import EngineCards from '#lib/components/receiptEngine/EngineCards.svelte';
 	import LocalModels from '#lib/components/receiptEngine/LocalModels.svelte';
-	import { t, currentLang, receiptEngineKeySaved, receiptEngineUsage, receiptEngineTestResult, receiptEngineErrorGeneric } from '#lib/i18n.svelte';
+	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
+	import { t, currentLang, receiptEngineKeySaved, receiptEngineUsage, receiptEngineTestResult, receiptEngineErrorGeneric, receiptEngineThreadsHint } from '#lib/i18n.svelte';
+	import { jobProgress, type EngineJobProgress } from '#lib/receipts/engineJob';
 	import { PRESET_URLS, SENDING, errorMessageKey, formFromSettings, settingsBody, type OpenAiPreset, type PublicSettings } from '#lib/receiptEngineForm';
 
 	let { data } = $props();
@@ -17,7 +19,8 @@
 	// The page edits its own copy; later changes come from the API answers.
 	const initial = untrack(() => data);
 	let settings = $state<PublicSettings>(initial.settings as PublicSettings);
-	let form = $state(formFromSettings(initial.settings as PublicSettings, initial.engine));
+	let threads = $state(initial.threads as { value: number | null; default: number });
+	let form = $state(formFromSettings(initial.settings as PublicSettings, initial.engine, initial.threads.value));
 	let usage = $state(initial.usage as Record<string, { requests: number }>);
 	let audit = $state(initial.audit);
 	let local = $state(initial.local as { state: 'off' | 'loading' | 'ready' | 'failed' });
@@ -25,6 +28,7 @@
 	let status = $state<{ ok: boolean; text: string } | null>(null);
 	let testing = $state(false);
 	let testResult = $state<{ ok: boolean; text: string; total?: boolean } | null>(null);
+	let testProgress = $state<EngineJobProgress | null>(null);
 	let models = $state<string[]>([]);
 	let modelsError = $state(false);
 	let rotateAsk = $state(false);
@@ -52,7 +56,7 @@
 		const response = await fetch('/api/admin/receipt-engine');
 		if (!response.ok) return;
 		const body = await response.json();
-		settings = body.settings; usage = body.usage; audit = body.audit; if (body.local) local = body.local;
+		settings = body.settings; usage = body.usage; audit = body.audit; if (body.local) local = body.local; if (body.threads) threads = body.threads;
 	}
 
 	async function save() {
@@ -64,24 +68,38 @@
 			const body = await response.json().catch(() => null);
 			if (!response.ok) { status = { ok: false, text: errorText(body?.error, body?.field) }; return; }
 			settings = body.settings;
-			form = formFromSettings(body.settings);
+			if (body.threads) threads = body.threads;
+			form = formFromSettings(body.settings, null, body.threads?.value ?? null);
 			status = { ok: true, text: t.receipt_engine_saved };
 			await reload();
 		} catch { status = { ok: false, text: t.receipt_engine_error_network }; }
 		finally { saving = false; }
 	}
 
+	/** The test runs as a job (a slow CPU may need minutes): asked for every 1.5 s with its progress. */
+	async function testJob(job: string): Promise<Record<string, any> | null> {
+		for (;;) {
+			await new Promise(resolve => setTimeout(resolve, 1500));
+			const response = await fetch(`/api/admin/receipt-engine/test?job=${encodeURIComponent(job)}`);
+			const view = await response.json().catch(() => null);
+			if (!response.ok || !view) return null;
+			if (view.status !== 'running') return view.status === 'done' ? view.result : { ok: false, error: view.reason ?? 'failed' };
+			testProgress = jobProgress(view) ?? testProgress;
+		}
+	}
+
 	async function test() {
-		testing = true; testResult = null;
+		testing = true; testResult = null; testProgress = null;
 		try {
 			const response = await fetch('/api/admin/receipt-engine/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: form.engine }) });
-			const body = await response.json().catch(() => null);
-			if (!response.ok || !body?.ok) { testResult = { ok: false, text: errorText(body?.error) }; return; }
+			const started = await response.json().catch(() => null);
+			const body = response.ok && typeof started?.job === 'string' ? await testJob(started.job) : started;
+			if (!response.ok || !body?.ok) { testResult = { ok: false, text: errorText(body?.error) }; await reload(); return; }
 			const seconds = new Intl.NumberFormat(currentLang(), { maximumFractionDigits: 1 }).format(body.durationMs / 1000);
 			testResult = { ok: true, text: receiptEngineTestResult(seconds, body.itemsMatched, body.expectedItems), total: body.totalMatches };
 			await reload();
 		} catch { testResult = { ok: false, text: t.receipt_engine_error_network }; }
-		finally { testing = false; }
+		finally { testing = false; testProgress = null; }
 	}
 
 	async function loadModels() {
@@ -124,6 +142,8 @@
 				<h2 id="engine-process">{t.receipt_engine_process_title}</h2>
 				<label class="engine-option"><input type="radio" name="engine-process" value="on_demand" bind:group={form.localProcessMode} /><span><b>{t.receipt_engine_process_on_demand}</b><small>{t.receipt_engine_process_on_demand_hint}</small></span></label>
 				<label class="engine-option"><input type="radio" name="engine-process" value="always_on" bind:group={form.localProcessMode} /><span><b>{t.receipt_engine_process_always_on}</b><small>{t.receipt_engine_process_always_on_hint}</small></span></label>
+				<label class="engine-field"><span>{t.receipt_engine_threads}</span><input inputmode="numeric" bind:value={form.localThreads} placeholder={String(threads.default)} data-testid="engine-threads" /></label>
+				<p class="engine-hint">{receiptEngineThreadsHint(threads.default)}</p>
 				<p class="engine-usage" data-testid="engine-local-state">{t.receipt_engine_local_state}: <b>{messages[`receipt_engine_local_state_${local.state}`]}</b></p>
 			</section>
 			<LocalModels bind:value={form.localModel} />
@@ -183,6 +203,7 @@
 			{/if}
 		</div>
 		{#if status}<p class={status.ok ? 'engine-ok' : 'engine-error'} role="status">{status.text}</p>{/if}
+		{#if testing}<div class="mt-2"><EngineProgress progress={testProgress} expected={4} /></div>{/if}
 		{#if form.engine !== 'tesseract'}<p class="engine-hint">{t.receipt_engine_test_hint}</p>{/if}
 		{#if testResult}
 			<p class={testResult.ok ? 'engine-ok' : 'engine-error'} role="status" data-testid="engine-test-result">

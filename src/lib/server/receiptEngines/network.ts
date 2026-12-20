@@ -145,15 +145,26 @@ export type EngineRequest = {
 	connectTimeoutMs?: number;
 	totalTimeoutMs?: number;
 	maxBytes?: number;
+	/**
+	 * A successful `text/event-stream` answer is handed over chunk by chunk as it
+	 * comes (the size limit still applies) and the response carries no JSON.
+	 */
+	onChunk?: (chunk: Buffer) => void;
 };
 
 export type EngineResponse = {
 	status: number;
 	/** A header value (first one), lower-case name. */
 	header: (name: string) => string | null;
-	/** The parsed JSON body; `null` for an empty body or a non-JSON error answer. */
+	/** The parsed JSON body; `null` for an empty body, a non-JSON error answer or a stream. */
 	json: unknown;
+	/** The answer was a stream handed to `onChunk`. */
+	streamed?: boolean;
 };
+
+function isEventStream(type: string | undefined): boolean {
+	return (type ?? '').split(';')[0].trim().toLowerCase() === 'text/event-stream';
+}
 
 function isJson(type: string | undefined): boolean {
 	const media = (type ?? '').split(';')[0].trim().toLowerCase();
@@ -178,7 +189,7 @@ export async function engineRequest(raw: string, policy: EnginePolicy, init: Eng
 	const target = await resolveEngineTarget(raw, policy);
 	if (signal.aborted) throw reason();
 	const payload = init.json !== undefined ? Buffer.from(JSON.stringify(init.json)) : init.body;
-	const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Encoding': 'identity', 'User-Agent': 'Groly/1.0', ...init.headers };
+	const headers: Record<string, string> = { Accept: init.onChunk ? 'text/event-stream, application/json' : 'application/json', 'Accept-Encoding': 'identity', 'User-Agent': 'Groly/1.0', ...init.headers };
 	if (payload) {
 		headers['Content-Type'] = init.json !== undefined ? 'application/json' : init.contentType ?? 'application/octet-stream';
 		headers['Content-Length'] = String(payload.length);
@@ -203,14 +214,23 @@ export async function engineRequest(raw: string, policy: EnginePolicy, init: Eng
 			if (Number(incoming.headers['content-length']) > maxBytes) { incoming.destroy(); fail(new EngineNetworkError('response_too_large')); return; }
 			const chunks: Buffer[] = [];
 			let size = 0;
+			const streamed = Boolean(init.onChunk) && status >= 200 && status < 300 && isEventStream(incoming.headers['content-type']);
 			incoming.on('data', (chunk: Buffer) => {
+				if (settled) return;
 				size += chunk.length;
 				if (size > maxBytes) { incoming.destroy(); fail(new EngineNetworkError('response_too_large')); return; }
-				chunks.push(chunk);
+				if (!streamed) { chunks.push(chunk); return; }
+				try { init.onChunk!(chunk); } catch (error) { incoming.destroy(); fail(error); }
 			});
 			incoming.on('error', fail);
 			incoming.on('end', () => {
 				if (settled) return;
+				if (streamed) {
+					settled = true;
+					signal.removeEventListener('abort', onAbort);
+					resolve({ status, header: name => readHeader(incoming.headers, name), json: null, streamed: true });
+					return;
+				}
 				const text = Buffer.concat(chunks).toString('utf8');
 				const ok = status >= 200 && status < 300;
 				let json: unknown = null;

@@ -4,7 +4,8 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LocalModelServer, applyLocalModelSettings, createLocalModelEngine, localModelFiles, localModelServer, parseLocalModel, setLocalModelServer, type LocalTarget } from './localModel';
+import { LOCAL_MAX_TOKENS, LocalModelServer, applyLocalModelSettings, createLocalModelEngine, defaultLocalThreads, localModelFiles, localModelServer, parseLocalModel, setLocalModelServer, type LocalTarget } from './localModel';
+import type { EngineProgress } from './types';
 import { engineFactory } from './orchestrator';
 import { validateExtraction } from './schema';
 import type { EngineSettingsRow } from './settings';
@@ -61,7 +62,7 @@ describe('llama-server process', () => {
 		expect(server.status().state).toBe('ready');
 		expect(target.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1$/u);
 		const info = await getJson(target, '/info');
-		expect(info.args).toEqual(expect.arrayContaining(['--host', '127.0.0.1', '--model', files.model, '--mmproj', files.mmproj, '--threads', '2', '--parallel', '1']));
+		expect(info.args).toEqual(expect.arrayContaining(['--host', '127.0.0.1', '--model', files.model, '--mmproj', files.mmproj, '-t', '2', '-tb', '2', '--parallel', '1']));
 		expect(info.args.join(' ')).not.toContain(target.key);
 		expect(info.env.filter((name: string) => !name.startsWith('__CF') && name !== 'PWD' && name !== 'SHLVL' && name !== '_')).toEqual(['HOME', 'LLAMA_API_KEY', 'PATH']);
 		// The same files reuse the running process.
@@ -118,5 +119,61 @@ describe('llama-server process', () => {
 		await until(() => localModelServer().status().state === 'off');
 		expect(createLocalModelEngine({ ...row, localModel: null }, null, directory).available()).toEqual({ ok: false, reason: 'not_configured' });
 		expect(engineFactory('local_model')).toBe(createLocalModelEngine);
+	});
+
+	it('runs on half the CPU threads (1 to 4) unless the admin chose a number, and restarts with a new one', async () => {
+		expect([1, 2, 3, 4, 8, 32].map(count => defaultLocalThreads(count))).toEqual([1, 1, 1, 2, 4, 4]);
+		const server = make({ threads: undefined });
+		server.setThreads(3);
+		const first = await server.ensure(files);
+		expect((await getJson(first, '/info')).args).toEqual(expect.arrayContaining(['-t', '3', '-tb', '3']));
+		expect(server.status().threads).toBe(3);
+		server.configure('always_on', files);
+		server.setThreads(1);
+		await until(() => server.status().state === 'off' || server.status().state === 'loading', 5_000);
+		const second = await server.ensure(files);
+		expect((await getJson(second, '/info')).args).toEqual(expect.arrayContaining(['-t', '1', '-tb', '1']));
+		server.setThreads(null);
+		expect(server.status().threads).toBe(defaultLocalThreads());
+	});
+
+	it('streams the answer with room for long receipts and reports the items as they are written', async () => {
+		const server = make();
+		setLocalModelServer(server);
+		const engine = createLocalModelEngine({ engine: 'local_model', localModel: 'vision-q4.gguf:mmproj-vision.gguf', localProcessMode: 'on_demand' } as EngineSettingsRow, null, directory);
+		const seen: EngineProgress[] = [];
+		const answer = await engine.extract(testReceiptImage(), { country: null, language: 'en', currency: 'EUR' }, AbortSignal.timeout(5_000), progress => seen.push({ ...progress }));
+		expect(validateExtraction(answer)?.items).toHaveLength(4);
+		const target = await server.ensure(files);
+		expect(await getJson(target, '/last')).toMatchObject({ stream: true, max_tokens: LOCAL_MAX_TOKENS });
+		expect(LOCAL_MAX_TOKENS).toBe(2048);
+		expect(seen[0].phase).toBe('loading_model');
+		const writing = seen.filter(progress => progress.phase === 'generating_items');
+		expect(writing.length).toBeGreaterThan(10);
+		const counts = writing.map(progress => progress.itemsSoFar!);
+		expect(counts).toEqual([...counts].sort((a, b) => a - b));
+		expect(counts.at(-1)).toBe(4);
+		expect(writing.at(-1)!.tokens).toBeGreaterThan(20);
+		expect(seen.at(-1)).toMatchObject({ phase: 'validating', itemsSoFar: 4 });
+	});
+
+	it('shares one queue between scans and tests and refuses more than it can hold as busy', async () => {
+		const server = make();
+		let release!: () => void;
+		const first = server.use(files, () => new Promise<string>(resolve => { release = () => resolve('first'); }));
+		await until(() => Boolean(release));
+		const queued = [1, 2, 3, 4].map(index => server.use(files, async () => `queued ${index}`));
+		await expect(server.use(files, async () => 'too many')).rejects.toMatchObject({ code: 'busy' });
+		release();
+		expect(await first).toBe('first');
+		expect(await Promise.all(queued)).toEqual(['queued 1', 'queued 2', 'queued 3', 'queued 4']);
+	});
+
+	it('names a crash for lack of memory as oom', async () => {
+		writeFileSync(files.model, 'oom');
+		const server = make();
+		setLocalModelServer(server);
+		const engine = createLocalModelEngine({ engine: 'local_model', localModel: 'vision-q4.gguf:mmproj-vision.gguf', localProcessMode: 'on_demand' } as EngineSettingsRow, null, directory);
+		await expect(engine.extract(testReceiptImage(), { country: null, language: 'en', currency: 'EUR' }, AbortSignal.timeout(5_000))).rejects.toMatchObject({ code: 'oom' });
 	});
 });

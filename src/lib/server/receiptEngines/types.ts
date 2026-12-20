@@ -10,7 +10,14 @@ export type EngineImage = { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' 
 /** What the built-in reading already knows; engines may use it to read better. */
 export type EngineHints = { country: ReceiptCountry | null; language: ReceiptLanguage | null; currency: ReceiptCurrency | null };
 
-export type EngineFailureCode = 'unavailable' | 'not_configured' | 'key_unreadable' | 'rate_limited' | 'refused' | 'timeout' | 'network' | 'invalid_answer' | 'failed';
+export type EngineFailureCode = 'unavailable' | 'not_configured' | 'key_unreadable' | 'rate_limited' | 'refused' | 'timeout' | 'network' | 'invalid_answer'
+	| 'busy' | 'parse_error' | 'oom' | 'failed';
+
+/** Where a reading is: the model loads, reads the photo, writes the items, the answer is checked. */
+export type EnginePhase = 'loading_model' | 'analyzing_image' | 'generating_items' | 'validating';
+/** Progress of one reading; tokens and items are known only when the engine streams its answer. */
+export type EngineProgress = { phase: EnginePhase; tokens: number | null; itemsSoFar: number | null };
+export type ProgressReport = (progress: EngineProgress) => void;
 
 /** An engine could not read the receipt. The code is shown to admins; it never carries a key. */
 export class EngineFailure extends Error {
@@ -25,7 +32,7 @@ export interface ReceiptEngine {
 	/** Whether the engine can take a receipt now (configured, key readable, model present). */
 	available(): { ok: true } | { ok: false; reason: EngineFailureCode };
 	/** Reads one receipt photo. Throws EngineFailure; the answer is checked by the caller. */
-	extract(image: EngineImage, hints: EngineHints, signal: AbortSignal): Promise<unknown>;
+	extract(image: EngineImage, hints: EngineHints, signal: AbortSignal, progress?: ProgressReport): Promise<unknown>;
 }
 
 export type { ReceiptExtraction };

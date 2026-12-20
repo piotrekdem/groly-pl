@@ -11,7 +11,7 @@ import { scheduleNextReminderCheck } from './reminders';
 import { GENERIC_FOODS } from './genericFoodsSeed';
 import { prepareUpgradeBackup, markSuccessfulStart } from './upgradeBackup';
 import { initSecretBox, removeRotatedKeys, secretsDirectory } from './secretBox';
-import { readEngineSettings } from './receiptEngines/settings';
+import { readEngineSettings, readLocalThreads } from './receiptEngines/settings';
 import { applyLocalModelSettings } from './receiptEngines/localModel';
 
 let initialization: Promise<void> | undefined;
@@ -321,7 +321,7 @@ async function initialize() {
 	// Keys kept from a master key rotation are not needed after a successful start.
 	removeRotatedKeys(secretsDirectory(databasePath()));
 	// The local receipt model starts with the app only in "always_on" mode.
-	applyLocalModelSettings(readEngineSettings(db));
+	applyLocalModelSettings(readEngineSettings(db), undefined, readLocalThreads(db));
 	setInterval(cleanupBarcodeCache, 24 * 60 * 60 * 1000);
 	setInterval(cleanupOldData, 24 * 60 * 60 * 1000);
 	scheduleNextReminderCheck();

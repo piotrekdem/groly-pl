@@ -35,7 +35,7 @@ import * as scanRoute from '../../../routes/api/shopping-hub/receipts/scan/+serv
 import * as jobRoute from '../../../routes/api/shopping-hub/receipts/scan/jobs/[id]/+server';
 import { clearJobs } from './jobs';
 import { imageOf, planEngine, readWithEngine, registerEngine } from './orchestrator';
-import { monthlyUsage, readEngineSettings, saveEngineSettings, type EngineSettingsPatch } from './settings';
+import { auditLog, monthlyUsage, readEngineSettings, saveEngineSettings, type EngineSettingsPatch } from './settings';
 import { EngineFailure, type ReceiptEngine } from './types';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
@@ -134,6 +134,17 @@ describe('readWithEngine', () => {
 		expect(monthlyUsage(db, 'openai')).toMatchObject({ requests: 4, failures: 4 });
 	});
 
+	it('writes the cause of a failure to the audit log', async () => {
+		for (const code of ['timeout', 'busy', 'parse_error', 'oom'] as const) {
+			const reading = await readWithEngine(db, alice.id, fakeEngine(async () => { throw new EngineFailure(code); }), imageOf(JPEG), hints, parse(INCOMPLETE), lines, AbortSignal.timeout(1000));
+			expect(reading).toEqual({ ok: false, reason: code });
+			expect(auditLog(db)[0]).toMatchObject({ action: 'engine_failed', userId: alice.id, detail: { engine: 'openai', reason: code } });
+		}
+		// A reading cut off by the time limit is a timeout, whatever the engine threw.
+		const slow = fakeEngine(() => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('aborted')), 50)));
+		expect(await readWithEngine(db, alice.id, slow, imageOf(JPEG), hints, parse(INCOMPLETE), lines, AbortSignal.timeout(10))).toEqual({ ok: false, reason: 'timeout' });
+	});
+
 	it('tells JPEG from PNG', () => {
 		expect(imageOf(JPEG).mime).toBe('image/jpeg');
 		expect(imageOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47])).mime).toBe('image/png');
@@ -195,11 +206,23 @@ describe('scan with an engine job', () => {
 		expect(engine.calls).toBe(0);
 	});
 
+	it('sends a worse reading only to be looked at, with both measures', async () => {
+		configure({ engine: 'openai', consent: true });
+		engine = fakeEngine(async () => ({ ...ANSWER, items: [{ name: 'CAFE', amount: 3.1 }] }));
+		ocr.results.push(INCOMPLETE);
+		const body = await (await scanRoute.POST(scanEvent(alice.session, true))).json();
+		expect(body.draft.items).toHaveLength(2);
+		const done = (await finished(alice.session, body.job.id)).body;
+		expect(done).toMatchObject({ status: 'done', better: false, quality: { items: 1, difference: 3.4, ocrItems: 2, ocrDifference: 2.2 } });
+		expect(done.draft.items).toHaveLength(1);
+		expect(monthlyUsage(db, 'openai')).toMatchObject({ requests: 1, fallbacks: 1 });
+	});
+
 	it('reports a fallback when the engine fails', async () => {
 		configure({ engine: 'openai', consent: true });
 		engine = fakeEngine(async () => { throw new EngineFailure('timeout'); });
 		ocr.results.push(INCOMPLETE);
 		const body = await (await scanRoute.POST(scanEvent(alice.session, true))).json();
-		expect((await finished(alice.session, body.job.id)).body).toEqual({ status: 'fallback', reason: 'timeout', engine: 'openai' });
+		expect((await finished(alice.session, body.job.id)).body).toMatchObject({ status: 'fallback', reason: 'timeout', engine: 'openai' });
 	});
 });

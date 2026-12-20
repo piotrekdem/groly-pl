@@ -1,7 +1,8 @@
 // Engine 2: a vision model on this server, run by llama-server (shipped in the
 // image; the model is downloaded by an admin into <data>/models). The process listens
 // on 127.0.0.1 only, on a random port, with a random API key, minimal environment,
-// one request at a time. "on_demand" starts it with the first receipt and stops it
+// one request at a time (receipt scans and the admin's "Test" share the queue), on a
+// limited number of CPU threads so that the host stays responsive. "on_demand" starts it with the first receipt and stops it
 // after 10 minutes without use; "always_on" starts it with the app and restarts it
 // after a crash, waiting longer each time. It is spoken to with the same adapter as
 // any OpenAI-compatible service.
@@ -10,14 +11,14 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
-import { availableParallelism } from 'node:os';
+import { cpus } from 'node:os';
 import path from 'node:path';
 import type { SecretBox } from '#lib/server/secretBox';
 import { localModelMemory } from './memory';
 import { chatExtract } from './openaiCompatible';
 import { registerEngine } from './orchestrator';
 import type { EngineSettingsRow } from './settings';
-import { EngineFailure, type ReceiptEngine } from './types';
+import { EngineFailure, type ProgressReport, type ReceiptEngine } from './types';
 
 export type LocalModelState = 'off' | 'loading' | 'ready' | 'failed';
 export type LocalModelFiles = { model: string; mmproj: string };
@@ -25,10 +26,20 @@ export type ProcessMode = 'on_demand' | 'always_on';
 export type LocalTarget = { baseUrl: string; key: string };
 
 export const IDLE_MS = 10 * 60_000;
-export const LOAD_TIMEOUT_MS = 180_000;
+export const LOAD_TIMEOUT_MS = 300_000;
+/** One reading on an older CPU can take minutes: the request may run up to 10 minutes. */
+export const LOCAL_REQUEST_TIMEOUT_MS = 10 * 60_000;
+/** Room for the JSON of a long receipt (20–60 items) without cutting it off. */
+export const LOCAL_MAX_TOKENS = 2048;
+const OOM = /out of memory|failed to allocate|bad_alloc|cannot allocate|alloc(?:ation)? failed|oom/iu;
 const MAX_RESTART_MS = 5 * 60_000;
 const MAX_WAITING = 4;
 const FILE_NAME = /^[\p{L}\p{N}._+-]+\.gguf$/iu;
+
+/** Half of the CPU threads, 1 to 4: the model reads, the rest of the server keeps working. */
+export function defaultLocalThreads(count = cpus().length): number {
+	return Math.max(1, Math.min(4, Math.floor(count / 2)));
+}
 
 /** Models live on the data volume, next to the database. */
 export function modelsDirectory(dbPath = process.env.DATABASE_URL ?? './data/groly.db'): string {
@@ -107,11 +118,37 @@ export class LocalModelServer {
 	private busy = false;
 	private waiting: Array<() => void> = [];
 	private stopping = false;
+	private threads: number | null = null;
+	private running: { threads: number } | null = null;
+	private restartPending = false;
+	private stderrTail = '';
+	private lastExit: { oom: boolean; at: number } | null = null;
 
 	constructor(private readonly options: LocalModelOptions = {}) {}
 
-	status(): { state: LocalModelState; since: number; mode: ProcessMode | null } {
-		return { state: this.state, since: this.since, mode: this.mode };
+	status(): { state: LocalModelState; since: number; mode: ProcessMode | null; threads: number } {
+		return { state: this.state, since: this.since, mode: this.mode, threads: this.threadCount() };
+	}
+
+	/** Threads for -t / -tb: the admin's choice, else the option, else half the CPU (1–4). */
+	threadCount(): number {
+		return this.threads ?? this.options.threads ?? defaultLocalThreads();
+	}
+
+	/** The admin changed the thread count: a running model restarts with it (after the current reading). */
+	setThreads(threads: number | null): void {
+		this.threads = threads;
+		if (!this.running || this.running.threads === this.threadCount()) return;
+		if (this.busy) { this.restartPending = true; return; }
+		this.restart();
+	}
+
+	private restart() {
+		this.restartPending = false;
+		const files = this.files;
+		void this.stop().then(() => {
+			if (this.mode === 'always_on' && files) this.ensure(files).catch(() => this.scheduleRestart());
+		});
 	}
 
 	private setState(state: LocalModelState) {
@@ -136,14 +173,18 @@ export class LocalModelServer {
 		this.setState('loading');
 		const port = await freePort();
 		const key = randomBytes(24).toString('base64url');
-		const threads = this.options.threads ?? Math.max(1, availableParallelism() - 1);
+		const threads = this.threadCount();
+		// -t: threads for generating, -tb: for reading the prompt and the image; both capped.
 		const args = ['--host', '127.0.0.1', '--port', String(port), '--model', files.model, '--mmproj', files.mmproj,
-			'--threads', String(threads), '--ctx-size', String(this.options.contextSize ?? 8192), '--parallel', '1', '--no-webui'];
+			'-t', String(threads), '-tb', String(threads), '--ctx-size', String(this.options.contextSize ?? 8192), '--parallel', '1', '--no-webui'];
 		// Minimal environment: no proxies or credentials; the key goes by variable, not on the command line.
 		const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin', HOME: '/tmp', LLAMA_API_KEY: key };
 		const child = spawn(this.binary(), args, { stdio: ['ignore', 'ignore', 'pipe'], env, shell: false });
 		this.child = child;
-		child.stderr?.resume();
+		this.running = { threads };
+		this.stderrTail = '';
+		// Only the last few lines are kept, to tell an out-of-memory crash; never logged.
+		child.stderr?.on('data', (chunk: Buffer) => { this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-4096); });
 		const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
 		child.once('error', () => { /* reported through 'exit' or the load timeout */ });
 		child.once('exit', () => this.onExit(child));
@@ -161,12 +202,17 @@ export class LocalModelServer {
 			await sleep(this.options.healthIntervalMs ?? 500);
 		}
 		if (this.child === child) { this.kill(); this.setState('failed'); }
-		throw new EngineFailure('unavailable', gone ? 'exited' : 'load_timeout');
+		if (gone && this.lastExit?.oom) throw new EngineFailure('oom', 'load');
+		if (!gone) throw new EngineFailure('timeout', 'load_timeout');
+		throw new EngineFailure('unavailable', 'exited');
 	}
 
 	private onExit(child: ChildProcess) {
 		if (this.child !== child) return;
+		// Killed by the kernel (SIGKILL we did not send) or an allocation failure in its log.
+		this.lastExit = { oom: (child.signalCode === 'SIGKILL' && !this.stopping) || OOM.test(this.stderrTail), at: Date.now() };
 		this.child = null;
+		this.running = null;
 		this.target = null;
 		if (this.stopping) { this.setState('off'); return; }
 		this.setState('failed');
@@ -192,10 +238,10 @@ export class LocalModelServer {
 		this.idleTimer.unref?.();
 	}
 
-	/** One request at a time; a few may wait, more are refused. */
+	/** One request at a time, for scans and tests alike; a few may wait, more are refused. */
 	async use<T>(files: LocalModelFiles, work: (target: LocalTarget) => Promise<T>, signal?: AbortSignal): Promise<T> {
 		if (this.busy) {
-			if (this.waiting.length >= MAX_WAITING) throw new EngineFailure('rate_limited', 'local_busy');
+			if (this.waiting.length >= MAX_WAITING) throw new EngineFailure('busy', 'queue_full');
 			await new Promise<void>((resolve, reject) => {
 				const wake = () => { signal?.removeEventListener('abort', abort); resolve(); };
 				const abort = () => { this.waiting = this.waiting.filter(entry => entry !== wake); reject(new EngineFailure('timeout')); };
@@ -206,10 +252,22 @@ export class LocalModelServer {
 		this.busy = true;
 		try {
 			const target = await this.ensure(files);
-			return await work(target);
+			const child = this.child;
+			try {
+				return await work(target);
+			} catch (error) {
+				// A cut connection may be the process dying: give its exit a moment to arrive.
+				if (child && child.exitCode === null && child.signalCode === null && error instanceof EngineFailure && error.code === 'network') {
+					await Promise.race([new Promise(resolve => child.once('exit', resolve)), sleep(1_500)]);
+				}
+				// The process died under the request: out of memory when its exit says so.
+				if (child && this.child !== child && this.lastExit?.oom) throw new EngineFailure('oom');
+				throw error;
+			}
 		} finally {
 			this.busy = false;
-			this.touch();
+			if (this.restartPending) this.restart();
+			else this.touch();
 			this.waiting.shift()?.();
 		}
 	}
@@ -245,7 +303,8 @@ export class LocalModelServer {
 		this.kill();
 		this.target = null;
 		if (child && child.exitCode === null && child.signalCode === null) await new Promise(resolve => child.once('exit', resolve));
-		this.setState('off');
+		// A new process may have started meanwhile (a queued reading): its state stays.
+		if (!this.child && !this.starting) this.setState('off');
 	}
 }
 
@@ -266,8 +325,9 @@ export function setLocalModelServer(server: LocalModelServer | null): void {
 }
 
 /** Runs the saved settings: called at startup and after every settings change. */
-export function applyLocalModelSettings(row: EngineSettingsRow, directory = modelsDirectory()): void {
+export function applyLocalModelSettings(row: EngineSettingsRow, directory = modelsDirectory(), threads?: number | null): void {
 	const files = row.engine === 'local_model' ? localModelFiles(row, directory) : null;
+	if (threads !== undefined && (files || instance)) localModelServer().setThreads(threads);
 	if (!files && !instance) return;
 	localModelServer().configure(files ? row.localProcessMode : null, files);
 }
@@ -282,10 +342,13 @@ export function createLocalModelEngine(row: EngineSettingsRow, _box: SecretBox |
 			if (!existsSync(files.model)) return { ok: false, reason: 'not_configured' };
 			return { ok: true };
 		},
-		extract(image, hints, signal) {
+		extract(image, hints, signal, progress?: ProgressReport) {
 			if (!files) throw new EngineFailure('not_configured');
+			// Waiting in the queue and loading the model come first.
+			progress?.({ phase: 'loading_model', tokens: null, itemsSoFar: null });
 			return localModelServer().use(files, target =>
-				chatExtract({ baseUrl: target.baseUrl, model: 'local', key: target.key, policy: { allowLoopback: true } }, image, hints, signal), signal);
+				chatExtract({ baseUrl: target.baseUrl, model: 'local', key: target.key, policy: { allowLoopback: true } }, image, hints, signal,
+					{ stream: true, maxTokens: LOCAL_MAX_TOKENS, totalTimeoutMs: LOCAL_REQUEST_TIMEOUT_MS, progress }), signal);
 		}
 	};
 }

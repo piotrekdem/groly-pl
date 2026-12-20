@@ -171,11 +171,15 @@ function startEngineJob(userId: string, bytes: Uint8Array, ocr: ReturnType<typeo
 	if (!plan.run) return null;
 	const { engine } = plan;
 	const hints = { country: ocr.country, language: ocr.language, currency: ocr.currency };
-	const id = startJob(userId, engine.id, async signal => {
-		const reading = await readWithEngine(db, userId, engine, imageOf(bytes), hints, ocr, lines, signal);
+	const id = startJob(userId, engine.id, async (signal, progress) => {
+		const reading = await readWithEngine(db, userId, engine, imageOf(bytes), hints, ocr, lines, signal, progress);
 		if (!reading.ok) return { status: 'fallback', reason: reading.reason };
-		if (!reading.better) return { status: 'fallback', reason: 'not_better' };
-		return { status: 'done', draft: scanDraft(db, userId, reading.draft, lines, true) };
+		// A worse reading is sent too, but only to be looked at: the preview keeps the built-in draft.
+		const { engine: quality } = reading.quality;
+		return {
+			status: 'done', better: reading.better, draft: scanDraft(db, userId, reading.draft, lines, true),
+			quality: { items: quality.items, difference: quality.difference, ocrItems: reading.quality.ocr.items, ocrDifference: reading.quality.ocr.difference }
+		};
 	});
 	return id ? { id, engine: engine.id } : null;
 }

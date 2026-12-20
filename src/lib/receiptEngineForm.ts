@@ -17,6 +17,8 @@ export type EngineForm = {
 	openaiPreset: OpenAiPreset; openaiBaseUrl: string; openaiModel: string; openaiKey: string; removeOpenaiKey: boolean;
 	allowLoopback: boolean; monthlyLimit: string; userDailyLimit: string;
 	localProcessMode: 'on_demand' | 'always_on'; localModel: string;
+	/** CPU threads of the local model; empty: the server's default. */
+	localThreads: string;
 };
 
 /** Addresses the presets start from (the server knows the same ones). */
@@ -30,7 +32,7 @@ export const PRESET_URLS: Record<OpenAiPreset, string> = {
 
 export const SENDING: EngineId[] = ['azure', 'openai'];
 
-export function formFromSettings(settings: PublicSettings, engine: EngineId | null = null): EngineForm {
+export function formFromSettings(settings: PublicSettings, engine: EngineId | null = null, threads: number | null = null): EngineForm {
 	const preset = settings.openaiPreset ?? 'custom';
 	return {
 		engine: engine ?? settings.engine, mode: settings.mode, consent: settings.consent,
@@ -39,7 +41,8 @@ export function formFromSettings(settings: PublicSettings, engine: EngineId | nu
 		allowLoopback: settings.allowLoopback,
 		monthlyLimit: settings.monthlyLimit === null ? '' : String(settings.monthlyLimit),
 		userDailyLimit: settings.userDailyLimit === null ? '' : String(settings.userDailyLimit),
-		localProcessMode: settings.localProcessMode, localModel: settings.localModel ?? ''
+		localProcessMode: settings.localProcessMode, localModel: settings.localModel ?? '',
+		localThreads: threads === null ? '' : String(threads)
 	};
 }
 
@@ -55,6 +58,9 @@ export function settingsBody(form: EngineForm): { ok: true; body: Record<string,
 	if (monthlyLimit === undefined) return { ok: false, field: 'monthlyLimit' };
 	const userDailyLimit = limit(form.userDailyLimit);
 	if (userDailyLimit === undefined) return { ok: false, field: 'userDailyLimit' };
+	const threadsText = form.localThreads.trim();
+	const localThreads = threadsText ? (/^\d{1,2}$/u.test(threadsText) && Number(threadsText) >= 1 && Number(threadsText) <= 64 ? Number(threadsText) : undefined) : null;
+	if (localThreads === undefined) return { ok: false, field: 'localThreads' };
 	const removeKeys = [...(form.removeAzureKey ? ['azureKey'] : []), ...(form.removeOpenaiKey ? ['openaiKey'] : [])];
 	return {
 		ok: true,
@@ -63,7 +69,7 @@ export function settingsBody(form: EngineForm): { ok: true; body: Record<string,
 			azureEndpoint: form.azureEndpoint.trim() || null,
 			openaiPreset: form.openaiPreset, openaiBaseUrl: form.openaiBaseUrl.trim() || null, openaiModel: form.openaiModel.trim() || null,
 			allowLoopback: form.allowLoopback, monthlyLimit, userDailyLimit,
-			localProcessMode: form.localProcessMode, localModel: form.localModel.trim() || null,
+			localProcessMode: form.localProcessMode, localModel: form.localModel.trim() || null, localThreads,
 			...(form.azureKey.trim() && !form.removeAzureKey ? { azureKey: form.azureKey.trim() } : {}),
 			...(form.openaiKey.trim() && !form.removeOpenaiKey ? { openaiKey: form.openaiKey.trim() } : {}),
 			...(removeKeys.length ? { removeKeys } : {})
@@ -72,7 +78,7 @@ export function settingsBody(form: EngineForm): { ok: true; body: Record<string,
 }
 
 const KNOWN_ERRORS = ['consent_required', 'blocked_address', 'loopback_not_allowed', 'http_needs_private', 'dns_failed', 'invalid_settings',
-	'refused', 'rate_limited', 'timeout', 'not_configured', 'network', 'invalid_answer', 'key_unreadable'];
+	'refused', 'rate_limited', 'timeout', 'not_configured', 'network', 'invalid_answer', 'key_unreadable', 'busy', 'parse_error', 'oom'];
 
 /** The message key for an API error code; unknown codes use the generic text with the code. */
 export function errorMessageKey(code: string | null | undefined): { key: string; code?: string } {

@@ -5,7 +5,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
-		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
@@ -15,6 +15,8 @@
 		NEW_PRODUCT, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
 		type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
+	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
+	import { engineDecision, fallbackReason, jobProgress, type EngineJobBody, type EngineJobProgress, type EngineQuality } from '#lib/receipts/engineJob';
 	import { MAX_BATCH_FILES, batchReport, runBatch, type BatchEntry } from '#lib/receipts/batchImport';
 
 	type ProductOption = { id: string; label: string };
@@ -59,8 +61,15 @@
 	let reviewingKey = $state<string | null>(null);
 	// A second, more accurate reading by the engine the admin chose (single scans only):
 	// asked for every 2 s, it replaces an untouched preview or is offered after edits.
-	let engineState = $state<'idle' | 'reading' | 'ready' | 'applied' | 'fallback'>('idle');
+	let engineState = $state<'idle' | 'reading' | 'ready' | 'applied' | 'fallback' | 'worse' | 'previewing'>('idle');
 	let engineReceipt = $state<EditableReceipt | null>(null);
+	let engineProgress = $state<EngineJobProgress | null>(null);
+	let engineReason = $state<string | null>(null);
+	let engineQuality = $state<EngineQuality | null>(null);
+	// The built-in draft while the user looks at a worse AI result, to go back to.
+	let basicReceipt = $state<EditableReceipt | null>(null);
+	// Items expected while the engine writes them: the printed count, else the built-in lines.
+	let engineExpected = $state<number | null>(null);
 	let engineTimer: ReturnType<typeof setTimeout> | null = null;
 	let engineToken = 0;
 	let pristine = '';
@@ -187,6 +196,10 @@
 		engineTimer = null;
 		engineState = 'idle';
 		engineReceipt = null;
+		engineProgress = null;
+		engineReason = null;
+		engineQuality = null;
+		basicReceipt = null;
 	}
 
 	/** Asks for the engine job every 2 s until it is done, failed, or the preview closed. */
@@ -194,19 +207,29 @@
 		const token = engineToken;
 		pristine = JSON.stringify($state.snapshot(receipt));
 		engineState = 'reading';
+		engineProgress = null;
+		engineExpected = receipt?.printedCount?.value ?? (receipt?.lines.length || null);
 		const ask = async () => {
-			let body: { status?: string; draft?: ScanResponse['draft'] } | null = null;
+			let body: EngineJobBody = null;
 			try {
 				const response = await fetch(`/api/shopping-hub/receipts/scan/jobs/${encodeURIComponent(job)}`);
 				body = response.ok ? await response.json() : { status: 'fallback' };
 			} catch { body = null; }
 			if (token !== engineToken || !receipt) return;
-			if (!body || body.status === 'running') { engineTimer = setTimeout(ask, 2000); return; }
-			if (body.status !== 'done' || !body.draft) { engineState = 'fallback'; return; }
-			const next = editableFromScan({ draft: body.draft, input: 'image' }, qr, fallbackCurrency);
+			if (!body || body.status === 'running') {
+				engineProgress = jobProgress(body) ?? engineProgress;
+				engineTimer = setTimeout(ask, 2000);
+				return;
+			}
+			engineProgress = null;
+			// Only a real edit by the user stops the preview from being replaced.
+			const decision = engineDecision(body, JSON.stringify($state.snapshot(receipt)) === pristine);
+			if (decision === 'fallback') { engineReason = fallbackReason(body); engineState = 'fallback'; return; }
+			const next = editableFromScan({ draft: body.draft as ScanResponse['draft'], input: 'image' }, qr, fallbackCurrency);
 			next.layout = receipt.layout ?? null;
-			if (JSON.stringify($state.snapshot(receipt)) === pristine) applyEngine(next);
-			else { engineReceipt = next; engineState = 'ready'; }
+			if (decision === 'apply') applyEngine(next);
+			else if (decision === 'offer') { engineReceipt = next; engineState = 'ready'; }
+			else { engineReceipt = next; engineQuality = body.quality ?? null; engineState = 'worse'; }
 		};
 		engineTimer = setTimeout(ask, 2000);
 	}
@@ -221,6 +244,29 @@
 		confirmGate = false;
 		engineState = 'applied';
 	}
+
+	/** Shows the worse AI result in the preview; the built-in draft is kept to go back to. */
+	function previewWorse() {
+		if (!engineReceipt || !receipt) return;
+		basicReceipt = receipt;
+		const next = engineReceipt;
+		applyEngine(next);
+		engineReceipt = null;
+		engineState = 'previewing';
+	}
+
+	function restoreBasic() {
+		if (!basicReceipt) return;
+		const worse = receipt;
+		receipt = basicReceipt;
+		basicReceipt = null;
+		engineReceipt = worse;
+		crops = {};
+		cropping = new Set();
+		engineState = 'worse';
+	}
+
+	const differenceText = (value: number | null | undefined, currency: string) => value === null || value === undefined ? '—' : money(value, currency);
 
 	/** One file to a draft: local photo preparation and QR reading, then the server reads it. */
 	async function readFile(file: File, onStep: (step: 'preparing' | 'reading') => void = () => {}, keepPhoto = false): Promise<ReadResult> {
@@ -434,8 +480,17 @@
 			{#if engineState !== 'idle'}
 				<div class="mt-1 text-xs" role="status" aria-live="polite" data-testid="scan-engine" data-state={engineState}>
 					{#if engineState === 'reading'}<p style="color: var(--color-primary)">{t.shopping_scan_engine_reading}</p>
+						<EngineProgress progress={engineProgress} expected={engineExpected} />
 					{:else if engineState === 'applied'}<p style="color: var(--color-primary)">{t.shopping_scan_engine_applied}</p>
-					{:else if engineState === 'fallback'}<p style="color: var(--color-on-surface-variant)">{t.shopping_scan_engine_fallback}</p>
+					{:else if engineState === 'fallback'}<p style="color: var(--color-on-surface-variant)" data-reason={engineReason}>{engineReason ? messages[`shopping_scan_engine_reason_${engineReason}`] : t.shopping_scan_engine_fallback}</p>
+					{:else if engineState === 'worse'}
+						<p style="color: #b45309" data-testid="scan-engine-worse">{engineQuality
+							? shoppingScanEngineWorse(engineQuality.items, differenceText(engineQuality.difference, receipt.currency), engineQuality.ocrItems, differenceText(engineQuality.ocrDifference, receipt.currency))
+							: t.shopping_scan_engine_fallback}</p>
+						<button type="button" class="mt-1 rounded-lg px-2 py-1 font-semibold" style="color: var(--color-primary)" onclick={previewWorse}>{t.shopping_scan_engine_show_worse}</button>
+					{:else if engineState === 'previewing'}
+						<p style="color: #b45309">{t.shopping_scan_engine_previewing}</p>
+						<button type="button" class="mt-1 rounded-lg px-2 py-1 font-semibold" style="color: var(--color-primary)" onclick={restoreBasic} data-testid="scan-engine-restore">{t.shopping_scan_engine_restore}</button>
 					{:else if engineState === 'ready'}
 						<p>{t.shopping_scan_engine_ready}</p>
 						<button type="button" class="mt-1 rounded-lg px-2 py-1 font-semibold" style="color: var(--color-primary)" onclick={() => applyEngine()}>{t.shopping_scan_engine_apply}</button>

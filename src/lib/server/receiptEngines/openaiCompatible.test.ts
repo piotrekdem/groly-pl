@@ -95,7 +95,7 @@ describe('OpenAI-compatible adapter', () => {
 			expect(validateExtraction(await chatExtract(target(), testReceiptImage(), hints, AbortSignal.timeout(5000)))?.items).toHaveLength(4);
 		}
 		mode = 'garbage';
-		expect(await chatExtract(target(), testReceiptImage(), hints, AbortSignal.timeout(5000))).toBeNull();
+		expect(await failure(chatExtract(target(), testReceiptImage(), hints, AbortSignal.timeout(5000)))).toBe('parse_error');
 	});
 
 	it('maps refusals, limits and errors to codes without the key', async () => {
@@ -141,8 +141,8 @@ describe('OpenAI-compatible adapter', () => {
 describe('admin test and model list endpoints', () => {
 	let admin: { id: string; session: string };
 	let member: { session: string };
-	const event = (session: string, method: string, body?: unknown) => {
-		const url = new URL('/api/admin/receipt-engine/test', 'http://localhost');
+	const event = (session: string, method: string, body?: unknown, query = '') => {
+		const url = new URL(`/api/admin/receipt-engine/test${query}`, 'http://localhost');
 		return {
 			params: {}, url, route: { id: null }, locals: {},
 			request: new Request(url, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
@@ -162,9 +162,20 @@ describe('admin test and model list endpoints', () => {
 		expect(saved.ok).toBe(true);
 	});
 
+	/** Starts a test job and asks for it until it is done, as the panel does. */
+	const runTest = async (session: string, engine: string) => {
+		const started = await (await testRoute.POST(event(session, 'POST', { engine }))).json() as { job?: string };
+		if (!started.job) return started;
+		for (let attempt = 0; attempt < 200; attempt++) {
+			const view = await (await testRoute.GET(event(session, 'GET', undefined, `?job=${started.job}`))).json();
+			if (view.status !== 'running') return view.result;
+			await new Promise(resolve => setTimeout(resolve, 10));
+		}
+		throw new Error('test job did not finish');
+	};
+
 	it('reads the synthetic receipt with the saved settings, logs and counts it, never shows the key', async () => {
-		const response = await testRoute.POST(event(admin.session, 'POST', { engine: 'openai' }));
-		const body = await response.json();
+		const body = await runTest(admin.session, 'openai');
 		expect(body).toMatchObject({ ok: true, items: 4, itemsMatched: 4, totalMatches: true, total: 10.98 });
 		expect(seen.at(-1)?.auth).toBe(`Bearer ${KEY}`);
 		expect(monthlyUsage(db, 'openai')).toMatchObject({ requests: 1, successes: 1 });
@@ -172,13 +183,15 @@ describe('admin test and model list endpoints', () => {
 		expect(log[0]).toMatchObject({ action: 'engine_tested', detail: { engine: 'openai', ok: true } });
 		expect(JSON.stringify(log)).not.toContain(KEY);
 		mode = 401;
-		const failed = await (await testRoute.POST(event(admin.session, 'POST', { engine: 'openai' }))).json();
+		const failed = await runTest(admin.session, 'openai');
 		expect(failed).toMatchObject({ ok: false, error: 'refused' });
 		expect(JSON.stringify(failed)).not.toContain(KEY);
 	});
 
 	it('is for administrators only and checks the engine name', async () => {
 		expect((await testRoute.POST(event(member.session, 'POST', { engine: 'openai' }))).status).toBe(403);
+		expect((await testRoute.GET(event(member.session, 'GET', undefined, '?job=x'))).status).toBe(403);
+		expect((await testRoute.GET(event(admin.session, 'GET', undefined, '?job=x'))).status).toBe(404);
 		expect((await modelsRoute.GET(event(member.session, 'GET'))).status).toBe(403);
 		expect((await testRoute.POST(event(admin.session, 'POST', { engine: 'tesseract' }))).status).toBe(400);
 		expect(await (await testRoute.POST(event(admin.session, 'POST', { engine: 'azure' }))).json()).toMatchObject({ ok: false });

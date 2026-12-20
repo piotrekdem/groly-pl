@@ -5,11 +5,12 @@
 import type { ReceiptLanguage } from '#lib/receipts/index';
 import type { SecretBox } from '#lib/server/secretBox';
 import { engineRequest, type EnginePolicy } from './network';
+import { ChatStream } from './chatStream';
 import { failureOf, statusFailure } from './engineErrors';
 import { registerEngine } from './orchestrator';
 import { RECEIPT_EXTRACTION_SCHEMA, jsonFromText } from './schema';
 import { openKey, type EngineSettingsRow, type OpenAiPreset } from './settings';
-import { EngineFailure, type EngineHints, type EngineImage, type ReceiptEngine } from './types';
+import { EngineFailure, type EngineHints, type EngineImage, type ProgressReport, type ReceiptEngine } from './types';
 
 /** Ready-made settings: the address to start from and whether the service needs a key. */
 export const OPENAI_PRESET_DEFAULTS: Record<OpenAiPreset, { baseUrl: string | null; needsKey: boolean }> = {
@@ -32,6 +33,12 @@ const SHAPE = 'JSON: {"storeName":string|null,"purchasedAt":"YYYY-MM-DDTHH:MM"|n
 
 export type OpenAiTarget = { baseUrl: string; model: string; key: string | null; policy: EnginePolicy };
 
+/**
+ * How one reading is asked for. The local model streams its answer (progress),
+ * may write up to `maxTokens` (long receipts) and may take up to `totalTimeoutMs`.
+ */
+export type ChatOptions = { stream?: boolean; maxTokens?: number; totalTimeoutMs?: number; progress?: ProgressReport };
+
 function base64(bytes: Uint8Array): string {
 	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 }
@@ -51,14 +58,17 @@ function headers(key: string | null): Record<string, string> {
 /**
  * Reads one receipt: the photo as a data URL, the schema as `response_format`.
  * A server that refuses `response_format` (400/422) is asked once more without it,
- * with the shape in the prompt; our validator checks the answer either way.
+ * with the shape in the prompt; our validator checks the answer either way. With
+ * `stream`, the answer is read as server-sent events and progress is reported.
  */
-export async function chatExtract(target: OpenAiTarget, image: EngineImage, hints: EngineHints, signal: AbortSignal): Promise<unknown> {
+export async function chatExtract(target: OpenAiTarget, image: EngineImage, hints: EngineHints, signal: AbortSignal, options: ChatOptions = {}): Promise<unknown> {
 	const instructions = INSTRUCTIONS[hints.language ?? 'en'];
 	const context = [hints.country ? `Country: ${hints.country}.` : '', hints.currency ? `Currency: ${hints.currency}.` : ''].filter(Boolean).join(' ');
 	const request = (structured: boolean) => ({
 		model: target.model,
 		temperature: 0,
+		...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+		...(options.stream ? { stream: true } : {}),
 		messages: [
 			{ role: 'system', content: structured ? instructions : `${instructions}\n${SHAPE}` },
 			{ role: 'user', content: [
@@ -68,15 +78,43 @@ export async function chatExtract(target: OpenAiTarget, image: EngineImage, hint
 		],
 		...(structured ? { response_format: { type: 'json_schema', json_schema: { name: 'receipt_extraction', strict: true, schema: RECEIPT_EXTRACTION_SCHEMA } } } : {})
 	});
+	const progress = options.progress ?? (() => {});
+	let stream: ChatStream | null = null;
+	const ask = (structured: boolean) => {
+		stream = options.stream ? new ChatStream(state => progress({ phase: 'generating_items', tokens: state.tokens, itemsSoFar: state.itemsSoFar })) : null;
+		const current = stream;
+		return engineRequest(`${target.baseUrl}/chat/completions`, target.policy, {
+			method: 'POST', json: request(structured), headers: headers(target.key), signal,
+			...(options.totalTimeoutMs ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+			// The stream of a long receipt is bigger than one JSON answer (one event per token).
+			...(current ? { onChunk: (chunk: Buffer) => current.push(chunk), maxBytes: 16 * 1024 * 1024 } : {})
+		});
+	};
 	try {
-		let response = await engineRequest(`${target.baseUrl}/chat/completions`, target.policy, { method: 'POST', json: request(true), headers: headers(target.key), signal });
-		if (response.status === 400 || response.status === 422) {
-			response = await engineRequest(`${target.baseUrl}/chat/completions`, target.policy, { method: 'POST', json: request(false), headers: headers(target.key), signal });
-		}
+		progress({ phase: 'analyzing_image', tokens: options.stream ? 0 : null, itemsSoFar: options.stream ? 0 : null });
+		let response = await ask(true);
+		if (response.status === 400 || response.status === 422) response = await ask(false);
+		if (response.status === 503) throw new EngineFailure('busy', '503');
 		if (response.status < 200 || response.status >= 300) throw statusFailure(response);
-		const text = answerText(response.json);
-		if (text === null) throw new EngineFailure('invalid_answer');
-		return jsonFromText(text);
+		let text: string | null;
+		let truncated = false;
+		const streamed = stream as ChatStream | null;
+		if (response.streamed && streamed) {
+			const state = streamed.finish();
+			if (state.error) throw new EngineFailure(/memory|alloc/iu.test(state.error) ? 'oom' : 'failed', state.error.slice(0, 40));
+			text = state.text;
+			truncated = state.finishReason === 'length';
+			progress({ phase: 'validating', tokens: state.tokens, itemsSoFar: state.itemsSoFar });
+		} else {
+			text = answerText(response.json);
+			truncated = (response.json as { choices?: Array<{ finish_reason?: unknown }> } | null)?.choices?.[0]?.finish_reason === 'length';
+			progress({ phase: 'validating', tokens: null, itemsSoFar: null });
+		}
+		if (text === null || !text.trim()) throw new EngineFailure('invalid_answer');
+		const json = jsonFromText(text);
+		// Not JSON (or cut off at the token limit): the model's answer cannot be read.
+		if (json === null) throw new EngineFailure('parse_error', truncated ? 'length' : undefined);
+		return json;
 	} catch (error) {
 		throw failureOf(error);
 	}
@@ -122,9 +160,9 @@ export function createOpenAiEngine(row: EngineSettingsRow, box: SecretBox | null
 			if (!target.baseUrl || !target.model || (target.needsKey && !target.key)) return { ok: false, reason: 'not_configured' };
 			return { ok: true };
 		},
-		extract(image, hints, signal) {
+		extract(image, hints, signal, progress) {
 			if (!target.baseUrl || !target.model) throw new EngineFailure('not_configured');
-			return chatExtract({ baseUrl: target.baseUrl, model: target.model, key: target.key, policy: target.policy }, image, hints, signal);
+			return chatExtract({ baseUrl: target.baseUrl, model: target.model, key: target.key, policy: target.policy }, image, hints, signal, { progress });
 		}
 	};
 }

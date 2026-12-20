@@ -30,12 +30,16 @@ describe('receipt engine form', () => {
 	it('refuses limits that are not whole positive numbers', () => {
 		expect(settingsBody({ ...formFromSettings(saved), monthlyLimit: '1.5' })).toEqual({ ok: false, field: 'monthlyLimit' });
 		expect(settingsBody({ ...formFromSettings(saved), userDailyLimit: '0' })).toEqual({ ok: false, field: 'userDailyLimit' });
+		expect(settingsBody({ ...formFromSettings(saved), localThreads: '0' })).toEqual({ ok: false, field: 'localThreads' });
+		expect(settingsBody({ ...formFromSettings(saved), localThreads: '99' })).toEqual({ ok: false, field: 'localThreads' });
+		expect(settingsBody({ ...formFromSettings(saved, null, 3) })).toMatchObject({ ok: true, body: { localThreads: 3 } });
+		expect(settingsBody({ ...formFromSettings(saved), localThreads: ' ' })).toMatchObject({ ok: true, body: { localThreads: null } });
 	});
 
 	it('maps every error code to an existing message', () => {
 		const messages = en as Record<string, string>;
 		for (const code of ['consent_required', 'blocked_address', 'odd_address', 'loopback_not_allowed', 'http_needs_private', 'dns_failed', 'refused', 'rate_limited',
-			'timeout', 'not_configured', 'network', 'invalid_answer', 'key_unreadable', 'something_new', null]) {
+			'timeout', 'not_configured', 'network', 'invalid_answer', 'key_unreadable', 'busy', 'parse_error', 'oom', 'something_new', null]) {
 			expect(messages[errorMessageKey(code).key], String(code)).toBeTruthy();
 		}
 		expect(errorMessageKey('something_new')).toEqual({ key: 'receipt_engine_error_generic', code: 'something_new' });

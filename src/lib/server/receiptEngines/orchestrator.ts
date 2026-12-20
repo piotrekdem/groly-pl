@@ -3,18 +3,18 @@
 // or missing setting leaves the user with it, never with an error.
 import type { ParsedReceipt, ReceiptTextLine } from '#lib/receipts/index';
 import type { SecretBox } from '#lib/server/secretBox';
-import { preferEngine, readingComplete, reconcileExtraction } from './reconcile';
+import { compareReadings, readingComplete, reconcileExtraction, type ReadingQuality } from './reconcile';
 import { validateExtraction } from './schema';
 import { externalService, userReceiptsLocalOnly } from './externalService';
-import { SENDING_ENGINES, recordUsage, withinLimits, type EngineId, type EngineSettingsRow } from './settings';
-import { EngineFailure, type EngineFailureCode, type EngineHints, type EngineImage, type ReceiptEngine } from './types';
+import { SENDING_ENGINES, audit, recordUsage, withinLimits, type EngineId, type EngineSettingsRow } from './settings';
+import { EngineFailure, type EngineFailureCode, type EngineHints, type EngineImage, type ProgressReport, type ReceiptEngine } from './types';
 
 type Tx = any;
 export type ExtraEngineId = Exclude<EngineId, 'tesseract'>;
 export type EngineFactory = (row: EngineSettingsRow, box: SecretBox | null) => ReceiptEngine;
 
-/** The longest one engine reading may take, all its requests together. */
-export const ENGINE_READ_TIMEOUT_MS = 180_000;
+/** The longest one engine reading may take, all its requests together (an older CPU needs minutes). */
+export const ENGINE_READ_TIMEOUT_MS = 10 * 60_000;
 
 const factories = new Map<ExtraEngineId, EngineFactory>();
 
@@ -53,28 +53,34 @@ export function planEngine(tx: Tx, userId: string, row: EngineSettingsRow, box: 
 	return { run: true, engine };
 }
 
-export type EngineReading = { ok: true; draft: ParsedReceipt; better: boolean } | { ok: false; reason: EngineFailureCode };
+export type EngineReading = { ok: true; draft: ParsedReceipt; better: boolean; quality: { ocr: ReadingQuality; engine: ReadingQuality } }
+	| { ok: false; reason: EngineFailureCode };
 
 /**
  * One engine reading, checked and reconciled with the OCR. Usage is counted:
  * a success, a failure (the engine erred or answered nonsense), or a fallback (it
- * answered, but the built-in reading adds up and the engine's does not).
+ * answered, but its reading is not better than the built-in one). A failure is
+ * written to the audit log with its cause (timeout, busy, parse_error, oom, …).
  */
 export async function readWithEngine(tx: Tx, userId: string, engine: ReceiptEngine, image: EngineImage, hints: EngineHints,
-	ocr: ParsedReceipt, lines: ReceiptTextLine[], signal: AbortSignal): Promise<EngineReading> {
+	ocr: ParsedReceipt, lines: ReceiptTextLine[], signal: AbortSignal, progress?: ProgressReport): Promise<EngineReading> {
 	const limited = AbortSignal.any([signal, AbortSignal.timeout(ENGINE_READ_TIMEOUT_MS)]);
 	try {
-		const answer = await engine.extract(image, hints, limited);
+		progress?.({ phase: 'analyzing_image', tokens: null, itemsSoFar: null });
+		const answer = await engine.extract(image, hints, limited, progress);
+		progress?.({ phase: 'validating', tokens: null, itemsSoFar: null });
 		const extraction = validateExtraction(answer);
 		if (!extraction || !extraction.items.length) throw new EngineFailure('invalid_answer');
 		const draft = reconcileExtraction(extraction, ocr, lines);
-		const better = preferEngine(ocr, draft);
+		const { better, ...quality } = compareReadings(ocr, draft);
 		recordUsage(tx, engine.id, userId, better ? 'success' : 'fallback');
-		return { ok: true, draft, better };
+		return { ok: true, draft, better, quality };
 	} catch (failure) {
+		const reason: EngineFailureCode = limited.aborted && !(failure instanceof EngineFailure && failure.code === 'oom') ? 'timeout'
+			: failure instanceof EngineFailure ? failure.code : 'failed';
 		recordUsage(tx, engine.id, userId, 'failure');
-		if (failure instanceof EngineFailure) return { ok: false, reason: failure.code };
-		return { ok: false, reason: limited.aborted ? 'timeout' : 'failed' };
+		audit(tx, userId, 'engine_failed', { engine: engine.id, reason });
+		return { ok: false, reason };
 	}
 }
 

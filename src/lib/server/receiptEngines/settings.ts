@@ -90,6 +90,8 @@ export type EngineSettingsPatch = Partial<{
 	azureEndpoint: string | null; openaiPreset: OpenAiPreset | null; openaiBaseUrl: string | null; openaiModel: string | null;
 	allowLoopback: boolean; monthlyLimit: number | null; userDailyLimit: number | null;
 	localProcessMode: typeof LOCAL_PROCESS_MODES[number]; localModel: string | null;
+	/** CPU threads of the local model (-t / -tb); null: the default (half the CPU, 1–4). */
+	localThreads: number | null;
 }> & {
 	/** New key values (sealed on save); a key not named stays as it is. */
 	keys: Partial<Record<KeyField, string>>;
@@ -142,7 +144,7 @@ export function validateEngineSettings(body: unknown): ValidationResult {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) return fail('body');
 	const input = body as Record<string, unknown>;
 	const allowed = new Set(['engine', 'mode', 'consent', 'azureEndpoint', 'azureKey', 'openaiPreset', 'openaiBaseUrl', 'openaiModel', 'openaiKey',
-		'allowLoopback', 'monthlyLimit', 'userDailyLimit', 'localProcessMode', 'localModel', 'removeKeys']);
+		'allowLoopback', 'monthlyLimit', 'userDailyLimit', 'localProcessMode', 'localModel', 'localThreads', 'removeKeys']);
 	for (const key of Object.keys(input)) if (!allowed.has(key)) return fail(key);
 	const value: EngineSettingsPatch = { keys: {}, removeKeys: [] };
 	const has = (key: string) => input[key] !== undefined;
@@ -183,6 +185,12 @@ export function validateEngineSettings(body: unknown): ValidationResult {
 		if (typeof input[key] !== 'number' || !Number.isInteger(input[key]) || (input[key] as number) < 1 || (input[key] as number) > LIMIT_MAX) return fail(key);
 		value[key] = input[key] as number;
 	}
+	if (has('localThreads')) {
+		const threads = input.localThreads;
+		if (threads === null) value.localThreads = null;
+		else if (typeof threads === 'number' && Number.isInteger(threads) && threads >= 1 && threads <= MAX_LOCAL_THREADS) value.localThreads = threads;
+		else return fail('localThreads');
+	}
 	for (const key of KEY_FIELDS) {
 		if (!has(key) || input[key] === '') continue;
 		const text = typeof input[key] === 'string' ? (input[key] as string).trim() : '';
@@ -210,7 +218,7 @@ export function saveEngineSettings(tx: Tx, userId: string, patch: EngineSettings
 	const current = readEngineSettings(tx, now);
 	const next: EngineSettingsRow = { ...current, updatedAt: now, updatedBy: userId };
 	const changed: Record<string, unknown> = {};
-	const { keys, removeKeys, consent, ...plain } = patch;
+	const { keys, removeKeys, consent, localThreads, ...plain } = patch;
 	for (const [key, value] of Object.entries(plain) as Array<[keyof EngineSettingsRow, unknown]>) {
 		if (value === undefined || current[key] === value) continue;
 		(next as Record<string, unknown>)[key] = value;
@@ -235,6 +243,13 @@ export function saveEngineSettings(tx: Tx, userId: string, patch: EngineSettings
 	}
 	// A sending engine needs the consent the moment it becomes the active one.
 	if (SENDING_ENGINES.includes(next.engine) && next.consentAt === null) return { ok: false, code: 'consent_required', field: 'consent' };
+	// The thread count lives in app_meta (no column of its own).
+	if (localThreads !== undefined && localThreads !== readLocalThreads(tx)) {
+		if (localThreads === null) tx.delete(appMeta).where(eq(appMeta.key, LOCAL_THREADS_META_KEY)).run();
+		else tx.insert(appMeta).values({ key: LOCAL_THREADS_META_KEY, value: String(localThreads) })
+			.onConflictDoUpdate({ target: appMeta.key, set: { value: String(localThreads) } }).run();
+		changed.localThreads = localThreads ?? 'default';
+	}
 	if (!Object.keys(changed).length) return { ok: true, row: current };
 	tx.insert(receiptEngineSettings).values(next).onConflictDoUpdate({ target: receiptEngineSettings.id, set: { ...next, id: undefined } }).run();
 	audit(tx, userId, 'settings_changed', changed, now);
@@ -338,6 +353,16 @@ export function resealKeys(tx: Tx, from: SecretBox, to: SecretBox): { resealed: 
 	}
 	if (result.resealed.length || result.removed.length) tx.update(receiptEngineSettings).set(update).where(eq(receiptEngineSettings.id, SETTINGS_ID)).run();
 	return result;
+}
+
+/** CPU threads of the local model chosen by an admin (app_meta); absent: the default. */
+export const LOCAL_THREADS_META_KEY = 'receipt_engine_local_threads';
+export const MAX_LOCAL_THREADS = 64;
+
+export function readLocalThreads(tx: Tx): number | null {
+	const row = tx.select({ value: appMeta.value }).from(appMeta).where(eq(appMeta.key, LOCAL_THREADS_META_KEY)).get() as { value: string } | undefined;
+	const threads = Number(row?.value);
+	return Number.isInteger(threads) && threads >= 1 && threads <= MAX_LOCAL_THREADS ? threads : null;
 }
 
 /** Set once an admin went through the first receipt reading setup (one click on the basic engine). */
