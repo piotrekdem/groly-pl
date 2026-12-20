@@ -3,10 +3,13 @@
 // The result has the shape of the built-in parser's draft, so the preview, the
 // save gate and the row statuses work the same for every engine.
 import { roundMoney } from '#lib/shoppingMoney';
-import { finishReceipt, piecesOf, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
+import { LOW_CONFIDENCE, finishReceipt, piecesOf, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
 import type { ReceiptExtraction } from './schema';
 
 const cents = (value: number) => Math.round(value * 100);
+
+/** An engine amount at least this sure (0–100) counts as confirmed, also when the OCR missed its row. */
+export const HIGH_CONFIDENCE = 80;
 
 /** Every amount printed on the photo, as the OCR read it (in cents). */
 export function ocrAmounts(lines: Array<Pick<ReceiptTextLine, 'text'>>): Set<number> {
@@ -91,7 +94,14 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 		const onPhoto = seen.has(Math.abs(cents(entry.amount)));
 		const twin = unused.findIndex(item => cents(item.grossPrice) === cents(entry.amount));
 		const source = twin >= 0 ? unused.splice(twin, 1)[0] : null;
-		const lowConfidence = arithmetic === 'failed' || (!onPhoto && arithmetic !== 'ok') || (entry.confidence !== null && entry.confidence < 60);
+		// A weak OCR pass may miss a row the engine read well: a sure engine amount (Azure's
+		// TotalPrice confidence) or a matching quantity x unit price confirms it as well.
+		const unsure = entry.confidence !== null && entry.confidence < LOW_CONFIDENCE;
+		const confirmed = onPhoto || arithmetic === 'ok' || (entry.confidence !== null && entry.confidence >= HIGH_CONFIDENCE);
+		const lowConfidence = arithmetic === 'failed' || unsure || !confirmed;
+		// Red only for a contradiction, a low confidence, or an amount nothing vouches for (no confidence given).
+		const unconfirmedReason = arithmetic === 'failed' ? 'arithmetic' as const : unsure ? 'low_confidence' as const
+			: !confirmed && entry.confidence === null ? 'unseen' as const : null;
 		return {
 			name: entry.name,
 			quantity: entry.quantity,
@@ -106,7 +116,7 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 			lowConfidence,
 			code: entry.code,
 			arithmetic,
-			...(!onPhoto && arithmetic !== 'ok' ? { unconfirmed: true } : {})
+			...(unconfirmedReason ? { unconfirmed: true, unconfirmedReason } : {})
 		};
 	});
 	// The total the photo confirms wins; otherwise the engine's, then the OCR's.

@@ -5,6 +5,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import AppHeader from '#lib/components/AppHeader.svelte';
 	import EngineCards from '#lib/components/receiptEngine/EngineCards.svelte';
+	import EngineHelp from '#lib/components/receiptEngine/EngineHelp.svelte';
 	import { t } from '#lib/i18n.svelte';
 	import { errorMessageKey } from '#lib/receiptEngineForm';
 
@@ -33,6 +34,7 @@
 		<h1 class="setup-title">{t.receipt_engine_setup_title}</h1>
 		<p class="setup-intro">{t.receipt_engine_setup_intro}</p>
 		<EngineCards bind:selected memory={data.memory} name="setup-engine" />
+		<div class="setup-help"><EngineHelp engine={selected} /></div>
 		{#if error}<p class="setup-error" role="alert">{error}</p>{/if}
 	</div>
 	<div class="setup-footer">
@@ -44,6 +46,7 @@
 	.setup-content { padding-top: calc(env(safe-area-inset-top) + 6rem); padding-bottom: calc(env(safe-area-inset-bottom) + 8rem); }
 	.setup-title { font-size: 18px; font-weight: 700; color: var(--color-on-surface); }
 	.setup-intro { margin: 6px 0 14px; font-size: 13px; color: var(--color-on-surface-variant); }
+	.setup-help { margin-top: 12px; }
 	.setup-error { margin-top: 10px; font-size: 13px; color: var(--color-error); }
 	.setup-footer { position: fixed; inset: auto 0 0 0; padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px); background: var(--color-bg); }
 	.setup-footer button { width: 100%; min-height: 48px; border-radius: 16px; font-weight: 650; background: var(--color-primary); color: var(--color-on-primary); }

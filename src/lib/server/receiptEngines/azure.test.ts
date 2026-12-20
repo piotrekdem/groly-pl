@@ -75,7 +75,7 @@ describe('Azure Document Intelligence adapter', () => {
 		const reading = validateExtraction(answer)!;
 		expect(reading).toMatchObject({ storeName: 'GROLY TEST MARKET', purchasedAt: '2026-12-01T10:30', currency: 'EUR', total: 10.98 });
 		expect(reading.items.map(item => [item.name, item.quantity, item.unitPrice, item.amount, item.confidence])).toEqual([
-			['APPLES 1KG', 1, null, 2.4, 95], ['BREAD', 1, null, 1.85, 94], ['MILK', 2, 0.99, 1.98, 93], ['COFFEE', 1, 4.75, 4.75, 45]
+			['APPLES 1KG', 1, null, 2.4, 97], ['BREAD', 1, null, 1.85, 97], ['MILK', 2, 0.99, 1.98, 96], ['COFFEE', 1, 4.75, 4.75, 45]
 		]);
 		expect(scoreTestReading(reading)).toMatchObject({ itemsMatched: 4, totalMatches: true });
 	});
@@ -108,6 +108,22 @@ describe('Azure Document Intelligence adapter', () => {
 	it('stops polling when the reading takes too long', async () => {
 		scenario.polls = new Array(50).fill({ status: 200, body: { status: 'running' } });
 		expect(await code(azureExtract({ ...target(), pollMs: 20 }, testReceiptImage(), AbortSignal.timeout(100)))).toMatch(/^timeout/u);
+	});
+
+	it('keeps a short one-word item without Quantity (HACHE 20.18) as a product with quantity 1', () => {
+		const answer = (items: unknown[]) => ({ analyzeResult: { documents: [{ fields: {
+			MerchantName: { valueString: 'E.Leclerc' }, Total: { valueCurrency: { amount: 29.27, currencyCode: 'EUR' } },
+			Items: { valueArray: items }
+		} }] } });
+		const merguez = { confidence: 0.94, content: 'MERGUEZ TRAD 9.09', valueObject: { Description: { valueString: 'MERGUEZ TRAD' }, TotalPrice: { valueCurrency: { amount: 9.09 }, confidence: 0.95 } } };
+		const hache = { confidence: 0.91, content: 'HACHE 20.18', valueObject: { Description: { valueString: 'HACHE', confidence: 0.9 }, TotalPrice: { valueCurrency: { amount: 20.18 }, confidence: 0.96 } } };
+		// The same line when Azure gave only the entry's text.
+		const bare = { confidence: 0.9, content: 'HACHE 20.18', valueObject: {} };
+		for (const entry of [hache, bare]) {
+			const reading = validateExtraction(mapAzureReceipt(answer([merguez, entry])))!;
+			expect(reading.items.map(item => [item.name, item.quantity, item.amount])).toEqual([['MERGUEZ TRAD', 1, 9.09], ['HACHE', 1, 20.18]]);
+		}
+		expect(validateExtraction(mapAzureReceipt(answer([hache])))!.items[0].confidence).toBe(96);
 	});
 
 	it('maps nothing from an answer without a document', () => {

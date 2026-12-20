@@ -39,6 +39,34 @@ describe('reconcile an engine reading with the OCR', () => {
 		expect(draft.warnings.map(warning => warning.code)).toContain('total_mismatch');
 	});
 
+	it('does not mark red an amount a weaker OCR pass missed when the engine is sure of it', () => {
+		// Tesseract skipped two rows; Azure read them with high TotalPrice confidence.
+		const lines = ['INTERMARCHE', 'CAFE 3,10', 'TOTAL 7,64'].map(line);
+		const weak = parseReceiptText(lines, { country: 'FR', ocr: true });
+		const draft = reconcileExtraction(extraction([
+			entry('CAFE', 3.1, { confidence: 97 }),
+			entry('MAIS JEUNES GRAINS 1/2', 1.57, { confidence: 95 }),
+			entry('AROME VANILLE', 2.97, { confidence: 92 }),
+			entry('SUCRE', 1.2, { confidence: 70 }),
+			entry('SEL', 0.8, { confidence: 45 }),
+			entry('THE', 2.5, { quantity: 2, unitPrice: 1.1, confidence: 99 }),
+			entry('MIEL', 4.2, { quantity: 2, unitPrice: 2.1 })
+		], { total: 7.64 }), weak, lines);
+		const marks = draft.items.map(item => [item.name, item.lowConfidence, item.unconfirmedReason ?? null]);
+		expect(marks).toEqual([
+			['CAFE', false, null],
+			['MAIS JEUNES GRAINS 1/2', false, null],
+			['AROME VANILLE', false, null],
+			// Medium confidence, not on the photo: to check (yellow), not red.
+			['SUCRE', true, null],
+			// Red only for a low confidence or a contradiction of quantity x price.
+			['SEL', true, 'low_confidence'],
+			['THE', true, 'arithmetic'],
+			['MIEL', false, null]
+		]);
+		expect(draft.items.filter(item => item.unconfirmed).map(item => item.name)).toEqual(['SEL', 'THE']);
+	});
+
 	it('keeps the total the photo confirms over an invented one', () => {
 		const draft = reconcileExtraction(extraction([entry('CAFE', 3.1)], { total: 9.99 }), ocr, OCR_LINES);
 		expect(draft.total).toBe(7.4);

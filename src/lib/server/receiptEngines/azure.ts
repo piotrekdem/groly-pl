@@ -29,7 +29,27 @@ const textOf = (field: Field | undefined) => field?.valueString ?? field?.conten
 const numberOf = (field: Field | undefined) => field?.valueNumber ?? field?.valueInteger ?? null;
 const amountOf = (field: Field | undefined) => field?.valueCurrency?.amount ?? field?.valueNumber ?? null;
 
-/** Azure receipt fields in the shape of ReceiptExtraction (checked by the validator afterwards). */
+const AMOUNT = /-?\d{1,6}[.,]\d{2}(?!\d)/gu;
+
+/** The last amount written in an item's own text ("HACHE 20.18" → 20.18), when no price field came. */
+function contentAmount(content: string | undefined): number | null {
+	const found = [...(content ?? '').matchAll(AMOUNT)].at(-1)?.[0];
+	return found ? Number(found.replace(',', '.')) : null;
+}
+
+/** The item's name from its own text when Azure gave no Description: the words before the amounts. */
+function contentName(content: string | undefined): string | null {
+	const name = (content ?? '').split(/\r?\n/u)[0].replace(AMOUNT, ' ').replace(/[€$£]|\b(?:EUR|PLN)\b/gu, ' ').replace(/\s+/gu, ' ').trim();
+	return /\p{L}/u.test(name) ? name : null;
+}
+
+/**
+ * Azure receipt fields in the shape of ReceiptExtraction (checked by the validator
+ * afterwards). Every entry of `Items` is an item, whatever its name looks like: a
+ * short one-word name ("HACHE 20.18", no Quantity → 1) is a product, not a section
+ * heading. A missing Description or price is taken from the entry's own text.
+ * The amount's confidence is the one of TotalPrice when Azure gives it.
+ */
 export function mapAzureReceipt(result: unknown): unknown {
 	const documents = (result as { analyzeResult?: { documents?: Array<{ fields?: Record<string, Field>; confidence?: number }> } } | null)?.analyzeResult?.documents;
 	const fields = documents?.[0]?.fields;
@@ -38,10 +58,10 @@ export function mapAzureReceipt(result: unknown): unknown {
 		const item = entry.valueObject ?? {};
 		const quantity = numberOf(item.Quantity);
 		const price = amountOf(item.Price);
-		const total = amountOf(item.TotalPrice) ?? (price !== null ? Math.round(price * (quantity ?? 1) * 100) / 100 : null);
+		const total = amountOf(item.TotalPrice) ?? (price !== null ? Math.round(price * (quantity ?? 1) * 100) / 100 : contentAmount(entry.content));
 		const unit = /\bkg\b/iu.test(item.QuantityUnit?.valueString ?? item.QuantityUnit?.content ?? '') ? 'kg' : null;
 		return {
-			name: textOf(item.Description),
+			name: textOf(item.Description) ?? contentName(entry.content),
 			code: textOf(item.ProductCode),
 			quantity: quantity ?? 1,
 			unit,
@@ -49,7 +69,7 @@ export function mapAzureReceipt(result: unknown): unknown {
 			amount: total,
 			discount: 0,
 			vat: null,
-			confidence: entry.confidence ?? null
+			confidence: item.TotalPrice?.confidence ?? entry.confidence ?? null
 		};
 	});
 	const date = fields.TransactionDate?.valueDate ?? null;

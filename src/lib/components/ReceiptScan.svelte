@@ -530,7 +530,7 @@
 				{@const status = lineStatus(line)}
 				{@const gross = lineGross(line)}
 				<li class="scan-line rounded-xl p-3" class:scan-line-ok={status === 'ok'} class:scan-line-low={status === 'check'} class:scan-line-missing={status === 'missing'} class:scan-line-unconfirmed={status === 'unconfirmed'} data-status={status}>
-					{#if status === 'unconfirmed'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)" data-testid="scan-unconfirmed">⚠ {t.shopping_scan_row_unconfirmed}</p>
+					{#if status === 'unconfirmed'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)" data-testid="scan-unconfirmed" data-reason={line.unconfirmedReason ?? 'unseen'}>⚠ {line.unconfirmedReason === 'arithmetic' ? t.shopping_scan_row_unconfirmed_arithmetic : line.unconfirmedReason === 'low_confidence' ? t.shopping_scan_row_unconfirmed_low_confidence : t.shopping_scan_row_unconfirmed}</p>
 					{:else if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
 					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
 					{:else if line.checked && !lineEdited(line)}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}

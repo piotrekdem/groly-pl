@@ -10,6 +10,7 @@
 	import EngineCards from '#lib/components/receiptEngine/EngineCards.svelte';
 	import LocalModels from '#lib/components/receiptEngine/LocalModels.svelte';
 	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
+	import EngineHelp from '#lib/components/receiptEngine/EngineHelp.svelte';
 	import { t, currentLang, receiptEngineKeySaved, receiptEngineUsage, receiptEngineTestResult, receiptEngineErrorGeneric, receiptEngineThreadsHint } from '#lib/i18n.svelte';
 	import { jobProgress, type EngineJobProgress } from '#lib/receipts/engineJob';
 	import { PRESET_URLS, SENDING, errorMessageKey, formFromSettings, settingsBody, type OpenAiPreset, type PublicSettings } from '#lib/receiptEngineForm';
@@ -152,6 +153,7 @@
 		{#if form.engine === 'azure'}
 			<section class="engine-section" aria-labelledby="engine-azure">
 				<h2 id="engine-azure">{t.receipt_engine_card_azure_title}</h2>
+				<EngineHelp engine="azure" />
 				<label class="engine-field"><span>{t.receipt_engine_azure_endpoint}</span><input type="url" bind:value={form.azureEndpoint} placeholder="https://….cognitiveservices.azure.com" autocomplete="off" /></label>
 				{@render keyField('azure', settings.azureKey)}
 			</section>
@@ -160,6 +162,7 @@
 		{#if form.engine === 'openai'}
 			<section class="engine-section" aria-labelledby="engine-openai">
 				<h2 id="engine-openai">{t.receipt_engine_card_openai_title}</h2>
+				<EngineHelp engine="openai" preset={form.openaiPreset} />
 				<label class="engine-field"><span>{t.receipt_engine_openai_preset}</span>
 					<select value={form.openaiPreset} onchange={event => choosePreset(event.currentTarget.value as OpenAiPreset)}>
 						{#each PRESETS as preset (preset)}<option value={preset}>{messages[`receipt_engine_preset_${preset}`]}</option>{/each}

@@ -59,6 +59,8 @@ export type ParsedReceiptItem = {
 	 * follows from quantity x unit price: shown apart in the preview, to check first.
 	 */
 	unconfirmed?: boolean;
+	/** Why it is marked: a quantity x unit price that contradicts it, a low engine confidence, or seen by nothing. */
+	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
 };
 
 export type ReceiptWarning =

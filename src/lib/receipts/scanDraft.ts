@@ -40,6 +40,8 @@ export type EditableLine = {
 	suggestion?: NameSuggestion | null;
 	/** An amount no source confirmed; the mark goes once the user edits the line. */
 	unconfirmed?: boolean;
+	/** Why the amount is marked red: see ParsedReceiptItem.unconfirmedReason. */
+	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
 	/**
 	 * The line as read, to tell user edits apart and to keep the printed line amount
 	 * exact while quantity and unit price are unchanged (gross null: amount not read).
@@ -151,7 +153,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			checked: item.arithmetic === 'ok',
 			box: item.box ?? null,
 			suggestion: item.suggestion ?? null,
-			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true } : {}),
+			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true, unconfirmedReason: item.unconfirmedReason ?? 'unseen' } : {}),
 			read: { name: item.name, quantity, unitPrice, discount, gross: item.priceMissing ? null : item.grossPrice }
 			};
 		})
