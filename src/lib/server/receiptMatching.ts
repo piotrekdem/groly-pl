@@ -1,10 +1,10 @@
 // Matches receipt lines to the user's own catalog, in this order:
 // EAN code -> exact base or alternative name -> the tolerant product matcher.
 // Every query is limited to the given userId.
-import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
+import { matchCatalog } from '#lib/server/catalogMatch';
+import type { ProductNameLocale } from '#lib/productNames/dictionary';
 import { catalogEntries, type CatalogEntry } from '#lib/server/shoppingProductNames';
-import { BARCODE_PATTERN, findProductByBarcode, findProductByStoreCode } from '#lib/server/shoppingReceipts';
-import { catalogNameKey } from '#lib/shoppingVoiceParser';
+import { BARCODE_PATTERN } from '#lib/server/shoppingReceipts';
 import { isValidGtin } from '#lib/receipts/qr';
 import { dictionaryKey, type DictionaryEntry } from '#lib/receipts/nameDictionary';
 import { shoppingPriceObservations, shoppingReceiptItemSnapshots } from '#lib/db/schema';
@@ -29,28 +29,17 @@ export function extractBarcode(name: string, receiptIds: ReadonlySet<string> = n
 	return { name: name.replace(match[0], ' ').replace(/\s{2,}/g, ' ').trim(), barcode: match[1] };
 }
 
-export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null): Array<ReceiptMatch | null> {
+/**
+ * Matches the lines of a scan preview through the shared catalog match (the same
+ * steps a save takes), so the preview shows the product the save will use.
+ */
+export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null, locale: ProductNameLocale | null = null): Array<ReceiptMatch | null> {
 	const entries: CatalogEntry[] = catalogEntries(tx, userId);
-	const byKey = new Map<string, { entry: CatalogEntry; via: 'name' | 'alias' }>();
-	// Base names first, so a base name wins over another product's alternative name.
-	for (const entry of entries) if (entry.name === entry.product.name) byKey.set(catalogNameKey(entry.name), { entry, via: 'name' });
-	for (const entry of entries) {
-		const key = catalogNameKey(entry.name);
-		if (entry.name !== entry.product.name && !byKey.has(key)) byKey.set(key, { entry, via: 'alias' });
-	}
 	return items.map(item => {
-		// The shop's own code first, exact and in the same store only.
-		const byCode = findProductByStoreCode(tx, userId, storeName, item.storeItemCode);
-		if (byCode) return { productId: byCode.id, productName: byCode.name, via: 'store_code' };
-		if (item.barcode && BARCODE_PATTERN.test(item.barcode)) {
-			const product = findProductByBarcode(tx, userId, item.barcode);
-			if (product) return { productId: product.id, productName: product.name, via: 'barcode' };
-		}
-		const exact = byKey.get(catalogNameKey(item.name));
-		if (exact) return { productId: exact.entry.product.id, productName: exact.entry.product.name, via: exact.via };
-		const fuzzy = findMatchingShoppingProduct(entries, { name: item.name, brand: null, unit: null, barcode: null });
-		if (!fuzzy) return null;
-		return { productId: fuzzy.product.id, productName: fuzzy.product.name, via: fuzzy.name === fuzzy.product.name ? 'name' : 'alias' };
+		const barcode = item.barcode && BARCODE_PATTERN.test(item.barcode) ? item.barcode : null;
+		const { product, via } = matchCatalog(tx, userId, { name: item.name, barcode, storeName, storeItemCode: item.storeItemCode, locale }, entries);
+		if (!product || !via) return null;
+		return { productId: product.id, productName: product.name, via: via === 'search_name' || via === 'dictionary' ? 'alias' : via };
 	});
 }
 

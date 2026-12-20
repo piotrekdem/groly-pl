@@ -36,7 +36,7 @@ export function scanDraft(tx: Tx, userId: string, draft: ParsedReceipt, lines: S
 		const storeItemCode = item.storeItemCode ?? split.storeItemCode ?? fieldCode;
 		return { ...item, name: split.name, barcode: coded, storeItemCode };
 	});
-	const matches = matchReceiptItems(tx, userId, items, draft.storeName);
+	const matches = matchReceiptItems(tx, userId, items, draft.storeName, draft.language ?? null);
 	// A name to check (photo read with doubt) gets the nearest name the user already knows, as a suggestion.
 	const doubtful = photo && items.some(item => item.lowConfidence);
 	const dictionary = doubtful ? receiptNameDictionary(tx, userId, draft.storeName) : [];

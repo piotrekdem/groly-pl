@@ -491,3 +491,7 @@ export function shoppingScanSimilarMatched(fields: string): string {
 	void _lang;
 	return m.shopping_scan_similar_matched({ fields }, { locale: currentLang() });
 }
+export function shoppingCatalogReviewFilled(count: number): string {
+	void _lang;
+	return m.shopping_catalog_review_filled({ count: String(count) }, { locale: currentLang() });
+}

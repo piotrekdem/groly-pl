@@ -1676,5 +1676,16 @@
   "shopping_product_store_codes": "Codes article des magasins",
   "shopping_scan_match_date_approx": "date approximative (non lue sur le ticket)",
   "receipt_engine_error_overloaded": "Le service d’IA est momentanément surchargé. Réessayez dans un instant.",
-  "shopping_scan_engine_reason_overloaded": "Le service d’IA est momentanément surchargé. La lecture de base reste."
+  "shopping_scan_engine_reason_overloaded": "Le service d’IA est momentanément surchargé. La lecture de base reste.",
+  "shopping_hub_tab_estimate": "Estimation de la liste",
+  "shopping_catalog_review_title": "Fusions suggérées",
+  "shopping_catalog_review_hint": "Le catalogue est vérifié localement toutes les 24 heures. Les traductions manquantes du dictionnaire sont ajoutées automatiquement ; les fusions sont seulement proposées.",
+  "shopping_catalog_review_run": "Vérifier le catalogue maintenant",
+  "shopping_catalog_review_merge": "Fusionner",
+  "shopping_catalog_review_reject": "Ce sont des produits différents",
+  "shopping_catalog_review_none": "Aucune fusion suggérée.",
+  "shopping_catalog_review_filled": "Traductions ajoutées : {count}.",
+  "shopping_catalog_review_reason_same_name": "même nom sans poids ni mentions de caisse",
+  "shopping_catalog_review_reason_dictionary": "le même produit dans le dictionnaire",
+  "shopping_catalog_review_reason_similar_words": "des mots très proches dans le nom"
 }

@@ -1676,5 +1676,16 @@
   "shopping_product_store_codes": "Artikelnummern der Geschäfte",
   "shopping_scan_match_date_approx": "ungefähres Datum (nicht vom Beleg gelesen)",
   "receipt_engine_error_overloaded": "Der KI-Dienst ist gerade überlastet. Versuche es gleich noch einmal.",
-  "shopping_scan_engine_reason_overloaded": "Der KI-Dienst ist gerade überlastet. Das einfache Lesen bleibt."
+  "shopping_scan_engine_reason_overloaded": "Der KI-Dienst ist gerade überlastet. Das einfache Lesen bleibt.",
+  "shopping_hub_tab_estimate": "Listenkosten",
+  "shopping_catalog_review_title": "Vorgeschlagene Zusammenführungen",
+  "shopping_catalog_review_hint": "Der Katalog wird alle 24 Stunden lokal geprüft. Fehlende Übersetzungen aus dem Wörterbuch werden selbst ergänzt, Zusammenführungen nur vorgeschlagen.",
+  "shopping_catalog_review_run": "Katalog jetzt prüfen",
+  "shopping_catalog_review_merge": "Zusammenführen",
+  "shopping_catalog_review_reject": "Das sind verschiedene Produkte",
+  "shopping_catalog_review_none": "Keine vorgeschlagenen Zusammenführungen.",
+  "shopping_catalog_review_filled": "Ergänzte Übersetzungen: {count}.",
+  "shopping_catalog_review_reason_same_name": "derselbe Name ohne Größe und Kassenzusätze",
+  "shopping_catalog_review_reason_dictionary": "dasselbe Produkt im Wörterbuch",
+  "shopping_catalog_review_reason_similar_words": "sehr ähnliche Wörter im Namen"
 }

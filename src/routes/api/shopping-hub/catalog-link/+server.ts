@@ -20,7 +20,9 @@ export const GET: RequestHandler = async (event) => {
 	if (error) return error;
 	const name = readName(event.url.searchParams.get('name'));
 	if (!name) return shoppingError('invalid_product', 400);
-	return Response.json(checkCatalog(user!.id, name), { headers: { 'Cache-Control': 'no-store' } });
+	const lang = event.url.searchParams.get('locale');
+	const locale = isProductNameLocale(lang) ? lang : userProductLocale(db, user!.id);
+	return Response.json(checkCatalog(user!.id, name, undefined, locale), { headers: { 'Cache-Control': 'no-store' } });
 };
 
 export const POST: RequestHandler = async (event) => {

@@ -786,6 +786,19 @@ export const shoppingProductNames = sqliteTable('shopping_product_names', {
 
 // A shop's own article code (SKU, "MO88203") linked to the user's product, per store:
 // the next receipt of that store matches the line by its code first.
+// A pair of the user's products the catalog check suggested merging and the user
+// marked as different products ("To różne produkty"): never suggested again. The ids
+// are stored in sorted order (product_a < product_b).
+export const shoppingProductMergeRejections = sqliteTable('shopping_product_merge_rejections', {
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	productA: text('product_a').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	productB: text('product_b').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	createdAt: integer('created_at').notNull()
+}, (t) => [
+	primaryKey({ columns: [t.userId, t.productA, t.productB] }),
+	index('shopping_product_merge_rejections_b_idx').on(t.productB)
+]);
+
 export const shoppingStoreItemCodes = sqliteTable('shopping_store_item_codes', {
 	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
 	storeKey: text('store_key').notNull(),

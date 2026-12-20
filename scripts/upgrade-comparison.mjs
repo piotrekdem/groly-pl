@@ -54,7 +54,10 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 			receipt_engine_settings: [], receipt_engine_audit: [], receipt_engine_usage: [],
 			// Shop article codes are learnt from receipts saved after the upgrade; rows are
 			// isolated by user_id and go with the account and with the product (cascade).
-			shopping_store_item_codes: []
+			shopping_store_item_codes: [],
+			// Pairs the user marked as different products start empty: suggestions are made
+			// by the catalog check after the upgrade; rows go with the account and the products.
+			shopping_product_merge_rejections: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;

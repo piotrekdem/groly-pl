@@ -5,13 +5,12 @@ import { isStoreItemCode, storeItemStoreKey } from '#lib/receipts/storeItemCode'
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { addEngineNames, addReceiptName, catalogEntries, entriesFor, isProductNameLocale, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
-import { detectProductNameLocale, genericProductNames } from '#lib/productNames/translate';
+import { detectProductNameLocale } from '#lib/productNames/translate';
 import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
-import { receiptSearchName } from '#lib/productNames/receiptName';
-import { catalogNameKey } from '#lib/shoppingVoiceParser';
 import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
+import { matchCatalog } from '#lib/server/catalogMatch';
 
 export const RECEIPT_MAX_LINES = 100;
 export const RECEIPT_MAX_LINE_PRICE = 100000;
@@ -196,31 +195,7 @@ export type UpsertReceiptLinesArgs = {
 	language?: ProductNameLocale | null;
 };
 
-/**
- * A product of the catalog for a receipt name no exact or tolerant match found:
- * the name without sizes and till suffixes ("POIVRON TRICOLORE FLOWPACK" →
- * "POIVRON TRICOLORE"), then the generic product of the local dictionary in any of
- * the four languages ("TOMATE GRAPPE" → a product named Pomidory / Tomates...),
- * when the receipt's language is given.
- */
-export function findProductForReceiptName(catalog: CatalogEntry[], name: string, locale: ProductNameLocale | null): { product: Product | null; generic: Record<ProductNameLocale, string> | null } {
-	const search = receiptSearchName(name);
-	if (search !== name.trim()) {
-		const found = findMatchingShoppingProduct(catalog, { name: search, brand: null, unit: null, barcode: null })?.product;
-		if (found) return { product: found, generic: null };
-	}
-	const generic = locale ? genericProductNames(search, locale) : null;
-	if (!generic) return { product: null, generic: null };
-	const keys = new Set(Object.values(generic).map(value => catalogNameKey(value)));
-	const found = catalog.find(entry => keys.has(catalogNameKey(entry.name)))?.product ?? null;
-	return { product: found, generic };
-}
 
-/**
- * Stores receipt lines as price observations (or snapshots), creating catalog
- * products for unknown names. A line with an unknown EAN whose name matches an
- * existing product throws barcode_name_conflict instead of silently attaching the code.
- */
 /** Links a shop article code to the product within that store (the latest link wins). */
 export function rememberStoreItemCode(tx: Tx, userId: string, storeName: string | null, code: string | null | undefined, productId: string, now: number) {
 	const store = storeItemStoreKey(storeName);
@@ -229,6 +204,12 @@ export function rememberStoreItemCode(tx: Tx, userId: string, storeName: string 
 		.onConflictDoUpdate({ target: [shoppingStoreItemCodes.userId, shoppingStoreItemCodes.storeKey, shoppingStoreItemCodes.code], set: { productId, updatedAt: now } }).run();
 }
 
+/**
+ * Stores receipt lines as price observations (or snapshots), creating catalog
+ * products only for names the shared catalog match (`matchCatalog`) does not find.
+ * A line with an unknown EAN whose name matches an existing product throws
+ * barcode_name_conflict instead of silently attaching the code.
+ */
 export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 	const { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt } = args;
 	// Keep the in-memory catalog current so repeated lines for a product created
@@ -255,28 +236,26 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			rememberStoreItemCode(tx, userId, storeName, line.storeItemCode, chosen.id, createdAt);
 			continue;
 		}
-		// The shop's own article code first: an exact hit in the same store only.
-		const byStoreCode = findProductByStoreCode(tx, userId, storeName, line.storeItemCode) as Product | undefined;
-		const byBarcode = byStoreCode ? undefined : line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
-		const byName = byBarcode || byStoreCode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null })?.product;
-		if (line.barcode && !byBarcode && byName) {
-			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byName.id, productName: byName.name });
-		}
-		let product = byStoreCode ?? byBarcode ?? byName;
 		// The receipt's language, or the user's when the client did not say it.
 		const receiptLocale = args.language ?? (fallbackLocale ??= userProductLocale(tx, userId));
-		let generic: Record<ProductNameLocale, string> | null = null;
-		if (!product && !line.barcode && !args.deletedProductNames?.has(normalizeShoppingProductName(line.name))) {
-			// The dictionary only for a scanned receipt whose language is known; a name
-			// typed by hand stays the product's name as it is.
-			const found = findProductForReceiptName(catalog, line.name, args.language ? receiptLocale : null);
-			generic = found.generic;
-			if (found.product) {
-				product = found.product;
-				if (addReceiptName(tx, userId, found.product, receiptLocale, line.name, createdAt)) catalog.push(...entriesFor(found.product, [{ name: line.name }]));
-			}
+		const deleted = args.deletedProductNames?.has(normalizeShoppingProductName(line.name)) ?? false;
+		// The dictionary only for a scanned receipt whose language is known; a name
+		// typed by hand stays the product's name as it is.
+		const match = matchCatalog(tx, userId, {
+			name: line.name, brand: line.brand, unit: line.unit, barcode: line.barcode,
+			storeName, storeItemCode: line.storeItemCode, locale: args.language ? receiptLocale : null, loose: !deleted
+		}, catalog);
+		const byCodeOrName = match.via === 'store_code' || match.via === 'barcode' ? null : match.product;
+		if (line.barcode && match.via !== 'barcode' && match.via !== 'store_code' && byCodeOrName) {
+			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byCodeOrName.id, productName: byCodeOrName.name });
 		}
-		if (!product && !line.barcode && args.deletedProductNames?.has(normalizeShoppingProductName(line.name))) {
+		let product: Product | undefined = match.product ?? undefined;
+		const generic = match.generic;
+		// A name read from a receipt that reached its product by a cleaned or generic name is remembered for the next scan.
+		if (product && args.language && (match.via === 'search_name' || match.via === 'dictionary')) {
+			if (addReceiptName(tx, userId, product, receiptLocale, line.name, createdAt)) catalog.push(...entriesFor(product, [{ name: line.name }]));
+		}
+		if (!product && !line.barcode && deleted) {
 			tx.insert(shoppingReceiptItemSnapshots).values({
 				id: generateId(16), userId, receiptId, productName: line.name, storeName,
 				price: line.price, quantity: line.quantity, unit: line.unit, currency, purchasedAt, createdAt

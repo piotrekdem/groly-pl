@@ -11,6 +11,7 @@ import { parseListQuantity } from '#lib/shoppingQuantity';
 import { normalizeProductText } from '#lib/productText';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { catalogEntries, syncAutomaticNames, type CatalogEntry } from '#lib/server/shoppingProductNames';
+import { matchCatalog } from '#lib/server/catalogMatch';
 import type { ProductNameLocale } from '#lib/productNames/dictionary';
 
 import type { CatalogCandidate, CatalogCheck, CatalogDecision, CatalogLinkResult } from '#lib/catalogLink';
@@ -36,8 +37,9 @@ const candidate = (product: Product): CatalogCandidate => ({ id: product.id, nam
  * - similar: the careful matcher or a shared-words match finds a product, but not
  *   by the same name, so it is never merged without asking;
  * - none: nothing alike.
+ * The lookup is the one receipt lines use (`matchCatalog`), in `locale` for the dictionary.
  */
-export function checkCatalog(userId: string, name: string, entries: CatalogEntry[] = catalogEntries(db, userId)): CatalogCheck {
+export function checkCatalog(userId: string, name: string, entries: CatalogEntry[] = catalogEntries(db, userId), locale: ProductNameLocale | null = null): CatalogCheck {
 	const clean = cleanCatalogName(name);
 	const key = catalogNameKey(clean);
 	if (!key) return { state: 'none' };
@@ -45,6 +47,10 @@ export function checkCatalog(userId: string, name: string, entries: CatalogEntry
 	if (exact) return { state: 'exact', product: candidate(exact.product) };
 
 	const found = new Map<string, Product>();
+	// The shared catalog match a receipt line goes through (tolerant matcher, the name
+	// without sizes, the PL/FR/EN/DE dictionary): offered first, never linked unasked.
+	const shared = matchCatalog(db, userId, { name: clean, locale }, entries).product;
+	if (shared) found.set(shared.id, shared);
 	const fuzzy = findMatchingShoppingProduct(entries, { name: clean, brand: null, unit: null, barcode: null });
 	if (fuzzy) found.set(fuzzy.product.id, fuzzy.product);
 	// Partial likeness: every word of one name is in the other ("mleko" / "mleko kokosowe").
@@ -88,7 +94,7 @@ export function linkCatalogProduct(userId: string, input: { name: string; quanti
 	const decision = input.decision;
 	return db.transaction(tx => {
 		const entries = catalogEntries(tx, userId);
-		const check = checkCatalog(userId, name, entries);
+		const check = checkCatalog(userId, name, entries, input.locale);
 		if (check.state === 'exact') return { state: 'linked', product: check.product, created: false } as const;
 		if (check.state === 'similar' && decision === 'auto') return { state: 'similar', candidates: check.candidates, created: false } as const;
 		const product: Product = {

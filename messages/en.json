@@ -1676,5 +1676,16 @@
   "shopping_product_store_codes": "Store article codes",
   "shopping_scan_match_date_approx": "approximate date (not read from the receipt)",
   "receipt_engine_error_overloaded": "The AI service is overloaded for the moment. Try again shortly.",
-  "shopping_scan_engine_reason_overloaded": "The AI service is overloaded for the moment. The basic reading stays."
+  "shopping_scan_engine_reason_overloaded": "The AI service is overloaded for the moment. The basic reading stays.",
+  "shopping_hub_tab_estimate": "List estimate",
+  "shopping_catalog_review_title": "Suggested merges",
+  "shopping_catalog_review_hint": "The catalog is checked locally every 24 hours. Missing translations from the dictionary are filled in by themselves; merges are only suggested.",
+  "shopping_catalog_review_run": "Check the catalog now",
+  "shopping_catalog_review_merge": "Merge",
+  "shopping_catalog_review_reject": "These are different products",
+  "shopping_catalog_review_none": "No suggested merges.",
+  "shopping_catalog_review_filled": "Translations filled in: {count}.",
+  "shopping_catalog_review_reason_same_name": "the same name without size and till suffixes",
+  "shopping_catalog_review_reason_dictionary": "the same product in the dictionary",
+  "shopping_catalog_review_reason_similar_words": "very similar words in the name"
 }

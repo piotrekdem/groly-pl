@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { HUB_TABS, type HubTab } from '#lib/shoppingHubTabs';
 	import { currentLang } from '#lib/i18n.svelte';
 	import { normalizeProductText } from '#lib/productText';
 	import { allProductNames, localizedProductName } from '#lib/productNames/display';
 	import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
-	import { t, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
+	import { t, shoppingCatalogReviewFilled, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
 	import { displayDate, displayTime } from '#lib/dateDisplay';
@@ -36,7 +37,7 @@
 	let saving = $state(false);
 	let error = $state('');
 	let notice = $state('');
-	let section = $state<'overview' | 'products' | 'receipt'>('overview');
+	let section = $state<HubTab | 'receipt'>('overview');
 	let addProductOpen = $state(false);
 	let barcodeScannerOpen = $state(false);
 	let selectedProductId = $state<string | null>(null);
@@ -463,6 +464,49 @@
 
 
 
+	// The local catalog check: suggested merges, the button that runs it now, and "different products".
+	type MergeSuggestion = { a: { id: string; name: string }; b: { id: string; name: string }; reason: 'same_name' | 'dictionary' | 'similar_words' };
+	let mergeSuggestions = $state<MergeSuggestion[]>([]);
+	let reviewing = $state(false);
+	const REVIEW_REASONS = {
+		same_name: () => t.shopping_catalog_review_reason_same_name,
+		dictionary: () => t.shopping_catalog_review_reason_dictionary,
+		similar_words: () => t.shopping_catalog_review_reason_similar_words
+	} as const;
+	async function loadMergeSuggestions() {
+		try {
+			const response = await fetch('/api/shopping-hub/catalog-review');
+			if (response.ok) mergeSuggestions = (await response.json()).suggestions ?? [];
+		} catch { /* the catalog works without suggestions */ }
+	}
+	onMount(() => { void loadMergeSuggestions(); });
+	async function reviewCatalog(body: Record<string, unknown>) {
+		reviewing = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/catalog-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			mergeSuggestions = result.suggestions ?? [];
+			if (body.action === 'run') { notice = shoppingCatalogReviewFilled(Number(result.filled) || 0); await loadData(); }
+		} catch (e) { error = failureText(e); }
+		finally { reviewing = false; }
+	}
+	/** Merges the pair into the product with the longer price history (the first one on a tie). */
+	async function mergeSuggested(pair: MergeSuggestion) {
+		const history = (id: string) => data.products.find(product => product.id === id)?.priceHistory.length ?? 0;
+		const [targetId, sourceId] = history(pair.b.id) > history(pair.a.id) ? [pair.b.id, pair.a.id] : [pair.a.id, pair.b.id];
+		reviewing = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, targetId }) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			notice = t.shopping_hub_products_merged_price_history_and_barcodes;
+			await loadData();
+			await loadMergeSuggestions();
+		} catch (e) { error = failureText(e); }
+		finally { reviewing = false; }
+	}
+
 	type ParsedReceiptItem = { name: string; price: number; quantity: number; unit: string | null };
 	type ParsedReceiptRow = { line: number; raw: string; item: ParsedReceiptItem | null; error: string | null };
 	function parseReceiptLines(value: string): ParsedReceiptRow[] {
@@ -814,9 +858,10 @@
 				</section>
 			{/if}
 		{:else}
-			<nav class="mb-5 grid grid-cols-2 gap-1 rounded-2xl p-1" style="background: var(--color-surface-container)">
-				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'overview' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'overview'}>{t.shopping_hub_receipts}</button>
-				<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === 'products' ? 'var(--color-surface)' : 'transparent'} onclick={() => section = 'products'}>{t.shopping_hub_products}</button>
+			<nav class="mb-5 grid grid-cols-3 gap-1 rounded-2xl p-1" style="background: var(--color-surface-container)" data-testid="hub-tabs">
+				{#each HUB_TABS as tab (tab.id)}
+					<button class="rounded-xl px-2 py-2.5 text-xs font-semibold" style:background={section === tab.id ? 'var(--color-surface)' : 'transparent'} aria-current={section === tab.id ? 'page' : undefined} onclick={() => section = tab.id}>{t[tab.label]}</button>
+				{/each}
 			</nav>
 			{#if error}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="alert" style="background: color-mix(in srgb, var(--color-error) 12%, transparent); color: var(--color-error)">{error}</div>{/if}
 			{#if notice}<div class="mb-4 rounded-xl px-3 py-2 text-sm" role="status" style="background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary)">{notice}</div>{/if}
@@ -826,33 +871,6 @@
 						<div class="rounded-2xl p-3" style="background: var(--color-surface-container)"><p class="text-[11px]" style="color: var(--color-on-surface-variant)">{stat.label}</p><p class="mt-1 text-2xl font-bold tabular-nums">{stat.value}</p></div>
 					{/each}
 				</div>
-				{#if estimateLists?.length}
-					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="hub-estimate-title">
-						<div class="mb-2 flex items-center justify-between gap-2">
-							<h2 id="hub-estimate-title" class="font-semibold">{t.shopping_estimate_hub_title}</h2>
-							<select class="hub-select max-w-[180px]" aria-label={t.shopping_estimate_pick_list} bind:value={estimateListId}>
-								{#each estimateLists as list (list.id)}<option value={list.id}>{list.name} ({list.openCount})</option>{/each}
-							</select>
-						</div>
-						{#if hubEstimate}
-							<ListEstimatePanel estimate={hubEstimate} storesOpen />
-							{#if hubEstimate.lines.length}
-								<ul class="mt-3 flex flex-col">
-									{#each hubEstimate.lines as line (line.itemId)}
-										<li class="border-t pt-2" style="border-color: var(--color-outline-variant)">
-											<p class="truncate px-4 text-sm font-medium">{#if line.quantityInfo}<span class="tabular-nums" style="color: var(--color-on-surface-variant)">{line.quantityInfo} ·</span>{' '}{/if}{line.name}</p>
-											<EstimateLineInfo {line} estimate={hubEstimate} />
-										</li>
-									{/each}
-								</ul>
-							{/if}
-						{:else if hubEstimateLoading}
-							<p class="py-3 text-center text-sm">{t.shopping_hub_loading}</p>
-						{/if}
-					</section>
-				{:else if estimateLists}
-					<p class="mb-5 text-sm" style="color: var(--color-on-surface-variant)">{t.shopping_estimate_no_lists}</p>
-				{/if}
 				{#if sharedData.products.length || sharedData.prices.length || sharedData.receipts.length || sharedData.history.length}
 					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)">
 						<h2 class="font-semibold">{t.shopping_hub_shared_by_other_users}</h2>
@@ -903,6 +921,34 @@
 					{/if}
 				</section>
 
+			{:else if section === 'estimate'}
+				{#if estimateLists?.length}
+					<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="hub-estimate-title">
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<h2 id="hub-estimate-title" class="font-semibold">{t.shopping_estimate_hub_title}</h2>
+							<select class="hub-select max-w-[180px]" aria-label={t.shopping_estimate_pick_list} bind:value={estimateListId}>
+								{#each estimateLists as list (list.id)}<option value={list.id}>{list.name} ({list.openCount})</option>{/each}
+							</select>
+						</div>
+						{#if hubEstimate}
+							<ListEstimatePanel estimate={hubEstimate} storesOpen />
+							{#if hubEstimate.lines.length}
+								<ul class="mt-3 flex flex-col">
+									{#each hubEstimate.lines as line (line.itemId)}
+										<li class="border-t pt-2" style="border-color: var(--color-outline-variant)">
+											<p class="truncate px-4 text-sm font-medium">{#if line.quantityInfo}<span class="tabular-nums" style="color: var(--color-on-surface-variant)">{line.quantityInfo} ·</span>{' '}{/if}{line.name}</p>
+											<EstimateLineInfo {line} estimate={hubEstimate} />
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						{:else if hubEstimateLoading}
+							<p class="py-3 text-center text-sm">{t.shopping_hub_loading}</p>
+						{/if}
+					</section>
+				{:else if estimateLists}
+					<p class="mb-5 text-sm" style="color: var(--color-on-surface-variant)">{t.shopping_estimate_no_lists}</p>
+				{/if}
 			{:else if section === 'products'}
 				{#if addProductOpen}
 					<form class="mb-5 space-y-3 rounded-2xl p-4" style="background: var(--color-surface-container)" onsubmit={addProduct}>
@@ -921,6 +967,25 @@
 						<button class="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{saving ? '…' : (t.shopping_hub_add_to_catalog)}</button>
 					</form>
 				{/if}
+				<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="catalog-review-title" data-testid="catalog-review">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<h2 id="catalog-review-title" class="font-semibold">{t.shopping_catalog_review_title}{mergeSuggestions.length ? ` (${mergeSuggestions.length})` : ''}</h2>
+						<button type="button" class="rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'run' })}>{t.shopping_catalog_review_run}</button>
+					</div>
+					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_catalog_review_hint}</p>
+					{#each mergeSuggestions as pair (`${pair.a.id}|${pair.b.id}`)}
+						<div class="mt-2 border-t pt-2" style="border-color: var(--color-outline-variant)">
+							<p class="text-sm font-medium">{pair.a.name} ↔ {pair.b.name}</p>
+							<p class="text-xs" style="color: var(--color-on-surface-variant)">{REVIEW_REASONS[pair.reason]()}</p>
+							<div class="mt-1 flex gap-2">
+								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={reviewing} onclick={() => mergeSuggested(pair)}>{t.shopping_catalog_review_merge}</button>
+								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'reject', productIds: [pair.a.id, pair.b.id] })}>{t.shopping_catalog_review_reject}</button>
+							</div>
+						</div>
+					{:else}
+						<p class="mt-2 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_catalog_review_none}</p>
+					{/each}
+				</section>
 				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_product_catalog} ({data.products.length})</h2><select aria-label={t.shopping_hub_product_date_range} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{t.shopping_hub_all}</option><option value="7">{t.shopping_hub_7_days}</option><option value="30">{t.shopping_hub_30_days}</option><option value="90">{t.shopping_hub_3_months}</option><option value="180">{t.shopping_hub_6_months}</option><option value="365">{t.shopping_hub_1_year}</option></select></div>
 					<div class="hub-product-list" aria-label={t.shopping_hub_product_catalog_list}>
@@ -959,7 +1024,7 @@
 </div>
 {#if barcodeScannerOpen}<BarcodeScanner rawMode onFound={handleShoppingBarcode} onClose={() => barcodeScannerOpen = false}/>{/if}
 
-<AppBottomNav activeTab="shopping" showFab={section !== 'receipt'} fabLabel={section === 'overview' ? (t.shopping_hub_add_receipt) : (t.shopping_hub_add_product)} onFabTap={() => { if (section === 'overview') { section = 'receipt'; selectedReceiptId = null; } else if (section === 'products') { addProductOpen = true; } }}/>
+<AppBottomNav activeTab="shopping" showFab={section === 'overview' || section === 'products'} fabLabel={section === 'overview' ? (t.shopping_hub_add_receipt) : (t.shopping_hub_add_product)} onFabTap={() => { if (section === 'overview') { section = 'receipt'; selectedReceiptId = null; } else if (section === 'products') { addProductOpen = true; } }}/>
 <style>
 	.hub-product-list{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable}.hub-input,.hub-select{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.hub-input:focus,.hub-select:focus{outline:2px solid var(--color-primary);outline-offset:1px}

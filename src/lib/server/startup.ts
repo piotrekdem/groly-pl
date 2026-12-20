@@ -13,6 +13,7 @@ import { prepareUpgradeBackup, markSuccessfulStart } from './upgradeBackup';
 import { initSecretBox, removeRotatedKeys, secretsDirectory } from './secretBox';
 import { readEngineSettings, readLocalThreads } from './receiptEngines/settings';
 import { applyLocalModelSettings } from './receiptEngines/localModel';
+import { CATALOG_REVIEW_INTERVAL_MS, reviewAllCatalogs } from './catalogReview';
 
 let initialization: Promise<void> | undefined;
 let status: 'starting' | 'ready' | 'failed' = 'starting';
@@ -293,6 +294,11 @@ function openSecretBox() {
 	});
 }
 
+function runCatalogReview() {
+	try { db.transaction(tx => { reviewAllCatalogs(tx); }); }
+	catch (error) { console.error('[groly:catalog-review] failed', error); }
+}
+
 export function init(): Promise<void> {
 	return initialization ??= initialize().then(() => { status = 'ready'; }).catch((error) => {
 		status = 'failed';
@@ -324,6 +330,9 @@ async function initialize() {
 	applyLocalModelSettings(readEngineSettings(db), undefined, readLocalThreads(db));
 	setInterval(cleanupBarcodeCache, 24 * 60 * 60 * 1000);
 	setInterval(cleanupOldData, 24 * 60 * 60 * 1000);
+	// The local catalog check: missing names from the dictionary, every 24 h (merges are only suggested).
+	setInterval(runCatalogReview, CATALOG_REVIEW_INTERVAL_MS).unref?.();
+	setTimeout(runCatalogReview, 60_000).unref?.();
 	scheduleNextReminderCheck();
 	logMemoryUsage();
 	setInterval(logMemoryUsage, 60 * 60 * 1000); // stündlich

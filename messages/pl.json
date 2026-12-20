@@ -1676,5 +1676,16 @@
   "shopping_product_store_codes": "Kody artykułu w sklepach",
   "shopping_scan_match_date_approx": "przybliżona data (nie odczytano jej z paragonu)",
   "receipt_engine_error_overloaded": "Usługa AI jest chwilowo przeciążona. Spróbuj za chwilę.",
-  "shopping_scan_engine_reason_overloaded": "Usługa AI jest chwilowo przeciążona. Zostaje odczyt podstawowy."
+  "shopping_scan_engine_reason_overloaded": "Usługa AI jest chwilowo przeciążona. Zostaje odczyt podstawowy.",
+  "shopping_hub_tab_estimate": "Kosztorys listy",
+  "shopping_catalog_review_title": "Sugerowane scalenia",
+  "shopping_catalog_review_hint": "Katalog jest sprawdzany lokalnie co 24 godziny. Brakujące tłumaczenia ze słownika są uzupełniane same, a scalenia tylko proponowane.",
+  "shopping_catalog_review_run": "Sprawdź katalog teraz",
+  "shopping_catalog_review_merge": "Scal",
+  "shopping_catalog_review_reject": "To różne produkty",
+  "shopping_catalog_review_none": "Brak sugerowanych scaleń.",
+  "shopping_catalog_review_filled": "Uzupełnione tłumaczenia: {count}.",
+  "shopping_catalog_review_reason_same_name": "ta sama nazwa bez gramatury i dopisków kasy",
+  "shopping_catalog_review_reason_dictionary": "ten sam produkt w słowniku",
+  "shopping_catalog_review_reason_similar_words": "bardzo podobne słowa w nazwie"
 }
