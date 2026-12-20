@@ -169,19 +169,37 @@ export function automaticProductNames(name: string, from: ProductNameLocale): Pa
  * language is tried first, then the others. Null when no head noun is known.
  */
 export function genericProductNames(name: string, preferred: ProductNameLocale): Record<ProductNameLocale, string> | null {
-	const tokens = name.trim().split(/\s+/u).map(token => normalizeProductText(token)).filter(Boolean);
+	const tokens = nameTokens(name);
 	if (!tokens.length) return null;
 	const order = [preferred, ...PRODUCT_NAME_LOCALES.filter(locale => locale !== preferred)];
 	for (const locale of order) {
-		const atStart = locale === 'pl' || locale === 'fr';
-		for (let length = Math.min(maxWords[locale], tokens.length); length >= 1; length--) {
-			const words = atStart ? tokens.slice(0, length) : tokens.slice(tokens.length - length);
-			const entry = index[locale].get(words.join(' '));
-			if (entry?.kind !== 'noun') continue;
-			const result = {} as Record<ProductNameLocale, string>;
-			for (const target of PRODUCT_NAME_LOCALES) result[target] = entry.text[target].charAt(0).toLocaleUpperCase(target) + entry.text[target].slice(1);
-			return result;
-		}
+		const entry = headNoun(tokens, locale);
+		if (!entry) continue;
+		const result = {} as Record<ProductNameLocale, string>;
+		for (const target of PRODUCT_NAME_LOCALES) result[target] = entry.text[target].charAt(0).toLocaleUpperCase(target) + entry.text[target].slice(1);
+		return result;
+	}
+	return null;
+}
+
+/**
+ * Languages whose dictionary knows the head noun of a receipt name, where that
+ * language puts it ("AROME VANILLE" → fr). A hint for the receipt language.
+ */
+export function headNounLocales(name: string): ProductNameLocale[] {
+	const tokens = nameTokens(name);
+	return tokens.length ? PRODUCT_NAME_LOCALES.filter(locale => headNoun(tokens, locale)) : [];
+}
+
+const nameTokens = (name: string) => name.trim().split(/\s+/u).map(token => normalizeProductText(token)).filter(Boolean);
+
+/** The longest known noun phrase at the start (PL, FR) or at the end (EN, DE) of the name. */
+function headNoun(tokens: string[], locale: ProductNameLocale): Noun | null {
+	const atStart = locale === 'pl' || locale === 'fr';
+	for (let length = Math.min(maxWords[locale], tokens.length); length >= 1; length--) {
+		const words = atStart ? tokens.slice(0, length) : tokens.slice(tokens.length - length);
+		const entry = index[locale].get(words.join(' '));
+		if (entry?.kind === 'noun') return entry;
 	}
 	return null;
 }

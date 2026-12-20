@@ -5,7 +5,7 @@
 export const PRODUCT_NAME_LOCALES = ['pl', 'fr', 'en', 'de'] as const;
 export type ProductNameLocale = typeof PRODUCT_NAME_LOCALES[number];
 
-export const DICTIONARY_VERSION = 2;
+export const DICTIONARY_VERSION = 3;
 
 /**
  * Nouns and fixed phrases: `pl | fr | en | de`. In each language the first form is
@@ -95,6 +95,7 @@ awokado:n | avocat:m | avocado | Avocado:f
 ziemniaki:p, ziemniak, kartofle | pommes de terre:fp, pomme de terre | potatoes, potato | Kartoffeln:p, Kartoffel
 pomidory:p, pomidor | tomates:fp, tomate | tomatoes, tomato | Tomaten:p, Tomate
 ogórki:p, ogórek | concombres:mp, concombre | cucumbers, cucumber | Gurken:p, Gurke
+ogórki konserwowe:p, ogórek konserwowy, korniszony, korniszon | cornichons:mp, cornichon | gherkins, gherkin | Gewürzgurken:p, Gewürzgurke
 marchew:f, marchewka, marchewki | carottes:fp, carotte | carrots, carrot | Karotten:p, Karotte, Möhren
 cebula:f, cebule | oignons:mp, oignon | onions, onion | Zwiebeln:p, Zwiebel
 czosnek:m | ail:m | garlic | Knoblauch:m
@@ -108,6 +109,7 @@ pieczarki:p, pieczarka | champignons:mp, champignon | mushrooms, mushroom | Cham
 cukinia:f | courgette:f | courgette, zucchini | Zucchini:f
 bakłażan:m | aubergine:f | aubergine, eggplant | Aubergine:f
 kukurydza:f | maïs:m | sweetcorn, corn | Mais:m
+kukurydza konserwowa:f, kukurydza z puszki | maïs doux:m, maïs jeunes grains, maïs en conserve | tinned sweetcorn, canned sweetcorn, canned corn | Dosenmais:m, Gemüsemais
 aromat waniliowy:m, aromat wanilii | arôme vanille:m, arôme de vanille | vanilla flavouring, vanilla flavoring | Vanillearoma:n
 groszek:m | petits pois:mp | peas | Erbsen:p
 fasola:f | haricots:mp | beans | Bohnen:p
@@ -121,7 +123,7 @@ pietruszka:f | persil:m | parsley | Petersilie:f
 koperek:m, koper | aneth:m | dill | Dill:m
 bazylia:f | basilic:m | basil | Basilikum:n
 mięso:n | viande:f | meat | Fleisch:n
-mięso mielone:n | viande hachée:f | minced meat, mince | Hackfleisch:n
+mięso mielone:n | viande hachée:f, haché | minced meat, mince | Hackfleisch:n
 kurczak:m | poulet:m | chicken | Hähnchen:n
 pierś z kurczaka:f, filet z kurczaka | blanc de poulet:m, filet de poulet | chicken breast | Hähnchenbrust:f
 indyk:m | dinde:f | turkey | Pute:f
@@ -130,6 +132,7 @@ wieprzowina:f | porc:m | pork | Schweinefleisch:n
 szynka:f | jambon:m | ham | Schinken:m
 boczek:m | lardons:mp | bacon | Speck:m
 kiełbasa:f | saucisse:f | sausage | Wurst:f
+kiełbaski merguez:p, merguez | merguez:fp | merguez sausages, merguez | Merguez:p
 parówki:p | saucisses:fp | frankfurters, hot dogs | Würstchen:p
 ryba:f | poisson:m | fish | Fisch:m
 łosoś:m | saumon:m | salmon | Lachs:m

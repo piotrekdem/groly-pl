@@ -20,7 +20,7 @@ describe('receipt names for the product search', () => {
 		expect(generic('CHAMPIGNON DE PARIS')).toMatchObject({ pl: 'Pieczarki', fr: 'Champignons' });
 		expect(generic('AROME VANILLE')).toMatchObject({ pl: 'Aromat waniliowy', fr: 'Arôme vanille', de: 'Vanillearoma' });
 		expect(generic('POIVRON TRICOLORE FLOWPACK')).toMatchObject({ pl: 'Papryka', fr: 'Poivron' });
-		expect(generic('MAIS JEUNES GRAINS 1/2')).toMatchObject({ pl: 'Kukurydza', fr: 'Maïs' });
+		expect(generic('MAIS JEUNES GRAINS 1/2')).toMatchObject({ pl: 'Kukurydza konserwowa', fr: 'Maïs doux' });
 		// The head noun: at the end of an English or German name.
 		expect(generic('BIO VOLLMILCH', 'de')).toMatchObject({ pl: 'Mleko pełne', de: 'Vollmilch' });
 		// Milk in "chocolate with milk" is not the product.

@@ -29,18 +29,27 @@ export function extractBarcode(name: string, receiptIds: ReadonlySet<string> = n
 	return { name: name.replace(match[0], ' ').replace(/\s{2,}/g, ' ').trim(), barcode: match[1] };
 }
 
+/** A preview line's catalog product, and the dictionary's generic names for its read name. */
+export type ReceiptItemMatch = { match: ReceiptMatch | null; generic: Record<ProductNameLocale, string> | null };
+
 /**
  * Matches the lines of a scan preview through the shared catalog match (the same
- * steps a save takes), so the preview shows the product the save will use.
+ * steps a save takes), so the preview shows the product the save will use. With
+ * the receipt `locale`, a line no product matches still gets the generic names the
+ * save would give it, to show them in the app language.
  */
-export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null, locale: ProductNameLocale | null = null): Array<ReceiptMatch | null> {
+export function matchReceiptItemsWithNames(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null, locale: ProductNameLocale | null = null): ReceiptItemMatch[] {
 	const entries: CatalogEntry[] = catalogEntries(tx, userId);
 	return items.map(item => {
 		const barcode = item.barcode && BARCODE_PATTERN.test(item.barcode) ? item.barcode : null;
-		const { product, via } = matchCatalog(tx, userId, { name: item.name, barcode, storeName, storeItemCode: item.storeItemCode, locale }, entries);
-		if (!product || !via) return null;
-		return { productId: product.id, productName: product.name, via: via === 'search_name' || via === 'dictionary' ? 'alias' : via };
+		const { product, via, generic } = matchCatalog(tx, userId, { name: item.name, barcode, storeName, storeItemCode: item.storeItemCode, locale }, entries);
+		if (!product || !via) return { match: null, generic: barcode ? null : generic };
+		return { match: { productId: product.id, productName: product.name, via: via === 'search_name' || via === 'dictionary' ? 'alias' : via }, generic };
 	});
+}
+
+export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null, locale: ProductNameLocale | null = null): Array<ReceiptMatch | null> {
+	return matchReceiptItemsWithNames(tx, userId, items, storeName, locale).map(result => result.match);
 }
 
 /** Most names of old receipts read into the dictionary (newest first). */

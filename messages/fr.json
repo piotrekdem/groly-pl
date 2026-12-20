@@ -1687,5 +1687,6 @@
   "shopping_catalog_review_filled": "Traductions ajoutées : {count}.",
   "shopping_catalog_review_reason_same_name": "même nom sans poids ni mentions de caisse",
   "shopping_catalog_review_reason_dictionary": "le même produit dans le dictionnaire",
-  "shopping_catalog_review_reason_similar_words": "des mots très proches dans le nom"
+  "shopping_catalog_review_reason_similar_words": "des mots très proches dans le nom",
+  "shopping_scan_saved_as": "Sera enregistré comme : {name}"
 }

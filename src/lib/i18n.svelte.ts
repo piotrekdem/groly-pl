@@ -495,3 +495,7 @@ export function shoppingCatalogReviewFilled(count: number): string {
 	void _lang;
 	return m.shopping_catalog_review_filled({ count: String(count) }, { locale: currentLang() });
 }
+export function shoppingScanSavedAs(name: string): string {
+	void _lang;
+	return m.shopping_scan_saved_as({ name }, { locale: currentLang() });
+}

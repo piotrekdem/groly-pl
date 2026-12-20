@@ -1687,5 +1687,6 @@
   "shopping_catalog_review_filled": "Translations filled in: {count}.",
   "shopping_catalog_review_reason_same_name": "the same name without size and till suffixes",
   "shopping_catalog_review_reason_dictionary": "the same product in the dictionary",
-  "shopping_catalog_review_reason_similar_words": "very similar words in the name"
+  "shopping_catalog_review_reason_similar_words": "very similar words in the name",
+  "shopping_scan_saved_as": "Will be saved as: {name}"
 }

@@ -2,7 +2,8 @@
 // the product it matches, the rows on the photo and a name suggestion. Shared by
 // the scan endpoint and the engine jobs, so a better reading looks the same.
 import type { ParsedReceipt, ReceiptWord } from '#lib/receipts/index';
-import { extractBarcode, matchReceiptItems, receiptNameDictionary } from '#lib/server/receiptMatching';
+import { extractBarcode, matchReceiptItemsWithNames, receiptNameDictionary } from '#lib/server/receiptMatching';
+import { inferReceiptLanguage } from '#lib/receipts/receiptLanguage';
 import { suggestName } from '#lib/receipts/nameDictionary';
 import { receiptIdentifiers } from '#lib/receipts/qr';
 import { isStoreItemCode, splitStoreItemCode } from '#lib/receipts/storeItemCode';
@@ -36,13 +37,21 @@ export function scanDraft(tx: Tx, userId: string, draft: ParsedReceipt, lines: S
 		const storeItemCode = item.storeItemCode ?? split.storeItemCode ?? fieldCode;
 		return { ...item, name: split.name, barcode: coded, storeItemCode };
 	});
-	const matches = matchReceiptItems(tx, userId, items, draft.storeName, draft.language ?? null);
+	// No language read from the receipt (an AI reading, a QR link, an unreadable
+	// header): it is inferred, so the dictionary step knows its read names too.
+	const language = inferReceiptLanguage({
+		language: draft.language, country: draft.country, storeName: draft.storeName, currency: draft.currency,
+		lines, itemNames: items.map(item => item.name)
+	});
+	const matched = matchReceiptItemsWithNames(tx, userId, items, draft.storeName, language);
 	// A name to check (photo read with doubt) gets the nearest name the user already knows, as a suggestion.
 	const doubtful = photo && items.some(item => item.lowConfidence);
 	const dictionary = doubtful ? receiptNameDictionary(tx, userId, draft.storeName) : [];
 	return {
-		...draft, items: items.map((item, index) => ({
-			...item, match: matches[index],
+		...draft, language, items: items.map((item, index) => ({
+			...item, match: matched[index].match,
+			// A new product gets the dictionary's names, unless the engine gave its own.
+			...(!matched[index].match && matched[index].generic && !(item.names && Object.keys(item.names).length) ? { names: matched[index].generic } : {}),
 			...(photo ? { box: itemBox(lines, item.lines) } : {}),
 			...(item.lowConfidence && dictionary.length ? { suggestion: suggestName(item.name, dictionary) } : {})
 		}))

@@ -14,6 +14,8 @@ vi.mock('#lib/db', async () => {
 
 import { sqlite } from '#lib/db';
 import { createUser, login } from '#lib/auth';
+import { localizedProductName } from '#lib/productNames/display';
+import { normalizeProductText } from '#lib/productText';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
 import * as receiptRoute from '../../routes/api/shopping-hub/receipts/[id]/+server';
@@ -249,7 +251,7 @@ describe('product names read from receipts', () => {
 		const list = await products();
 		expect(list.filter(product => product.name === 'Pieczarki')).toHaveLength(1);
 		expect(printed(mushrooms)).toEqual(['CHAMPIGNON DE PARIS']);
-		expect(list.find(product => product.name === 'Maïs')).toBeTruthy();
+		expect(list.find(product => product.name === 'Maïs doux')).toBeTruthy();
 		// Another user's catalog is untouched.
 		expect((await (await hubRoute.GET(event(bob, 'GET'))).json()).products).toEqual([]);
 	});
@@ -264,6 +266,50 @@ describe('product names read from receipts', () => {
 		expect(await products()).toHaveLength(1);
 		expect((await json(await createReceipt({ items: [{ name: 'X', price: 1, names: { pl: 'x'.repeat(121) } }] })))).toMatchObject({ status: 400, field: 'names' });
 		expect((await json(await createReceipt({ language: 'nl', items: [{ name: 'X', price: 1 }] })))).toMatchObject({ status: 400, field: 'language' });
+	});
+
+	const LECLERC = [
+		{ name: 'AROME VANILLE', price: 2.15 }, { name: 'CHAMPIGNON DE PARIS', price: 1.89 }, { name: 'HACHE 5% 2X250G', price: 6.49 },
+		{ name: 'MAIS JEUNES GRAINS 1/2', price: 1.57 }, { name: 'MERGUEZ X6', price: 4.2 }, { name: 'CORNICHON', price: 1.35 }
+	];
+	const POLISH = [
+		['AROME VANILLE', 'Aromat waniliowy'], ['CHAMPIGNON DE PARIS', 'Pieczarki'], ['HACHE 5% 2X250G', 'Mięso mielone'],
+		['MAIS JEUNES GRAINS 1/2', 'Kukurydza konserwowa'], ['MERGUEZ X6', 'Kiełbaski merguez'], ['CORNICHON', 'Ogórki konserwowe']
+	];
+	const shownInPolish = async () => {
+		const list = await products();
+		return POLISH.map(([printedName]) => {
+			// A printed name equal to the generic one ("AROME VANILLE" = "Arôme vanille") needs no receipt row.
+			const product = list.find(candidate => printed(candidate.id).includes(printedName) || normalizeProductText(candidate.name) === normalizeProductText(printedName));
+			return [printedName, product ? localizedProductName(product, 'pl') : null];
+		});
+	};
+
+	it('infers the language of a scanned E.Leclerc receipt saved without one and shows the dictionary names in Polish', async () => {
+		const response = await createReceipt({ source: 'ocr', storeName: 'E.Leclerc', currency: 'EUR', items: LECLERC });
+		expect(response.status).toBe(201);
+		expect(await shownInPolish()).toEqual(POLISH);
+		const list = await products();
+		expect(list).toHaveLength(6);
+		expect(list.every(product => product.nameLocale === 'fr')).toBe(true);
+		// The printed text stays only as a receipt name, never shown as a product name.
+		expect(list.flatMap(product => product.names.map(row => row.name))).not.toContain('CHAMPIGNON DE PARIS');
+		expect(printed(list.find(product => product.name === 'Champignons')!.id)).toEqual(['CHAMPIGNON DE PARIS']);
+		expect(printed(list.find(product => product.name === 'Cornichons')!.id)).toEqual(['CORNICHON']);
+	});
+
+	it('infers the language from the read names when neither the store nor the currency tells it (QR, AI fallback)', async () => {
+		await createReceipt({ source: 'qr', storeName: null, currency: 'EUR', items: LECLERC });
+		expect(await shownInPolish()).toEqual(POLISH);
+		await createReceipt({ source: 'ocr', storeName: null, currency: 'EUR', items: [{ name: 'AROME VANILLE', price: 2.2 }] });
+		expect(await products()).toHaveLength(6);
+	});
+
+	it('never renames lines typed by hand, even at a French store', async () => {
+		await createReceipt({ storeName: 'E.Leclerc', currency: 'EUR', items: [{ name: 'AROME VANILLE', price: 2 }, { name: 'Cornichon', price: 1 }] });
+		expect((await products()).map(product => product.name).sort()).toEqual(['AROME VANILLE', 'Cornichon']);
+		await createReceipt({ source: 'import', storeName: 'E.Leclerc', currency: 'EUR', items: [{ name: 'MERGUEZ', price: 4 }] });
+		expect((await products()).map(product => product.name)).toContain('MERGUEZ');
 	});
 
 	it('keeps names typed by hand as they are when no receipt language is sent', async () => {

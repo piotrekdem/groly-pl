@@ -51,7 +51,7 @@ export const POST: RequestHandler = async (event) => {
 				id: receiptId, userId, storeName, purchasedAt, total,
 				currency, source, status: 'confirmed', createdAt, clientRequestId, receiptNumber
 			}).run();
-			upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt, language: parsed.value.language });
+			upsertReceiptLines(tx, { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt, language: parsed.value.language, source: parsed.value.source });
 			if (layout) recordStoreTemplate(tx, userId, layout, createdAt);
 			return null;
 		});

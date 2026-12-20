@@ -58,6 +58,8 @@ import { PDF_LIMITS, PdfTextError } from '#lib/server/pdfText';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 import * as scanRoute from '../../routes/api/shopping-hub/receipts/scan/+server';
+import { scanDraft } from '#lib/server/receiptScanDraft';
+import { editableFromScan, newProductName, savePayload, type ScanResponse } from '#lib/receipts/scanDraft';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -456,5 +458,33 @@ describe('receipt text shared from another app', () => {
 
 	it('needs a signed-in user', async () => {
 		expect((await scan('nope', { text: 'Biedronka\nSUMA PLN 7,99' })).status).toBe(401);
+	});
+});
+
+describe('dictionary names of a scan without a receipt language (AI reading, QR link)', () => {
+	const LECLERC = ['AROME VANILLE', 'CHAMPIGNON DE PARIS', 'HACHE 5% 2X250G', 'MAIS JEUNES GRAINS 1/2', 'MERGUEZ X6', 'CORNICHON'];
+	const reading = (storeName: string | null, currency: string | null) => ({
+		country: null, language: null, currency, storeName, purchasedAt: '2026-12-19T10:42', total: 17.65, receiptNumber: null, warnings: [],
+		items: LECLERC.map((name, index) => ({ name, quantity: 1, unit: null, unitPrice: 2, grossPrice: 2, discount: 0, lines: [index], lowConfidence: false, arithmetic: 'ok' }))
+	}) as never;
+
+	it('infers French from the store and shows the generic names in the app language on the preview', async () => {
+		const mushrooms = await createProduct(alice, { name: 'Pieczarki' });
+		const result = scanDraft(db, alice.id, reading('E.Leclerc', 'EUR'), [], false) as unknown as ScanResponse['draft'];
+		expect(result.language).toBe('fr');
+		expect(result.items[1].match).toMatchObject({ productId: mushrooms.id, via: 'alias' });
+		const receipt = editableFromScan({ draft: result }, [], 'EUR', new Date('2026-12-20T12:00:00'));
+		expect(receipt.language).toBe('fr');
+		expect(receipt.lines.map(line => newProductName(line, 'pl'))).toEqual(['Aromat waniliowy', null, 'Mięso mielone', 'Kukurydza konserwowa', 'Kiełbaski merguez', 'Ogórki konserwowe']);
+		// A name typed over the read one is never renamed.
+		receipt.lines[0].name = 'Mój aromat';
+		expect(newProductName(receipt.lines[0], 'pl')).toBeNull();
+		expect(savePayload(receipt, 'request-leclerc')).toMatchObject({ language: 'fr' });
+	});
+
+	it('infers French from the read names when no store or currency was read', () => {
+		const result = scanDraft(db, alice.id, reading(null, null), [], false) as unknown as ScanResponse['draft'];
+		expect(result.language).toBe('fr');
+		expect(result.items.map(item => item.names?.pl ?? null)).toEqual(['Aromat waniliowy', 'Pieczarki', 'Mięso mielone', 'Kukurydza konserwowa', 'Kiełbaski merguez', 'Ogórki konserwowe']);
 	});
 });

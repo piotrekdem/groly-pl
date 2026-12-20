@@ -11,6 +11,7 @@ import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/s
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
 import { matchCatalog } from '#lib/server/catalogMatch';
+import { inferReceiptLanguage } from '#lib/receipts/receiptLanguage';
 
 export const RECEIPT_MAX_LINES = 100;
 export const RECEIPT_MAX_LINE_PRICE = 100000;
@@ -24,6 +25,8 @@ export const BARCODE_PATTERN = /^\d{8,14}$/;
 export const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
 export const RECEIPT_SOURCES = ['manual', 'ocr', 'qr', 'pdf', 'email', 'text', 'import'] as const;
 export const RECEIPT_NUMBER_MAX = 64;
+/** Sources whose line names were read from a receipt, not typed. */
+const SCANNED_SOURCES: ReadonlySet<ReceiptSource> = new Set(['ocr', 'qr', 'pdf', 'email', 'text']);
 export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
 
 export type ReceiptLine = {
@@ -193,6 +196,8 @@ export type UpsertReceiptLinesArgs = {
 	deletedProductNames?: Set<string>;
 	/** Language of the receipt: names printed on it are remembered in this language. */
 	language?: ProductNameLocale | null;
+	/** Where the lines come from: a scanned receipt without a language gets one inferred. */
+	source?: ReceiptSource;
 };
 
 
@@ -217,6 +222,11 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 	// Alternative names count: a "Lait" line goes to the product "Mleko".
 	const catalog: CatalogEntry[] = catalogEntries(tx, userId);
 	let fallbackLocale: ProductNameLocale | null = null;
+	// A scanned receipt saved without a language (an older client, a QR or AI reading):
+	// the store, the currency and the read names tell it. Typed and imported lines never.
+	const language = args.language ?? (args.source && SCANNED_SOURCES.has(args.source)
+		? inferReceiptLanguage({ storeName, currency, itemNames: lines.filter(line => !line.productId).map(line => line.name) })
+		: null);
 	for (const [index, line] of lines.entries()) {
 		if (line.productId) {
 			// Only the user's own catalog: another user's id is treated exactly like a missing one.
@@ -237,13 +247,13 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			continue;
 		}
 		// The receipt's language, or the user's when the client did not say it.
-		const receiptLocale = args.language ?? (fallbackLocale ??= userProductLocale(tx, userId));
+		const receiptLocale = language ?? (fallbackLocale ??= userProductLocale(tx, userId));
 		const deleted = args.deletedProductNames?.has(normalizeShoppingProductName(line.name)) ?? false;
 		// The dictionary only for a scanned receipt whose language is known; a name
 		// typed by hand stays the product's name as it is.
 		const match = matchCatalog(tx, userId, {
 			name: line.name, brand: line.brand, unit: line.unit, barcode: line.barcode,
-			storeName, storeItemCode: line.storeItemCode, locale: args.language ? receiptLocale : null, loose: !deleted
+			storeName, storeItemCode: line.storeItemCode, locale: language ? receiptLocale : null, loose: !deleted
 		}, catalog);
 		const byCodeOrName = match.via === 'store_code' || match.via === 'barcode' ? null : match.product;
 		if (line.barcode && match.via !== 'barcode' && match.via !== 'store_code' && byCodeOrName) {
@@ -252,7 +262,7 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 		let product: Product | undefined = match.product ?? undefined;
 		const generic = match.generic;
 		// A name read from a receipt that reached its product by a cleaned or generic name is remembered for the next scan.
-		if (product && args.language && (match.via === 'search_name' || match.via === 'dictionary')) {
+		if (product && language && (match.via === 'search_name' || match.via === 'dictionary')) {
 			if (addReceiptName(tx, userId, product, receiptLocale, line.name, createdAt)) catalog.push(...entriesFor(product, [{ name: line.name }]));
 		}
 		if (!product && !line.barcode && deleted) {

@@ -5,15 +5,15 @@
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSimilarMatched, shoppingScanSuggest, shoppingScanDeposit,
-		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse
+		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany, shoppingScanExternalNotice, shoppingScanLineMath, shoppingScanItemsCount, shoppingScanEngineWorse, shoppingScanSavedAs
 	} from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
 	import { cropRows, prepareReceiptImage, type PreparedReceiptImage } from '#lib/receipts/imagePrep';
 	import {
-		NEW_PRODUCT, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
-		type DuplicateField, type EditableReceipt, type ScanResponse, type StoredReceipt
+		NEW_PRODUCT, newProductName, editableFromScan, editableTotal, editableCount, lineEdited, lineGross, saveGate, totalDiffers, emptyLine, lineProblems, linePaid, lineStatus, takeSuggestion, newClientRequestId, savePayload, similarReceipts,
+		type DuplicateField, type EditableLine, type EditableReceipt, type ScanResponse, type StoredReceipt
 	} from '#lib/receipts/scanDraft';
 	import EngineProgress from '#lib/components/receiptEngine/EngineProgress.svelte';
 	import { engineDecision, fallbackReason, jobProgress, type EngineJobBody, type EngineJobProgress, type EngineQuality } from '#lib/receipts/engineJob';
@@ -105,6 +105,7 @@
 		: entry.status === 'duplicate' ? t.shopping_batch_status_duplicate
 		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'count' ? t.shopping_batch_review_count : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
 		: entry.error || t.shopping_error_generic;
+	const savedAsName = (line: EditableLine) => newProductName(line, currentLang());
 	const viaLabel = (via: string | null) => via === 'store_code' ? t.shopping_scan_matched_store_code : via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
@@ -553,6 +554,7 @@
 					{#if status !== 'ok' && crops[line.key]}<img class="scan-crop mb-2" src={crops[line.key]} alt={t.shopping_scan_row_photo} data-testid="scan-row-photo"/>{/if}
 					<label class="mb-1 block text-xs font-medium" for="scan-name-{line.key}">{t.shopping_scan_item_name}</label>
 					<input id="scan-name-{line.key}" class="scan-input" class:scan-invalid={problems.includes('name')} bind:value={line.name} maxlength="160"/>
+					{#if savedAsName(line)}<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)" data-testid="scan-saved-as">{shoppingScanSavedAs(savedAsName(line)!)}</p>{/if}
 					<div class="mt-2 grid grid-cols-3 gap-2">
 						<div><label class="mb-1 block text-xs font-medium" for="scan-qty-{line.key}">{t.shopping_scan_quantity}{line.unit ? ` (${line.unit})` : ''}</label><input id="scan-qty-{line.key}" class="scan-input" class:scan-invalid={problems.includes('quantity')} inputmode="decimal" bind:value={line.quantity}/></div>
 						<div><label class="mb-1 block text-xs font-medium" for="scan-unit-price-{line.key}">{t.shopping_scan_unit_price}{line.unit ? ` / ${line.unit}` : ''}</label><input id="scan-unit-price-{line.key}" class="scan-input" class:scan-invalid={problems.includes('price')} inputmode="decimal" bind:value={line.unitPrice} data-testid="scan-unit-price"/></div>

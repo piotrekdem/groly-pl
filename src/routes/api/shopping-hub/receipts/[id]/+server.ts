@@ -36,7 +36,7 @@ export const PUT: RequestHandler = async (event) => {
 				.where(and(eq(shoppingReceiptItemSnapshots.receiptId, receiptId), eq(shoppingReceiptItemSnapshots.userId, user!.id))).run();
 			tx.delete(shoppingPriceObservations)
 				.where(and(eq(shoppingPriceObservations.receiptId, receiptId), eq(shoppingPriceObservations.userId, user!.id))).run();
-			upsertReceiptLines(tx, { userId: user!.id, receiptId, storeName, purchasedAt, currency, lines, createdAt: updatedAt, deletedProductNames, language: parsed.value.language });
+			upsertReceiptLines(tx, { userId: user!.id, receiptId, storeName, purchasedAt, currency, lines, createdAt: updatedAt, deletedProductNames, language: parsed.value.language, source: parsed.value.source });
 		});
 	} catch (failure) {
 		if (failure instanceof ShoppingApiError) return failure.toResponse();

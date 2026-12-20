@@ -98,6 +98,18 @@ function readUnitPrice(item: ParsedReceiptItem): string {
 let keyCounter = 0;
 export const lineKey = () => `line-${Date.now().toString(36)}-${(keyCounter++).toString(36)}`;
 
+/**
+ * The name, in the app language, a new product made from this line will show: the
+ * generic name the engine or the dictionary gave the read name ("AROME VANILLE" →
+ * "Aromat waniliowy"). Null for a name typed over, a catalog product, or a name
+ * that is the same as the one read.
+ */
+export function newProductName(line: EditableLine, locale: string): string | null {
+	if (line.productId !== NEW_PRODUCT || (line.read && line.read.name !== line.name)) return null;
+	const name = line.names?.[locale as 'pl' | 'fr' | 'en' | 'de']?.trim();
+	return name && name.toLocaleLowerCase() !== line.name.trim().toLocaleLowerCase() ? name : null;
+}
+
 export function emptyLine(): EditableLine {
 	return { key: lineKey(), name: '', quantity: '1', unitPrice: '', discount: '0,00', unit: null, barcode: null, productId: NEW_PRODUCT, matchedVia: null, lowConfidence: false };
 }
