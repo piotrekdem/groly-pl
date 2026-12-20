@@ -3,7 +3,7 @@
 // The result has the shape of the built-in parser's draft, so the preview, the
 // save gate and the row statuses work the same for every engine.
 import { roundMoney } from '#lib/shoppingMoney';
-import { LOW_CONFIDENCE, finishReceipt, piecesOf, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
+import { LOW_CONFIDENCE, finishReceipt, piecesOf, printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
 import type { ReceiptExtraction } from './schema';
 
 const cents = (value: number) => Math.round(value * 100);
@@ -122,6 +122,24 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 	// The total the photo confirms wins; otherwise the engine's, then the OCR's.
 	const engineTotal = extraction.total;
 	const total = engineTotal !== null && (seen.has(Math.abs(cents(engineTotal))) || ocr.total === null) ? engineTotal : ocr.total ?? engineTotal;
+	// A reading that closes the printed total (and the printed count, when there is one)
+	// vouches for its own rows: an engine without per-field confidence (Gemini,
+	// OpenRouter, llama-server) is not marked red for a row an earlier OCR pass missed.
+	// Red stays for a missing amount or a quantity x price contradiction only.
+	const deposit = ocr.deposit ?? 0;
+	const printedCount = ocr.printedCount ?? (extraction.itemCount ? { kind: 'articles' as const, value: extraction.itemCount } : null);
+	const itemsSum = roundMoney(items.reduce((sum, item) => sum + item.price, 0));
+	const closes = items.length > 0 && total !== null && Math.abs(roundMoney(total - deposit - itemsSum)) <= 0.01
+		&& (!printedCount || printedCountFits(printedCount, items));
+	if (closes) {
+		for (const item of items) {
+			if (item.unconfirmedReason !== 'unseen' && item.unconfirmedReason !== 'low_confidence') continue;
+			// An amount nothing else vouched for is confirmed by the closed total; a low one stays to check.
+			if (item.unconfirmedReason === 'unseen') item.lowConfidence = false;
+			delete item.unconfirmed;
+			delete item.unconfirmedReason;
+		}
+	}
 	// A date with a time beats the same date without one.
 	const purchasedAt = extraction.purchasedAt && !(extraction.purchasedAt.length === 10 && ocr.purchasedAt?.startsWith(extraction.purchasedAt))
 		? extraction.purchasedAt : ocr.purchasedAt ?? extraction.purchasedAt;
@@ -136,8 +154,8 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 		receiptNumber: ocr.receiptNumber,
 		items,
 		total,
-		deposit: ocr.deposit ?? 0,
+		deposit,
 		strategy: ocr.strategy,
-		printedCount: ocr.printedCount ?? (extraction.itemCount ? { kind: 'articles', value: extraction.itemCount } : null)
+		printedCount
 	}, lines);
 }
