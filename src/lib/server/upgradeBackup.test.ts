@@ -46,6 +46,18 @@ describe('pre-upgrade backups', () => {
 		finally { restored.close(); }
 		expect(await readFile(path.join(backup, 'uploads', 'nested', 'photo.png'))).toEqual(Buffer.from([0, 1, 2, 255]));
 	});
+	it('copies the master key of stored secrets, so a restored database still opens its API keys', async () => {
+		await seed();
+		await mkdir(path.join(directory, 'secrets'), { mode: 0o700 });
+		await writeFile(path.join(directory, 'secrets', 'master.key'), 'a2V5\n', { mode: 0o600 });
+		const backup = (await prepareUpgradeBackup(sqlite, filename, '1.0.0-beta.1'))!;
+		const manifest = await verifyUpgradeBackup(backup, sqlite);
+		expect(manifest.secrets).toEqual([expect.objectContaining({ path: 'master.key', size: 5 })]);
+		expect(await readFile(path.join(backup, 'secrets', 'master.key'), 'utf8')).toBe('a2V5\n');
+		await writeFile(path.join(backup, 'secrets', 'master.key'), 'changed');
+		await expect(verifyUpgradeBackup(backup, sqlite)).rejects.toThrow(/checksum mismatch: secrets\/master.key/u);
+	});
+
 	it('reuses the verified original backup after an interrupted initialization', async () => {
 		await seed();
 		const backup = await prepareUpgradeBackup(sqlite, filename, '1.0.0-beta.1');

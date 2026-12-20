@@ -14,6 +14,7 @@ On first startup of a new version with an existing database, Groly creates a ver
 <directory containing DATABASE_URL>/backups/<timestamp>-<target-version>-<unique-id>/
   groly.db             # uses the original database filename
   uploads/             # absent when there are no uploaded files
+  secrets/             # master key of stored API keys, when one exists
   manifest.json        # versions, timestamps, sizes and SHA-256 checksums
 ```
 
@@ -34,6 +35,7 @@ The image and example Compose file allow ten minutes before health-check failure
 3. Select one completed backup. Check its manifest, every file size/checksum, and the SQLite `PRAGMA integrity_check`. Do not use a `.partial-*` folder. The automated upgrade test exercises restoration from these exact backup files.
 4. Move the current database and its `-wal`/`-shm` companions into your separate safety copy. Copy the selected snapshot database to the path in `DATABASE_URL`. Do not leave stale WAL/SHM files beside the restored database.
 5. Move the current `uploads` directory into the safety copy, then copy `uploads` from **the same snapshot** into place. If that snapshot contains no uploads, create an empty uploads directory. Do not merge different snapshot generations.
+   If the snapshot contains a `secrets` folder, copy it into place too (directory mode `0700`, files `0600`). It holds the master key of stored receipt-engine API keys; without it those keys must be entered again. When `GROLY_SECRET_KEY` is set, keep the same value.
 6. Start the matching previous image with the original volume and environment. Check login, lists, recipes, trackers and uploaded images. Retain the newer data copy and all backups until the recovery is verified.
 
 There is no automatic downgrade or automatic overwrite of user data. Beta users can restore their pre-beta snapshot before returning to the previous stable image.
@@ -75,6 +77,7 @@ Image und Compose-Beispiel gewähren zehn Minuten Anlaufzeit für den Healthchec
 3. Eine abgeschlossene Sicherung auswählen. Manifest, sämtliche Dateigrößen/Prüfsummen und `PRAGMA integrity_check` prüfen. Keine `.partial-*`-Ordner verwenden.
 4. Aktuelle Datenbank und ihre `-wal`-/`-shm`-Dateien in die separate Sicherheitskopie verschieben. Sicherungsdatenbank an den mit `DATABASE_URL` festgelegten Ort kopieren. Keine alten WAL-/SHM-Dateien neben der wiederhergestellten Datenbank belassen.
 5. Aktuellen Upload-Ordner in die Sicherheitskopie verschieben. Bilder aus **derselben Sicherung** nach `uploads` kopieren; ohne gesicherte Bilder einen leeren Ordner anlegen. Verschiedene Sicherungsstände nicht mischen.
+   Enthält die Sicherung einen Ordner `secrets`, diesen ebenfalls zurückkopieren (Ordner `0700`, Dateien `0600`). Er enthält den Hauptschlüssel der gespeicherten API-Schlüssel für das Lesen von Kassenbons; ohne ihn müssen diese Schlüssel neu eingegeben werden. Ist `GROLY_SECRET_KEY` gesetzt, denselben Wert beibehalten.
 6. Passendes vorheriges Image mit ursprünglichem Volume und unveränderten Umgebungsvariablen starten. Anmeldung, Listen, Rezepte, Tracker und Bilder prüfen. Neuere Datenkopie und Sicherungen bis zum erfolgreichen Abschluss behalten.
 
 Es gibt kein automatisches Downgrade und kein automatisches Überschreiben von Nutzerdaten. Vor der Rückkehr von Beta zu vorherigem Stable kann die Vor-Beta-Sicherung wiederhergestellt werden.

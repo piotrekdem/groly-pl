@@ -14,6 +14,8 @@ export type BackupManifest = {
 	createdAt: string;
 	database: FileDigest;
 	uploads: FileDigest[];
+	/** Master key files of stored secrets (secrets/); absent in older manifests. */
+	secrets?: FileDigest[];
 };
 
 async function digest(filename: string): Promise<string> {
@@ -63,7 +65,7 @@ async function flush(filename: string) {
 export async function verifyUpgradeBackup(directory: string, database: Database.Database): Promise<BackupManifest> {
 	const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8')) as BackupManifest;
 	if (manifest.format !== 1 || !manifest.database || !Array.isArray(manifest.uploads)) throw new Error('Invalid backup manifest');
-	for (const file of [manifest.database, ...manifest.uploads.map(file => ({ ...file, path: `uploads/${file.path}` }))]) {
+	for (const file of [manifest.database, ...manifest.uploads.map(file => ({ ...file, path: `uploads/${file.path}` })), ...(manifest.secrets ?? []).map(file => ({ ...file, path: `secrets/${file.path}` }))]) {
 		const filename = path.resolve(directory, file.path);
 		if (!filename.startsWith(path.resolve(directory) + path.sep)) throw new Error('Invalid path in backup manifest');
 		if ((await stat(filename)).size !== file.size || await digest(filename) !== file.sha256) throw new Error(`Backup checksum mismatch: ${file.path}`);
@@ -111,8 +113,11 @@ export async function prepareUpgradeBackup(database: Database.Database, database
 
 	const uploadsDirectory = path.join(dataDirectory, 'uploads');
 	const uploads = await inventory(uploadsDirectory);
+	// Without its master key a restored database could not open the stored API keys.
+	const secretsDirectory = path.join(dataDirectory, 'secrets');
+	const secrets = await inventory(secretsDirectory);
 	const databaseBytes = Number(database.pragma('page_count', { simple: true })) * Number(database.pragma('page_size', { simple: true }));
-	const required = databaseBytes + uploads.reduce((total, file) => total + file.size, 0) + 16 * 1024 * 1024;
+	const required = databaseBytes + [...uploads, ...secrets].reduce((total, file) => total + file.size, 0) + 16 * 1024 * 1024;
 	const space = await statfs(backupRoot);
 	if (Number(space.bavail) * Number(space.bsize) < required) throw new Error(`Insufficient disk space for upgrade backup (need at least ${required} bytes)`);
 
@@ -121,27 +126,34 @@ export async function prepareUpgradeBackup(database: Database.Database, database
 	const completed = path.join(backupRoot, name);
 	await mkdir(staging, { mode: 0o700 });
 	const databaseName = path.basename(databasePath);
-	if (databaseName === 'manifest.json' || databaseName === 'uploads') throw new Error('Unsupported database filename');
+	if (databaseName === 'manifest.json' || databaseName === 'uploads' || databaseName === 'secrets') throw new Error('Unsupported database filename');
 	await database.backup(path.join(staging, databaseName));
 	for (const file of uploads) {
 		const destination = path.join(staging, 'uploads', file.path);
 		await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
 		await copyFile(path.join(uploadsDirectory, file.path), destination);
 	}
+	for (const file of secrets) {
+		const destination = path.join(staging, 'secrets', file.path);
+		await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+		await copyFile(path.join(secretsDirectory, file.path), destination);
+	}
 	if (JSON.stringify(await inventory(uploadsDirectory)) !== JSON.stringify(uploads)) throw new Error('Uploads changed during backup; stop other containers using this data directory');
 	const manifest: BackupManifest = {
 		format: 1, targetVersion, sourceVersion, createdAt: new Date().toISOString(),
 		database: { path: databaseName, size: (await stat(path.join(staging, databaseName))).size, sha256: await digest(path.join(staging, databaseName)) },
-		uploads
+		uploads,
+		...(secrets.length ? { secrets } : {})
 	};
 	await writeFile(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 	await verifyUpgradeBackup(staging, database);
 	await flush(path.join(staging, databaseName));
 	for (const file of uploads) await flush(path.join(staging, 'uploads', file.path));
+	for (const file of secrets) await flush(path.join(staging, 'secrets', file.path));
 	await flush(path.join(staging, 'manifest.json'));
 	const directories = new Set<string>();
-	for (const file of uploads) {
-		for (let directory = path.dirname(path.join(staging, 'uploads', file.path)); directory !== staging; directory = path.dirname(directory)) directories.add(directory);
+	for (const [folder, files] of [['uploads', uploads], ['secrets', secrets]] as const) for (const file of files) {
+		for (let directory = path.dirname(path.join(staging, folder, file.path)); directory !== staging; directory = path.dirname(directory)) directories.add(directory);
 	}
 	for (const directory of [...directories].sort((a, b) => b.length - a.length)) await flush(directory);
 	await flush(staging);

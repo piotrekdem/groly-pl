@@ -10,6 +10,7 @@ import { cleanupBarcodeCache, cleanupOldData } from './cleanup';
 import { scheduleNextReminderCheck } from './reminders';
 import { GENERIC_FOODS } from './genericFoodsSeed';
 import { prepareUpgradeBackup, markSuccessfulStart } from './upgradeBackup';
+import { initSecretBox, removeRotatedKeys, secretsDirectory } from './secretBox';
 
 let initialization: Promise<void> | undefined;
 let status: 'starting' | 'ready' | 'failed' = 'starting';
@@ -280,6 +281,16 @@ function bootstrapGenericFoods() {
 		.run();
 }
 
+const databasePath = () => process.env.DATABASE_URL ?? './data/groly.db';
+
+/** Master key of stored secrets (created on the first start) and the salt in app_meta. */
+function openSecretBox() {
+	initSecretBox(databasePath(), {
+		get: key => db.select().from(appMeta).where(eq(appMeta.key, key)).get()?.value ?? null,
+		set: (key, value) => { db.insert(appMeta).values({ key, value }).onConflictDoNothing().run(); }
+	});
+}
+
 export function init(): Promise<void> {
 	return initialization ??= initialize().then(() => { status = 'ready'; }).catch((error) => {
 		status = 'failed';
@@ -289,9 +300,10 @@ export function init(): Promise<void> {
 }
 
 async function initialize() {
-	await prepareUpgradeBackup(sqlite, process.env.DATABASE_URL ?? './data/groly.db', LATEST_CHANGES.version);
+	await prepareUpgradeBackup(sqlite, databasePath(), LATEST_CHANGES.version);
 	sqlite.pragma('journal_mode = WAL');
 	runMigrations();
+	openSecretBox();
 	ensureSupplementLogNoteColumn();
 	ensureMealFavoriteCaffeineColumn();
 	bootstrapRecipeNutrition();
@@ -304,6 +316,8 @@ async function initialize() {
 	cleanupBarcodeCache();
 	cleanupOldData();
 	markSuccessfulStart(sqlite, LATEST_CHANGES.version);
+	// Keys kept from a master key rotation are not needed after a successful start.
+	removeRotatedKeys(secretsDirectory(databasePath()));
 	setInterval(cleanupBarcodeCache, 24 * 60 * 60 * 1000);
 	setInterval(cleanupOldData, 24 * 60 * 60 * 1000);
 	scheduleNextReminderCheck();
