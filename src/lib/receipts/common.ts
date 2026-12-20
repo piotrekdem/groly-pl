@@ -61,6 +61,8 @@ export type ParsedReceiptItem = {
 	unconfirmed?: boolean;
 	/** Why it is marked: a quantity x unit price that contradicts it, a low engine confidence, or seen by nothing. */
 	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
+	/** Short generic names an AI engine gave in the same reading ("Pomidor", "Tomate"...). */
+	names?: Partial<Record<ReceiptLanguage, string>>;
 };
 
 export type ReceiptWarning =

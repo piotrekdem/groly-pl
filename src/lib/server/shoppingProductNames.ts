@@ -3,7 +3,7 @@
 // limited to the given userId.
 import { generateId } from '#lib/auth';
 import { shoppingProductNames, shoppingProducts, users } from '#lib/db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { DICTIONARY_VERSION, PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
 import { automaticProductNames, detectProductNameLocale } from '#lib/productNames/translate';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
@@ -29,19 +29,26 @@ export function userProductLocale(tx: Tx, userId: string): ProductNameLocale {
 	}
 }
 
-export function namesByProduct(tx: Tx, userIds: string[], productIds?: string[]): Map<string, ProductNameRow[]> {
+/**
+ * Names of products per language. Names read from receipts ('receipt') are left out
+ * unless asked for: they only help matching and are never a product's shown name.
+ */
+const NOT_RECEIPT = sql`source <> 'receipt'`;
+
+export function namesByProduct(tx: Tx, userIds: string[], productIds?: string[], options: { receiptNames?: boolean } = {}): Map<string, ProductNameRow[]> {
 	const result = new Map<string, ProductNameRow[]>();
 	if (!userIds.length || (productIds && !productIds.length)) return result;
+	const owners = productIds
+		? and(inArray(shoppingProductNames.userId, userIds), inArray(shoppingProductNames.productId, productIds))
+		: inArray(shoppingProductNames.userId, userIds);
 	const rows: ProductNameRow[] = tx.select().from(shoppingProductNames)
-		.where(productIds
-			? and(inArray(shoppingProductNames.userId, userIds), inArray(shoppingProductNames.productId, productIds))
-			: inArray(shoppingProductNames.userId, userIds)).all();
+		.where(options.receiptNames ? owners : and(owners, ne(shoppingProductNames.source, 'receipt'))).all();
 	for (const row of rows) result.set(row.productId, [...(result.get(row.productId) ?? []), row]);
 	return result;
 }
 
 export function toNameDtos(rows: ProductNameRow[] | undefined): ProductNameDto[] {
-	return (rows ?? []).map(row => ({ locale: row.locale, name: row.name, source: row.source }))
+	return (rows ?? []).filter(row => row.source !== 'receipt').map(row => ({ locale: row.locale, name: row.name, source: row.source as 'auto' | 'manual' }))
 		.sort((a, b) => PRODUCT_NAME_LOCALES.indexOf(a.locale) - PRODUCT_NAME_LOCALES.indexOf(b.locale));
 }
 
@@ -51,7 +58,7 @@ export type CatalogEntry = { id: string; name: string; brand: string | null; uni
 export function catalogEntries(tx: Tx, userId: string, exceptProductId?: string): CatalogEntry[] {
 	const products: Product[] = tx.select().from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all()
 		.filter((product: Product) => product.id !== exceptProductId);
-	const names = namesByProduct(tx, [userId]);
+	const names = namesByProduct(tx, [userId], undefined, { receiptNames: true });
 	return products.flatMap(product => entriesFor(product, names.get(product.id)));
 }
 
@@ -112,6 +119,7 @@ export function syncAutomaticNames(tx: Tx, userId: string, product: Product, opt
 			dictionaryVersion: DICTIONARY_VERSION, createdAt: row?.createdAt ?? now, updatedAt: now
 		}).onConflictDoUpdate({
 			target: [shoppingProductNames.productId, shoppingProductNames.locale],
+			targetWhere: NOT_RECEIPT,
 			set: { name, normalizedName: normalizeShoppingProductName(name), source: 'auto', dictionaryVersion: DICTIONARY_VERSION, updatedAt: now }
 		}).run();
 		writes++;
@@ -126,8 +134,46 @@ export function setManualName(tx: Tx, userId: string, productId: string, locale:
 		source: 'manual', dictionaryVersion: DICTIONARY_VERSION, createdAt: now, updatedAt: now
 	}).onConflictDoUpdate({
 		target: [shoppingProductNames.productId, shoppingProductNames.locale],
+		targetWhere: NOT_RECEIPT,
 		set: { name, normalizedName: normalizeShoppingProductName(name), source: 'manual', updatedAt: now }
 	}).run();
+}
+
+/**
+ * Remembers a name printed on a receipt ("TOMATE GRAPPE") for the product it was
+ * linked to, in the receipt's language, so the next scan matches it at once. Not
+ * written when the product already carries that name.
+ */
+export function addReceiptName(tx: Tx, userId: string, product: Product, locale: ProductNameLocale, name: string, now = Date.now()): boolean {
+	const normalizedName = normalizeShoppingProductName(name);
+	if (!normalizedName || normalizedName === normalizeShoppingProductName(product.name)) return false;
+	const known = namesByProduct(tx, [userId], [product.id], { receiptNames: true }).get(product.id) ?? [];
+	if (known.some(row => row.normalizedName === normalizedName)) return false;
+	tx.insert(shoppingProductNames).values({
+		id: generateId(16), userId, productId: product.id, locale, name: name.trim().slice(0, 160), normalizedName,
+		source: 'receipt', dictionaryVersion: DICTIONARY_VERSION, createdAt: now, updatedAt: now
+	}).onConflictDoNothing().run();
+	return true;
+}
+
+/**
+ * Names given by an AI engine for a product created from a receipt ("Pomidor",
+ * "Tomate"...), stored as automatic names in the languages still free.
+ */
+export function addEngineNames(tx: Tx, userId: string, product: Product, names: Partial<Record<ProductNameLocale, string>>, now = Date.now()): number {
+	const rows = namesByProduct(tx, [userId], [product.id]).get(product.id) ?? [];
+	let writes = 0;
+	for (const locale of PRODUCT_NAME_LOCALES) {
+		const name = names[locale]?.trim();
+		if (!name || locale === product.nameLocale || rows.some(row => row.locale === locale)) continue;
+		if (normalizeShoppingProductName(name) === normalizeShoppingProductName(product.name)) continue;
+		tx.insert(shoppingProductNames).values({
+			id: generateId(16), userId, productId: product.id, locale, name: name.slice(0, 160), normalizedName: normalizeShoppingProductName(name),
+			source: 'auto', dictionaryVersion: DICTIONARY_VERSION, createdAt: now, updatedAt: now
+		}).onConflictDoNothing().run();
+		writes++;
+	}
+	return writes;
 }
 
 /**
@@ -170,6 +216,7 @@ export function mergeProductNames(tx: Tx, userId: string, source: Product, targe
 	const rows = namesByProduct(tx, [userId], [source.id, target.id]);
 	const targetManual = new Set((rows.get(target.id) ?? []).filter(row => row.source === 'manual').map(row => row.locale));
 	const carried = (rows.get(source.id) ?? []).filter(row => row.source === 'manual').map(row => ({ locale: row.locale, name: row.name }));
+	const printed = (namesByProduct(tx, [userId], [source.id], { receiptNames: true }).get(source.id) ?? []).filter(row => row.source === 'receipt');
 	if (source.nameLocale) carried.push({ locale: source.nameLocale, name: source.name });
 	tx.delete(shoppingProductNames).where(and(eq(shoppingProductNames.productId, source.id), eq(shoppingProductNames.userId, userId))).run();
 	for (const item of carried) {
@@ -177,6 +224,7 @@ export function mergeProductNames(tx: Tx, userId: string, source: Product, targe
 		setManualName(tx, userId, target.id, item.locale, item.name, now);
 		targetManual.add(item.locale);
 	}
+	for (const row of printed) addReceiptName(tx, userId, target, row.locale, row.name, now);
 	syncAutomaticNames(tx, userId, target, { now });
 }
 

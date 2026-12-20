@@ -19,6 +19,8 @@ export type ExtractedItem = {
 	vat: string | null;
 	/** 0–100, when the engine gives one. */
 	confidence: number | null;
+	/** Short generic product name in the four app languages, without shop codes ("Pomidor", "Tomate"). */
+	names?: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>>;
 };
 
 export type ReceiptExtraction = {
@@ -58,7 +60,7 @@ export const RECEIPT_EXTRACTION_SCHEMA = {
 			items: {
 				type: 'object',
 				additionalProperties: false,
-				required: ['name', 'code', 'quantity', 'unit', 'unitPrice', 'amount', 'discount', 'vat', 'confidence'],
+				required: ['name', 'code', 'quantity', 'unit', 'unitPrice', 'amount', 'discount', 'vat', 'confidence', 'names'],
 				properties: {
 					name: { type: 'string', description: 'Product name as printed' },
 					code: nullable('string', { description: 'Article code or EAN printed with the item' }),
@@ -68,7 +70,14 @@ export const RECEIPT_EXTRACTION_SCHEMA = {
 					amount: { type: 'number', description: 'Line amount before the line discount' },
 					discount: { type: 'number', description: 'Line discount as a positive number, 0 when none' },
 					vat: nullable('string', { description: 'VAT letter or rate printed with the amount' }),
-					confidence: nullable('number', { description: '0 to 1' })
+					confidence: nullable('number', { description: '0 to 1' }),
+					names: {
+						type: ['object', 'null'],
+						additionalProperties: false,
+						required: ['pl', 'fr', 'en', 'de'],
+						description: 'Short generic product name in Polish, French, English and German, without brand, size or shop code (e.g. Pomidor / Tomate / Tomato / Tomate)',
+						properties: { pl: nullable('string'), fr: nullable('string'), en: nullable('string'), de: nullable('string') }
+					}
 				}
 			}
 		},
@@ -106,7 +115,15 @@ function item(value: unknown): ExtractedItem | null {
 	const discount = Math.abs(money(input.discount) ?? 0);
 	const rawConfidence = typeof input.confidence === 'number' && Number.isFinite(input.confidence) ? input.confidence : null;
 	const confidence = rawConfidence === null ? null : Math.round(Math.min(1, Math.max(0, rawConfidence > 1 ? rawConfidence / 100 : rawConfidence)) * 100);
+	const names: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>> = {};
+	if (input.names && typeof input.names === 'object' && !Array.isArray(input.names)) {
+		for (const locale of ['pl', 'fr', 'en', 'de'] as const) {
+			const value = text((input.names as Record<string, unknown>)[locale], 80);
+			if (value && /\p{L}/u.test(value)) names[locale] = value;
+		}
+	}
 	return {
+		...(Object.keys(names).length ? { names } : {}),
 		name, amount, quantity, unit, discount, confidence,
 		code: text(input.code, 40),
 		unitPrice: money(input.unitPrice, false),

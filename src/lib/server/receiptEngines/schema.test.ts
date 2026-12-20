@@ -17,6 +17,15 @@ describe('ReceiptExtraction validator', () => {
 		});
 	});
 
+	it('keeps the generic names of an item in the four languages, without empty or letterless ones', () => {
+		const value = validateExtraction({ items: [
+			{ name: 'TOMATE GRAPPE', amount: 2.99, names: { pl: 'Pomidor', fr: ' Tomate ', en: 'Tomato', de: null, es: 'Tomate' } },
+			{ name: 'X', amount: 1, names: { pl: '123', fr: '' } },
+			{ name: 'Y', amount: 1, names: 'Pomidor' }
+		] })!;
+		expect(value.items.map(item => item.names ?? null)).toEqual([{ pl: 'Pomidor', fr: 'Tomate', en: 'Tomato' }, null, null]);
+	});
+
 	it('keeps a receipt number and refuses card, phone and digit-less values', () => {
 		const number = (receiptNumber: unknown) => validateExtraction({ items: [], receiptNumber })!.receiptNumber;
 		expect(number('TRANS-NO 4711')).toBe('TRANS-NO 4711');

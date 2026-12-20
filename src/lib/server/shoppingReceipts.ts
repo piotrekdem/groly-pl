@@ -3,9 +3,11 @@ import { generateId } from '#lib/auth';
 import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProductNames, shoppingProducts, shoppingReceiptItemSnapshots } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
-import { catalogEntries, entriesFor, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
-import { detectProductNameLocale } from '#lib/productNames/translate';
-import type { ProductNameLocale } from '#lib/productNames/dictionary';
+import { addEngineNames, addReceiptName, catalogEntries, entriesFor, isProductNameLocale, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
+import { detectProductNameLocale, genericProductNames } from '#lib/productNames/translate';
+import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
+import { receiptSearchName } from '#lib/productNames/receiptName';
+import { catalogNameKey } from '#lib/shoppingVoiceParser';
 import { parseShoppingCurrency, roundMoney, type ShoppingCurrency } from '#lib/shoppingMoney';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 import { ShoppingApiError, type ShoppingErrorCode } from '#lib/shoppingErrors';
@@ -36,6 +38,8 @@ export type ReceiptLine = {
 	quantity: number;
 	/** Catalog product chosen by the client (checked against the user's catalog on save). */
 	productId: string | null;
+	/** Short generic names an AI engine gave for the line ("Pomidor", "Tomate"...), when it gave them. */
+	names?: Partial<Record<ProductNameLocale, string>>;
 };
 
 export type ReceiptInput = {
@@ -49,6 +53,8 @@ export type ReceiptInput = {
 	source: ReceiptSource;
 	/** Number printed on the receipt; undefined when the field was not sent (PUT keeps the stored one). */
 	receiptNumber?: string | null;
+	/** Language the receipt is printed in, for the names read from it; null when not sent. */
+	language?: ProductNameLocale | null;
 };
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: ShoppingErrorCode; details?: Record<string, unknown> };
@@ -90,6 +96,8 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 		if (input.receiptNumber !== null && (typeof input.receiptNumber !== 'string' || input.receiptNumber.trim().length > RECEIPT_NUMBER_MAX)) return fail('invalid_receipt', { field: 'receiptNumber' });
 		receiptNumber = typeof input.receiptNumber === 'string' ? input.receiptNumber.trim() || null : null;
 	}
+	if (input.language !== undefined && input.language !== null && !isProductNameLocale(input.language)) return fail('invalid_receipt', { field: 'language' });
+	const language = isProductNameLocale(input.language) ? input.language : null;
 	const items = input.items;
 	if (!Array.isArray(items) || items.length < 1 || items.length > RECEIPT_MAX_LINES) return fail('invalid_receipt');
 	const lines: ReceiptLine[] = [];
@@ -121,12 +129,24 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 			if (typeof line.productId !== 'string' || !line.productId.trim() || line.productId.length > 64) return fail('invalid_receipt_line', { line: index, field: 'productId' });
 			productId = line.productId.trim();
 		}
+		let names: Partial<Record<ProductNameLocale, string>> | undefined;
+		if (line.names !== undefined && line.names !== null) {
+			if (typeof line.names !== 'object' || Array.isArray(line.names)) return fail('invalid_receipt_line', { line: index, field: 'names' });
+			names = {};
+			for (const locale of PRODUCT_NAME_LOCALES) {
+				const value = (line.names as Record<string, unknown>)[locale];
+				if (value === undefined || value === null) continue;
+				if (typeof value !== 'string' || value.trim().length > 120) return fail('invalid_receipt_line', { line: index, field: 'names' });
+				if (value.trim()) names[locale] = value.trim();
+			}
+		}
 		lines.push({
 			name, brand: brand.value, barcode, unit: unit.value,
-			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId
+			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId,
+			...(names && Object.keys(names).length ? { names } : {})
 		});
 	}
-	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource, ...(receiptNumber !== undefined ? { receiptNumber } : {}) } };
+	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource, language, ...(receiptNumber !== undefined ? { receiptNumber } : {}) } };
 }
 
 type Tx = any;
@@ -153,7 +173,29 @@ export type UpsertReceiptLinesArgs = {
 	 * re-creating the deleted product, unless the catalog has that product again.
 	 */
 	deletedProductNames?: Set<string>;
+	/** Language of the receipt: names printed on it are remembered in this language. */
+	language?: ProductNameLocale | null;
 };
+
+/**
+ * A product of the catalog for a receipt name no exact or tolerant match found:
+ * the name without sizes and till suffixes ("POIVRON TRICOLORE FLOWPACK" →
+ * "POIVRON TRICOLORE"), then the generic product of the local dictionary in any of
+ * the four languages ("TOMATE GRAPPE" → a product named Pomidory / Tomates...),
+ * when the receipt's language is given.
+ */
+export function findProductForReceiptName(catalog: CatalogEntry[], name: string, locale: ProductNameLocale | null): { product: Product | null; generic: Record<ProductNameLocale, string> | null } {
+	const search = receiptSearchName(name);
+	if (search !== name.trim()) {
+		const found = findMatchingShoppingProduct(catalog, { name: search, brand: null, unit: null, barcode: null })?.product;
+		if (found) return { product: found, generic: null };
+	}
+	const generic = locale ? genericProductNames(search, locale) : null;
+	if (!generic) return { product: null, generic: null };
+	const keys = new Set(Object.values(generic).map(value => catalogNameKey(value)));
+	const found = catalog.find(entry => keys.has(catalogNameKey(entry.name)))?.product ?? null;
+	return { product: found, generic };
+}
 
 /**
  * Stores receipt lines as price observations (or snapshots), creating catalog
@@ -191,6 +233,19 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byName.id, productName: byName.name });
 		}
 		let product = byBarcode ?? byName;
+		// The receipt's language, or the user's when the client did not say it.
+		const receiptLocale = args.language ?? (fallbackLocale ??= userProductLocale(tx, userId));
+		let generic: Record<ProductNameLocale, string> | null = null;
+		if (!product && !line.barcode && !args.deletedProductNames?.has(normalizeShoppingProductName(line.name))) {
+			// The dictionary only for a scanned receipt whose language is known; a name
+			// typed by hand stays the product's name as it is.
+			const found = findProductForReceiptName(catalog, line.name, args.language ? receiptLocale : null);
+			generic = found.generic;
+			if (found.product) {
+				product = found.product;
+				if (addReceiptName(tx, userId, found.product, receiptLocale, line.name, createdAt)) catalog.push(...entriesFor(found.product, [{ name: line.name }]));
+			}
+		}
 		if (!product && !line.barcode && args.deletedProductNames?.has(normalizeShoppingProductName(line.name))) {
 			tx.insert(shoppingReceiptItemSnapshots).values({
 				id: generateId(16), userId, receiptId, productName: line.name, storeName,
@@ -201,14 +256,22 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 		if (!product) {
 			const productId = generateId(16);
 			fallbackLocale ??= userProductLocale(tx, userId);
+			// A generic name (dictionary, else the AI engine's) becomes the product's name in
+			// the receipt's language; the printed name stays as a receipt name for matching.
+			const names = generic ?? line.names ?? null;
+			const baseName = names?.[receiptLocale] ?? null;
+			const name = baseName ?? line.name;
 			tx.insert(shoppingProducts).values({
-				id: productId, userId, name: line.name, nameLocale: detectProductNameLocale(line.name, fallbackLocale),
+				id: productId, userId, name, nameLocale: baseName ? receiptLocale : detectProductNameLocale(line.name, fallbackLocale),
 				brand: line.brand, barcode: null, unit: line.unit, createdAt, updatedAt: createdAt
 			}).run();
 			if (line.barcode) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId, productId, barcode: line.barcode, createdAt }).run();
 			product = tx.select().from(shoppingProducts).where(eq(shoppingProducts.id, productId)).get() as Product;
-			syncAutomaticNames(tx, userId, product, { rows: [], entries: catalog, now: createdAt });
-			catalog.push(...entriesFor(product, tx.select().from(shoppingProductNames).where(and(eq(shoppingProductNames.productId, productId), eq(shoppingProductNames.userId, userId))).all()));
+			if (generic) syncAutomaticNames(tx, userId, product, { rows: [], entries: catalog, now: createdAt });
+			else if (line.names) addEngineNames(tx, userId, product, line.names, createdAt);
+			else syncAutomaticNames(tx, userId, product, { rows: [], entries: catalog, now: createdAt });
+			if (baseName) addReceiptName(tx, userId, product, receiptLocale, line.name, createdAt);
+			catalog.push(...entriesFor(product!, tx.select().from(shoppingProductNames).where(and(eq(shoppingProductNames.productId, productId), eq(shoppingProductNames.userId, userId))).all()));
 		}
 		tx.insert(shoppingPriceObservations).values({
 			id: generateId(16), userId, productId: product.id, receiptId,

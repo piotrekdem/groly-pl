@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { shoppingProductNames, shoppingProducts } from '#lib/db/schema';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { shoppingError } from '#lib/shoppingErrors';
 import { catalogEntries, findNameConflict, isProductNameLocale, namesByProduct, setManualName, syncAutomaticNames, toNameDtos } from '#lib/server/shoppingProductNames';
 
@@ -57,7 +57,8 @@ export const DELETE: RequestHandler = async (event) => {
 	const locale = body.locale;
 	db.transaction(tx => {
 		tx.delete(shoppingProductNames).where(and(
-			eq(shoppingProductNames.productId, productId), eq(shoppingProductNames.userId, user!.id), eq(shoppingProductNames.locale, locale)
+			eq(shoppingProductNames.productId, productId), eq(shoppingProductNames.userId, user!.id), eq(shoppingProductNames.locale, locale),
+			ne(shoppingProductNames.source, 'receipt')
 		)).run();
 		syncAutomaticNames(tx, user!.id, product);
 	});

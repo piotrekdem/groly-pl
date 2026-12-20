@@ -1,5 +1,6 @@
 import type { ChecklistSection } from '#lib/checklists';
 import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
 
 export const users = sqliteTable('users', {
 	id: text('id').primaryKey(),
@@ -767,13 +768,18 @@ export const shoppingProductNames = sqliteTable('shopping_product_names', {
 	locale: text('locale', { enum: ['pl', 'fr', 'en', 'de'] }).notNull(),
 	name: text('name').notNull(),
 	normalizedName: text('normalized_name').notNull(),
-	/** 'auto': local dictionary translation, rewritten on base-name edits; 'manual': kept. */
-	source: text('source', { enum: ['auto', 'manual'] }).notNull(),
+	/**
+	 * 'auto': local dictionary or AI translation, rewritten on base-name edits; 'manual': kept;
+	 * 'receipt': a name printed on a receipt ("TOMATE GRAPPE"), only for matching later scans,
+	 * never shown as the product's name (several per language are allowed).
+	 */
+	source: text('source', { enum: ['auto', 'manual', 'receipt'] }).notNull(),
 	dictionaryVersion: integer('dictionary_version').notNull().default(0),
 	createdAt: integer('created_at').notNull(),
 	updatedAt: integer('updated_at').notNull()
 }, (t) => [
-	uniqueIndex('shopping_product_names_product_locale_unique').on(t.productId, t.locale),
+	uniqueIndex('shopping_product_names_product_locale_unique').on(t.productId, t.locale).where(sql`source <> 'receipt'`),
+	uniqueIndex('shopping_product_names_receipt_alias_unique').on(t.productId, t.locale, t.normalizedName).where(sql`source = 'receipt'`),
 	index('shopping_product_names_user_normalized_idx').on(t.userId, t.normalizedName),
 	index('shopping_product_names_user_product_idx').on(t.userId, t.productId)
 ]);

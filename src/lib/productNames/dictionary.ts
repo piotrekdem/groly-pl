@@ -5,7 +5,7 @@
 export const PRODUCT_NAME_LOCALES = ['pl', 'fr', 'en', 'de'] as const;
 export type ProductNameLocale = typeof PRODUCT_NAME_LOCALES[number];
 
-export const DICTIONARY_VERSION = 1;
+export const DICTIONARY_VERSION = 2;
 
 /**
  * Nouns and fixed phrases: `pl | fr | en | de`. In each language the first form is
@@ -108,6 +108,7 @@ pieczarki:p, pieczarka | champignons:mp, champignon | mushrooms, mushroom | Cham
 cukinia:f | courgette:f | courgette, zucchini | Zucchini:f
 bakłażan:m | aubergine:f | aubergine, eggplant | Aubergine:f
 kukurydza:f | maïs:m | sweetcorn, corn | Mais:m
+aromat waniliowy:m, aromat wanilii | arôme vanille:m, arôme de vanille | vanilla flavouring, vanilla flavoring | Vanillearoma:n
 groszek:m | petits pois:mp | peas | Erbsen:p
 fasola:f | haricots:mp | beans | Bohnen:p
 ciecierzyca:f | pois chiches:mp | chickpeas | Kichererbsen:p

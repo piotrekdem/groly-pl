@@ -42,6 +42,8 @@ export type EditableLine = {
 	unconfirmed?: boolean;
 	/** Why the amount is marked red: see ParsedReceiptItem.unconfirmedReason. */
 	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
+	/** Generic names from the AI engine; sent with the line while its read name is kept. */
+	names?: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>>;
 	/**
 	 * The line as read, to tell user edits apart and to keep the printed line amount
 	 * exact while quantity and unit price are unchanged (gross null: amount not read).
@@ -72,6 +74,8 @@ export type EditableReceipt = {
 	dateGuessed?: boolean;
 	/** The time was not read: 12:00 was filled in (not compared with saved receipts). */
 	timeGuessed?: boolean;
+	/** Language the receipt is printed in: names read from it are remembered in it. */
+	language?: 'pl' | 'fr' | 'en' | 'de' | null;
 };
 
 const decimal = (value: number) => String(value).replace('.', ',');
@@ -131,6 +135,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 		storeName: draft.storeName ?? (link?.kind === 'store_link' ? link.storeChain ?? '' : ''),
 		date, time,
 		dateGuessed: !purchasedAt,
+		...(draft.language ? { language: draft.language } : {}),
 		timeGuessed: !(purchasedAt && purchasedAt.length > 10),
 		receiptNumber: draft.receiptNumber ?? (fiscal?.kind === 'pl_fiscal' ? fiscal.receiptNumber ?? '' : ''),
 		detectedCurrency,
@@ -160,6 +165,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			box: item.box ?? null,
 			suggestion: item.suggestion ?? null,
 			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true, unconfirmedReason: item.unconfirmedReason ?? 'unseen' } : {}),
+			...(item.names && Object.keys(item.names).length ? { names: item.names } : {}),
 			read: { name: item.name, quantity, unitPrice, discount, gross: item.priceMissing ? null : item.grossPrice }
 			};
 		})
@@ -289,6 +295,7 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 		receiptNumber: receipt.receiptNumber.trim().slice(0, 64) || null,
 		purchasedAt,
 		currency: receipt.currency,
+		...(receipt.language ? { language: receipt.language } : {}),
 		// A layout is learnt only from a receipt whose lines add up to its total.
 		...(receipt.layout && receipt.total !== null && !totalDiffers(receipt) ? { layout: receipt.layout } : {}),
 		items: receipt.lines.map(line => ({
@@ -299,7 +306,9 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 			discount: roundMoney(line.discount.trim() ? parseDecimal(line.discount)! : 0),
 			unit: line.unit,
 			barcode: line.barcode,
-			...(line.productId !== NEW_PRODUCT ? { productId: line.productId } : {})
+			...(line.productId !== NEW_PRODUCT ? { productId: line.productId } : {}),
+			// The engine's generic names describe the name it read, not one typed over it.
+			...(line.names && line.productId === NEW_PRODUCT && (!line.read || line.read.name === line.name) ? { names: line.names } : {})
 		}))
 	};
 }

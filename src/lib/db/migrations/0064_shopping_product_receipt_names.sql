@@ -1,0 +1,3 @@
+DROP INDEX `shopping_product_names_product_locale_unique`;--> statement-breakpoint
+CREATE UNIQUE INDEX `shopping_product_names_receipt_alias_unique` ON `shopping_product_names` (`product_id`,`locale`,`normalized_name`) WHERE source = 'receipt';--> statement-breakpoint
+CREATE UNIQUE INDEX `shopping_product_names_product_locale_unique` ON `shopping_product_names` (`product_id`,`locale`) WHERE source <> 'receipt';

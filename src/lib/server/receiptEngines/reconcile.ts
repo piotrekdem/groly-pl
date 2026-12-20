@@ -116,6 +116,7 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 			lowConfidence,
 			code: entry.code,
 			arithmetic,
+			...(entry.names ? { names: entry.names } : {}),
 			...(unconfirmedReason ? { unconfirmed: true, unconfirmedReason } : {})
 		};
 	});

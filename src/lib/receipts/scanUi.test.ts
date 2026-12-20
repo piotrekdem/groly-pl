@@ -254,6 +254,17 @@ describe('scan preview', () => {
 		expect(receiptNumberKey(null)).toBe('');
 	});
 
+	it('sends the engine names and the receipt language while the read name is kept', () => {
+		const withNames: ScanResponse = { ...scan, draft: { ...scan.draft, items: scan.draft.items.map((item, index) => index === 1 ? { ...item, names: { pl: 'Ziemniaki', fr: 'Pommes de terre' } } : item) } };
+		const receipt = editableFromScan(withNames, [], 'EUR');
+		const body = savePayload(receipt, newClientRequestId())!;
+		expect(body.language).toBe('pl');
+		expect(body.items[1].names).toEqual({ pl: 'Ziemniaki', fr: 'Pommes de terre' });
+		// A name typed over the read one drops them.
+		receipt.lines[1].name = 'Bataty';
+		expect(savePayload(receipt, newClientRequestId())!.items[1].names).toBeUndefined();
+	});
+
 	it('marks a PDF e-receipt as source pdf and sends its number', () => {
 		const receipt = editableFromScan({ ...scan, input: 'pdf' }, [], 'EUR');
 		expect(receipt.source).toBe('pdf');

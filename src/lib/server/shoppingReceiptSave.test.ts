@@ -219,3 +219,55 @@ describe('receipt number', () => {
 		expect(row().n).toBeNull();
 	});
 });
+
+describe('product names read from receipts', () => {
+	type HubProduct = { id: string; name: string; nameLocale: string | null; names: Array<{ locale: string; name: string; source: string }> };
+	const products = async (): Promise<HubProduct[]> => (await hub()).products;
+	const printed = (id: string) => (sqlite.prepare("SELECT name FROM shopping_product_names WHERE product_id = ? AND source = 'receipt' ORDER BY name").all(id) as Array<{ name: string }>).map(row => row.name);
+
+	it('links a receipt name to the generic product of the local dictionary and remembers the printed name', async () => {
+		await createReceipt({ language: 'fr', items: [{ name: 'TOMATE GRAPPE', price: 2.99 }, { name: 'POIVRON TRICOLORE FLOWPACK', price: 2.49 }] });
+		let list = await products();
+		const tomato = list.find(product => product.name === 'Tomates')!;
+		expect(tomato).toMatchObject({ nameLocale: 'fr' });
+		// The catalog shows the product in the app language (automatic names), never the printed name.
+		expect(tomato.names.map(row => [row.locale, row.name])).toEqual([['pl', 'Pomidory'], ['en', 'Tomatoes'], ['de', 'Tomaten']]);
+		expect(printed(tomato.id)).toEqual(['TOMATE GRAPPE']);
+		expect(list.find(product => product.name === 'Poivron')).toBeTruthy();
+
+		// The next receipt of another tomato goes to the same product.
+		await createReceipt({ language: 'fr', items: [{ name: 'TOMATE GRAPPE', price: 3.1 }, { name: 'TOMATES CERISES 250G', price: 1.99 }] });
+		list = await products();
+		expect(list.filter(product => /tomat/iu.test(product.name))).toHaveLength(1);
+		expect(printed(tomato.id)).toEqual(['TOMATE GRAPPE', 'TOMATES CERISES 250G']);
+	});
+
+	it('links a French receipt name to an existing Polish product (Pieczarki) as an alias', async () => {
+		await createReceipt({ items: [{ name: 'Pieczarki', price: 6 }] });
+		const mushrooms = await productId(session, 'Pieczarki');
+		await createReceipt({ language: 'fr', items: [{ name: 'CHAMPIGNON DE PARIS', price: 1.89 }, { name: 'MAIS JEUNES GRAINS 1/2', price: 1.57 }] });
+		const list = await products();
+		expect(list.filter(product => product.name === 'Pieczarki')).toHaveLength(1);
+		expect(printed(mushrooms)).toEqual(['CHAMPIGNON DE PARIS']);
+		expect(list.find(product => product.name === 'Maïs')).toBeTruthy();
+		// Another user's catalog is untouched.
+		expect((await (await hubRoute.GET(event(bob, 'GET'))).json()).products).toEqual([]);
+	});
+
+	it('names an unknown product with the generic names the AI engine gave, keeping the printed name for matching', async () => {
+		await createReceipt({ language: 'fr', items: [{ name: 'BRIOCH TRESS PUR BEUR', price: 3.2, names: { pl: 'Chałka maślana', fr: 'Brioche tressée', en: 'Plaited brioche', de: 'Hefezopf' } }] });
+		const [brioche] = await products();
+		expect(brioche).toMatchObject({ name: 'Brioche tressée', nameLocale: 'fr' });
+		expect(brioche.names.map(row => [row.locale, row.name, row.source])).toEqual([['pl', 'Chałka maślana', 'auto'], ['en', 'Plaited brioche', 'auto'], ['de', 'Hefezopf', 'auto']]);
+		expect(printed(brioche.id)).toEqual(['BRIOCH TRESS PUR BEUR']);
+		await createReceipt({ language: 'fr', items: [{ name: 'BRIOCH TRESS PUR BEUR', price: 3.3 }] });
+		expect(await products()).toHaveLength(1);
+		expect((await json(await createReceipt({ items: [{ name: 'X', price: 1, names: { pl: 'x'.repeat(121) } }] })))).toMatchObject({ status: 400, field: 'names' });
+		expect((await json(await createReceipt({ language: 'nl', items: [{ name: 'X', price: 1 }] })))).toMatchObject({ status: 400, field: 'language' });
+	});
+
+	it('keeps names typed by hand as they are when no receipt language is sent', async () => {
+		await createReceipt({ items: [{ name: 'Tomate grappe', price: 2 }] });
+		expect((await products()).map(product => product.name)).toEqual(['Tomate grappe']);
+	});
+});

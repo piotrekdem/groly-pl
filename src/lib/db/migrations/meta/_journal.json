@@ -449,6 +449,13 @@
       "when": 1797773047166,
       "tag": "0063_receipt_engine_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1797789227106,
+      "tag": "0064_shopping_product_receipt_names",
+      "breakpoints": true
     }
   ]
 }

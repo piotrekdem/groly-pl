@@ -159,3 +159,29 @@ export function automaticProductNames(name: string, from: ProductNameLocale): Pa
 	}
 	return result;
 }
+
+/**
+ * The generic product a receipt name stands for, from the local dictionary, in all
+ * four languages ("TOMATE GRAPPE" → Pomidory / Tomates / Tomatoes / Tomaten). The
+ * head noun is looked for where product labels put it: at the start of a PL or FR
+ * name ("CHAMPIGNON DE PARIS", "MAIS JEUNES GRAINS"), at the end of an EN or DE one
+ * ("WHOLE MILK", "BIO VOLLMILCH"); the longest known phrase wins. The receipt's own
+ * language is tried first, then the others. Null when no head noun is known.
+ */
+export function genericProductNames(name: string, preferred: ProductNameLocale): Record<ProductNameLocale, string> | null {
+	const tokens = name.trim().split(/\s+/u).map(token => normalizeProductText(token)).filter(Boolean);
+	if (!tokens.length) return null;
+	const order = [preferred, ...PRODUCT_NAME_LOCALES.filter(locale => locale !== preferred)];
+	for (const locale of order) {
+		const atStart = locale === 'pl' || locale === 'fr';
+		for (let length = Math.min(maxWords[locale], tokens.length); length >= 1; length--) {
+			const words = atStart ? tokens.slice(0, length) : tokens.slice(tokens.length - length);
+			const entry = index[locale].get(words.join(' '));
+			if (entry?.kind !== 'noun') continue;
+			const result = {} as Record<ProductNameLocale, string>;
+			for (const target of PRODUCT_NAME_LOCALES) result[target] = entry.text[target].charAt(0).toLocaleUpperCase(target) + entry.text[target].slice(1);
+			return result;
+		}
+	}
+	return null;
+}
