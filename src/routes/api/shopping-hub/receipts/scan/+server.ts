@@ -4,8 +4,6 @@ import { db } from '#lib/db';
 import { shoppingError } from '#lib/shoppingErrors';
 import { OCR_FOR_LANGUAGE, OCR_LIMITS, OcrError, ocrLanguagesFor, receiptLinesOf, recognizeImage, type OcrResult } from '#lib/server/ocrEngine';
 import { userProductLocale } from '#lib/server/shoppingProductNames';
-import { extractBarcode, matchReceiptItems, receiptNameDictionary } from '#lib/server/receiptMatching';
-import { suggestName } from '#lib/receipts/nameDictionary';
 import { priceColumnOf, receiptLayout, type ReceiptTemplate } from '#lib/receipts/strategies';
 import { findStoreTemplate, templateKey, type StoreLayout } from '#lib/server/receiptTemplates';
 import { parseReceiptText, type ReceiptWord } from '#lib/receipts/index';
@@ -13,7 +11,12 @@ import { STRIP_WHITELIST, applyStripReread, needsStripReread } from '#lib/receip
 import { PDF_LIMITS, PdfTextError, extractPdfText } from '#lib/server/pdfText';
 import { receiptFileKind } from '#lib/receipts/fileKind';
 import { MAX_SHARED_TEXT, sharedReceiptLines } from '#lib/shareTarget';
-import { receiptIdentifiers } from '#lib/receipts/qr';
+import { scanDraft, type ScanLine } from '#lib/server/receiptScanDraft';
+import { secretBox } from '#lib/server/secretBox';
+import { readEngineSettings } from '#lib/server/receiptEngines/settings';
+import { imageOf, planEngine, readWithEngine } from '#lib/server/receiptEngines/orchestrator';
+import { startJob } from '#lib/server/receiptEngines/jobs';
+import '#lib/server/receiptEngines/engines';
 import { EMAIL_LIMITS, EmailReceiptError, extractEmailReceipt } from '#lib/server/emailReceipt';
 
 // Multipart overhead allowed on top of the image itself.
@@ -27,17 +30,6 @@ const MAX_UPLOAD_BYTES = Math.max(OCR_LIMITS.maxImageBytes, PDF_LIMITS.maxPdfByt
 
 type ScanInput = 'pdf' | 'image' | 'email' | 'html' | 'text';
 const LIMIT: Record<Exclude<ScanInput, 'text'>, number> = { pdf: PDF_LIMITS.maxPdfBytes, image: OCR_LIMITS.maxImageBytes, email: EMAIL_LIMITS.maxBytes, html: EMAIL_LIMITS.maxBytes };
-
-type ScanLine = { text: string; confidence: number; height?: number | null; words?: ReceiptWord[] };
-
-/** Rows of an item on the photo (pixels): from the top of its highest word to the bottom of its lowest. */
-function itemBox(lines: ScanLine[], indexes: number[]): { top: number; height: number } | null {
-	const words = indexes.flatMap(index => lines[index]?.words ?? []);
-	if (!words.length) return null;
-	const top = Math.min(...words.map(word => word.top));
-	const bottom = Math.max(...words.map(word => word.top + word.height));
-	return { top, height: bottom - top };
-}
 
 /**
  * POST multipart/form-data { image: File, country?: ISO country code such as 'PL', 'FR', 'DE', 'GB' }.
@@ -139,34 +131,20 @@ export const POST: RequestHandler = async (event) => {
 			ocr = { languages: result.languages, durationMs: result.durationMs, ...(reread !== undefined ? { reread } : {}) };
 			layout = storeKey && draft.strategy ? { storeKey, ...receiptLayout(lines, draft.strategy), ...(template ? { fromTemplate: true } : {}) } : null;
 		}
-		// Transaction, register and terminal numbers identify the receipt, not a product.
-		// The receipt number is a hint against saving it twice, never a product EAN.
-		const receiptIds = receiptIdentifiers(lines);
-		const receiptDigits = draft.receiptNumber?.replace(/\D/gu, '');
-		if (receiptDigits && receiptDigits.length >= 8) receiptIds.add(receiptDigits);
-		const items = draft.items.map(item => {
-			const { name, barcode } = extractBarcode(item.name, receiptIds);
-			// An EAN printed on its own line of a table receipt ("3410532200668 479,90").
-			const coded = barcode ?? (item.code ? extractBarcode(item.code, receiptIds).barcode : null);
-			return { ...item, name, barcode: coded };
-		});
-		const matches = matchReceiptItems(db, user!.id, items);
-		// A name to check (photo read with doubt) gets the nearest name the user already knows, as a suggestion.
-		const doubtful = input === 'image' && items.some(item => item.lowConfidence);
-		const dictionary = doubtful ? receiptNameDictionary(db, user!.id, draft.storeName) : [];
+		// A photo may be read once more by the engine the admin chose, as a job the
+		// browser asks for (only when it said it will ask: `poll=1`).
+		let job: { id: string; engine: string } | null = null;
+		if (input === 'image' && form.get('poll') === '1') job = startEngineJob(user!.id, bytes, draft, lines);
 		return Response.json({
-			draft: { ...draft, items: items.map((item, index) => ({
-				...item, match: matches[index],
-				...(input === 'image' ? { box: itemBox(lines, item.lines) } : {}),
-				...(item.lowConfidence && dictionary.length ? { suggestion: suggestName(item.name, dictionary) } : {})
-			})) },
+			draft: scanDraft(db, user!.id, draft, lines, input === 'image'),
 			// Text and confidence only: word boxes stay on the server.
 			lines: lines.map(line => ({ text: line.text, confidence: line.confidence })),
 			input,
 			...(ocr ? { ocr } : {}),
 			...(layout ? { layout } : {}),
 			...(pdf ? { pdf } : {}),
-			...(email ? { email } : {})
+			...(email ? { email } : {}),
+			...(job ? { job } : {})
 		});
 	} catch (failure) {
 		if (failure instanceof OcrError) {
@@ -186,3 +164,18 @@ export const POST: RequestHandler = async (event) => {
 		throw failure;
 	}
 };
+
+/** Starts the extra engine reading of a photo when the settings call for one. */
+function startEngineJob(userId: string, bytes: Uint8Array, ocr: ReturnType<typeof parseReceiptText>, lines: ScanLine[]): { id: string; engine: string } | null {
+	const plan = planEngine(db, userId, readEngineSettings(db), secretBox(), ocr);
+	if (!plan.run) return null;
+	const { engine } = plan;
+	const hints = { country: ocr.country, language: ocr.language, currency: ocr.currency };
+	const id = startJob(userId, engine.id, async signal => {
+		const reading = await readWithEngine(db, userId, engine, imageOf(bytes), hints, ocr, lines, signal);
+		if (!reading.ok) return { status: 'fallback', reason: reading.reason };
+		if (!reading.better) return { status: 'fallback', reason: 'not_better' };
+		return { status: 'done', draft: scanDraft(db, userId, reading.draft, lines, true) };
+	});
+	return id ? { id, engine: engine.id } : null;
+}

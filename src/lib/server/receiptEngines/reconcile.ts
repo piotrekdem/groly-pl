@@ -1,0 +1,89 @@
+// An engine reading checked against what the built-in OCR saw on the same photo.
+// A model can be confidently wrong; OCR rarely invents a number that is not printed.
+// The result has the shape of the built-in parser's draft, so the preview, the
+// save gate and the row statuses work the same for every engine.
+import { roundMoney } from '#lib/shoppingMoney';
+import { finishReceipt, type ParsedReceipt, type ParsedReceiptItem, type ReceiptTextLine } from '#lib/receipts/index';
+import type { ReceiptExtraction } from './schema';
+
+const cents = (value: number) => Math.round(value * 100);
+
+/** Every amount printed on the photo, as the OCR read it (in cents). */
+export function ocrAmounts(lines: Array<Pick<ReceiptTextLine, 'text'>>): Set<number> {
+	const amounts = new Set<number>();
+	for (const line of lines) {
+		for (const match of line.text.matchAll(/(?<![\d.,])-?\d{1,6}[.,]\d{2}(?![\d])/gu)) {
+			amounts.add(Math.abs(cents(Number(match[0].replace(',', '.')))));
+		}
+	}
+	return amounts;
+}
+
+/** The reading adds up: items, a total that matches them, the printed count, no empty amount. */
+export function readingComplete(draft: ParsedReceipt): boolean {
+	return draft.items.length > 0 && draft.total !== null && !draft.items.some(item => item.priceMissing)
+		&& !draft.warnings.some(warning => warning.code === 'total_mismatch' || warning.code === 'item_count_mismatch' || warning.code === 'total_missing');
+}
+
+/** The engine reading replaces the built-in one unless only the built-in one adds up. */
+export function preferEngine(ocr: ParsedReceipt, engine: ParsedReceipt): boolean {
+	return readingComplete(engine) || !readingComplete(ocr);
+}
+
+/**
+ * The engine's items with row statuses: an amount confirmed by the photo or by
+ * quantity x unit price = amount is green, one seen by the engine only is yellow,
+ * a line whose own arithmetic fails is yellow with the check marked failed. Each
+ * item takes the photo rows of the OCR item with the same amount, for the picture
+ * of the row in the preview.
+ */
+export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedReceipt, lines: ReceiptTextLine[]): ParsedReceipt {
+	const seen = ocrAmounts(lines);
+	const unused = [...ocr.items];
+	const items: ParsedReceiptItem[] = extraction.items.map(entry => {
+		let arithmetic: ParsedReceiptItem['arithmetic'] = null;
+		if (entry.unitPrice !== null && entry.quantity > 0) {
+			arithmetic = Math.abs(roundMoney(entry.quantity * entry.unitPrice) - entry.amount) < 0.015 ? 'ok' : 'failed';
+		}
+		const onPhoto = seen.has(Math.abs(cents(entry.amount)));
+		const twin = unused.findIndex(item => cents(item.grossPrice) === cents(entry.amount));
+		const source = twin >= 0 ? unused.splice(twin, 1)[0] : null;
+		const lowConfidence = arithmetic === 'failed' || (!onPhoto && arithmetic !== 'ok') || (entry.confidence !== null && entry.confidence < 60);
+		return {
+			name: entry.name,
+			quantity: entry.quantity,
+			unit: entry.unit,
+			unitPrice: entry.unitPrice,
+			grossPrice: entry.amount,
+			discount: entry.discount,
+			price: roundMoney(entry.amount - entry.discount),
+			vatCode: entry.vat,
+			confidence: entry.confidence,
+			lines: source ? [...source.lines] : [],
+			lowConfidence,
+			code: entry.code,
+			arithmetic
+		};
+	});
+	// The total the photo confirms wins; otherwise the engine's, then the OCR's.
+	const engineTotal = extraction.total;
+	const total = engineTotal !== null && (seen.has(Math.abs(cents(engineTotal))) || ocr.total === null) ? engineTotal : ocr.total ?? engineTotal;
+	// A date with a time beats the same date without one.
+	const purchasedAt = extraction.purchasedAt && !(extraction.purchasedAt.length === 10 && ocr.purchasedAt?.startsWith(extraction.purchasedAt))
+		? extraction.purchasedAt : ocr.purchasedAt ?? extraction.purchasedAt;
+	return finishReceipt({
+		country: ocr.country,
+		language: ocr.language,
+		currency: extraction.currency ?? ocr.currency,
+		// A known chain read by the parser is more reliable than a free-text name.
+		storeName: ocr.storeChain ? ocr.storeName : extraction.storeName ?? ocr.storeName,
+		storeChain: ocr.storeChain,
+		purchasedAt,
+		receiptNumber: ocr.receiptNumber,
+		items,
+		total,
+		deposit: ocr.deposit ?? 0,
+		strategy: ocr.strategy,
+		printedCount: ocr.printedCount ?? (extraction.itemCount ? { kind: 'articles', value: extraction.itemCount } : null)
+	}, lines);
+}

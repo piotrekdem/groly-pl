@@ -2,7 +2,7 @@
 	// Receipt scanning on /zakupy-ceny: photo -> local preparation and QR reading in the
 	// browser -> local OCR on the app server -> editable preview -> one idempotent save.
 	// A PDF e-receipt skips the photo steps: the server reads its text layer locally.
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import {
 		t, currentLang, shoppingScanCurrencyOther, shoppingScanGateCount, shoppingScanGateTotal, shoppingScanItemsTotal, shoppingScanPaid, shoppingScanPrintedTotal, shoppingScanSimilar, shoppingScanSuggest, shoppingScanDeposit,
 		shoppingBatchProgress, shoppingBatchReport, shoppingBatchImportedItems, shoppingBatchTooMany
@@ -57,6 +57,13 @@
 	let stopRequested = false;
 	// The batch entry whose draft is open in the preview.
 	let reviewingKey = $state<string | null>(null);
+	// A second, more accurate reading by the engine the admin chose (single scans only):
+	// asked for every 2 s, it replaces an untouched preview or is offered after edits.
+	let engineState = $state<'idle' | 'reading' | 'ready' | 'applied' | 'fallback'>('idle');
+	let engineReceipt = $state<EditableReceipt | null>(null);
+	let engineTimer: ReturnType<typeof setTimeout> | null = null;
+	let engineToken = 0;
+	let pristine = '';
 
 	const messages = t as unknown as Record<string, string>;
 	const money = (value: number, currency: string) => formatMoney(value, currency, currentLang());
@@ -78,6 +85,7 @@
 	const viaLabel = (via: string | null) => via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
+	onDestroy(() => { engineToken++; if (engineTimer) clearTimeout(engineTimer); });
 
 	onMount(async () => {
 		try {
@@ -122,7 +130,7 @@
 		else if (shared.text) void scanText(shared.text);
 	});
 
-	type ReadResult = { ok: true; receipt: EditableReceipt; qr: PreparedReceiptImage['qr']; photo?: Blob } | { ok: false; error: string };
+	type ReadResult = { ok: true; receipt: EditableReceipt; qr: PreparedReceiptImage['qr']; photo?: Blob; job?: string | null } | { ok: false; error: string };
 
 	/** Receipt text shared from another app: read as lines on the server, addresses dropped. */
 	async function scanText(text: string) {
@@ -144,6 +152,7 @@
 			phase = 'idle';
 			return;
 		}
+		stopEngine();
 		receipt = result.receipt;
 		qrFound = result.qr.length > 0;
 		photo = result.photo ?? null;
@@ -153,6 +162,48 @@
 		showProblems = false;
 		confirmGate = false;
 		phase = 'preview';
+		if (result.job) watchEngine(result.job, result.qr);
+	}
+
+	function stopEngine() {
+		engineToken++;
+		if (engineTimer) clearTimeout(engineTimer);
+		engineTimer = null;
+		engineState = 'idle';
+		engineReceipt = null;
+	}
+
+	/** Asks for the engine job every 2 s until it is done, failed, or the preview closed. */
+	function watchEngine(job: string, qr: PreparedReceiptImage['qr']) {
+		const token = engineToken;
+		pristine = JSON.stringify($state.snapshot(receipt));
+		engineState = 'reading';
+		const ask = async () => {
+			let body: { status?: string; draft?: ScanResponse['draft'] } | null = null;
+			try {
+				const response = await fetch(`/api/shopping-hub/receipts/scan/jobs/${encodeURIComponent(job)}`);
+				body = response.ok ? await response.json() : { status: 'fallback' };
+			} catch { body = null; }
+			if (token !== engineToken || !receipt) return;
+			if (!body || body.status === 'running') { engineTimer = setTimeout(ask, 2000); return; }
+			if (body.status !== 'done' || !body.draft) { engineState = 'fallback'; return; }
+			const next = editableFromScan({ draft: body.draft, input: 'image' }, qr, fallbackCurrency);
+			next.layout = receipt.layout ?? null;
+			if (JSON.stringify($state.snapshot(receipt)) === pristine) applyEngine(next);
+			else { engineReceipt = next; engineState = 'ready'; }
+		};
+		engineTimer = setTimeout(ask, 2000);
+	}
+
+	function applyEngine(next = engineReceipt) {
+		if (!next) return;
+		receipt = next;
+		engineReceipt = null;
+		crops = {};
+		cropping = new Set();
+		showProblems = false;
+		confirmGate = false;
+		engineState = 'applied';
 	}
 
 	/** One file to a draft: local photo preparation and QR reading, then the server reads it. */
@@ -179,6 +230,8 @@
 		const link = prepared.qr.find(code => code.kind === 'store_link');
 		const country = fiscal ? 'PL' : link?.kind === 'store_link' ? link.country : null;
 		if (country) form.set('country', country);
+		// Only an open preview asks for a more accurate reading; a multi-file import does not wait.
+		if (keepPhoto && !pdf) form.set('poll', '1');
 		const result = await requestScan(form, prepared.qr);
 		return result.ok && keepPhoto && !pdf ? { ...result, photo: prepared.blob } : result;
 	}
@@ -188,7 +241,7 @@
 			const response = await fetch('/api/shopping-hub/receipts/scan', { method: 'POST', body: form });
 			const body = await response.json().catch(() => null);
 			if (!response.ok) return { ok: false, error: shoppingErrorText(body, messages) };
-			return { ok: true, receipt: editableFromScan(body as ScanResponse, qr, fallbackCurrency), qr };
+			return { ok: true, receipt: editableFromScan(body as ScanResponse, qr, fallbackCurrency), qr, job: typeof body?.job?.id === 'string' ? body.job.id : null };
 		} catch {
 			return { ok: false, error: t.shopping_error_generic };
 		}
@@ -258,6 +311,7 @@
 	});
 
 	function discard() {
+		stopEngine();
 		photo = null;
 		receipt = null;
 		reviewingKey = null;
@@ -291,6 +345,7 @@
 			phase = 'preview';
 			return;
 		}
+		stopEngine();
 		receipt = null;
 		photo = null;
 		phase = 'idle';
@@ -349,6 +404,17 @@
 			<h2 id="scan-preview-title" class="font-semibold">{t.shopping_scan_preview_title}</h2>
 			<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_scan_preview_hint}</p>
 			{#if qrFound}<p class="mt-1 text-xs" style="color: var(--color-primary)">{t.shopping_scan_qr_found}</p>{/if}
+			{#if engineState !== 'idle'}
+				<div class="mt-1 text-xs" role="status" aria-live="polite" data-testid="scan-engine" data-state={engineState}>
+					{#if engineState === 'reading'}<p style="color: var(--color-primary)">{t.shopping_scan_engine_reading}</p>
+					{:else if engineState === 'applied'}<p style="color: var(--color-primary)">{t.shopping_scan_engine_applied}</p>
+					{:else if engineState === 'fallback'}<p style="color: var(--color-on-surface-variant)">{t.shopping_scan_engine_fallback}</p>
+					{:else if engineState === 'ready'}
+						<p>{t.shopping_scan_engine_ready}</p>
+						<button type="button" class="mt-1 rounded-lg px-2 py-1 font-semibold" style="color: var(--color-primary)" onclick={() => applyEngine()}>{t.shopping_scan_engine_apply}</button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 		{#if gate}
 			<div class="scan-gate rounded-xl p-3 text-sm" role="status" data-testid="scan-gate">
