@@ -248,11 +248,17 @@ export function countDiffers(receipt: EditableReceipt): boolean {
  * printed count against the lines. null when it adds up (or prints neither), and
  * then it can be saved with one click; otherwise only after a second confirmation.
  */
-export type SaveGate = { totalDifference: number | null; printedCount: number | null; lines: number };
+/**
+ * `read` is what the gate compared with the printed count: the pieces of all lines
+ * for an articles count ("Total 20 articles"), the number of lines otherwise.
+ */
+export type SaveGate = { totalDifference: number | null; printedCount: number | null; read: number };
 export function saveGate(receipt: EditableReceipt): SaveGate | null {
 	const total = totalDiffers(receipt) ? roundMoney(receipt.total! - editableTotal(receipt) - (receipt.deposit ?? 0)) : null;
 	const count = countDiffers(receipt) ? receipt.printedCount!.value : null;
-	return total === null && count === null ? null : { totalDifference: total, printedCount: count, lines: receipt.lines.length };
+	if (total === null && count === null) return null;
+	const { lines, pieces } = editableCount(receipt);
+	return { totalDifference: total, printedCount: count, read: receipt.printedCount?.kind === 'articles' ? pieces : lines };
 }
 
 /** Lines and pieces of the preview (a weighed line counts as one piece), as the printed count does. */

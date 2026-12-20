@@ -33,7 +33,7 @@ describe('editing a line of the scan preview', () => {
 		tomato.lowConfidence = true;
 		expect(lineStatus(tomato)).toBe('check');
 		expect(editableTotal(receipt)).toBe(2.44);
-		expect(saveGate(receipt)).toEqual({ totalDifference: 3.02, printedCount: 4, lines: 2 });
+		expect(saveGate(receipt)).toEqual({ totalDifference: 3.02, printedCount: 4, read: 2 });
 
 		tomato.quantity = '3';
 		expect(lineGross(tomato)).toBe(3.72);

@@ -43,6 +43,91 @@ function contentName(content: string | undefined): string | null {
 	return /\p{L}/u.test(name) ? name : null;
 }
 
+type MappedItem = {
+	name: string | null; code: string | null; quantity: number; unit: 'kg' | null; unitPrice: number | null;
+	amount: number | null; discount: number; vat: null; confidence: number | null;
+};
+type AzureWord = { content?: string; confidence?: number; span?: { offset?: number; length?: number } };
+
+/** A plain product line of the raw text: a name with a letter, then one amount at the end ("HACHE 20.18"). */
+const PRODUCT_LINE = /^(?<name>[^\d\s].*?\p{L}.*?)\s+(?<amount>\d{1,6}[.,]\d{2})\s*(?:€|EUR)?\s*[A-Z]?$/u;
+/** The line that closes the item list: Total (not a subtotal), or its Polish, French and German forms. */
+const TOTAL_LINE = /^\s*(?:total|suma|razem|summe|montant|net\s+[àa]\s+payer|[àa]\s+payer)\b/iu;
+/** Lines that look like "<name> <amount>" but are not products. */
+const NOT_PRODUCT = /\b(?:sous[-\s]?total|subtotal|tva|vat|ptu|mwst|remise|rabat|carte|cb|esp[eè]ces|rendu|reste|change)\b/iu;
+
+const cents = (value: number) => Math.round(value * 100);
+
+/**
+ * Azure sometimes leaves a plain product line out of `Items` (seen with the one-word
+ * "HACHE 20.18" on an E.Leclerc receipt). When the items add up to less than Total,
+ * the raw text between the first item and the Total line is scanned for unused
+ * "<NAME> <AMOUNT>" lines; each one that brings the sum closer to Total is added
+ * with quantity 1, at its place in the receipt order. Its confidence is the lowest
+ * word confidence of that line, when Azure gives the words.
+ */
+function recoverContentLines(result: unknown, fields: Record<string, Field>, items: MappedItem[]): void {
+	const total = amountOf(fields.Total);
+	const analyze = (result as { analyzeResult?: { content?: unknown; pages?: Array<{ words?: AzureWord[] }> } }).analyzeResult;
+	const content = typeof analyze?.content === 'string' ? analyze.content : '';
+	if (total === null || !content) return;
+	let missing = cents(total) - items.reduce((sum, item) => sum + cents(item.amount ?? 0), 0);
+	if (missing <= 0) return;
+
+	const lines: Array<{ text: string; offset: number }> = [];
+	let offset = 0;
+	for (const text of content.split('\n')) {
+		lines.push({ text: text.replace(/\r$/u, '').trim(), offset });
+		offset += text.length + 1;
+	}
+	const normal = (text: string) => text.replace(/\s+/gu, ' ').trim();
+	// Each item takes the raw lines of its own text, in order, so they are not read twice.
+	const used = new Set<number>();
+	const itemLine: number[] = [];
+	let from = 0;
+	for (const entry of fields.Items?.valueArray ?? []) {
+		const own = (entry.content ?? '').split(/\r?\n/u).map(normal).filter(Boolean);
+		const start = own.length ? lines.findIndex((line, index) => index >= from && !used.has(index) && normal(line.text) === own[0]) : -1;
+		if (start < 0) { itemLine.push(-1); continue; }
+		for (let index = start; index < start + own.length && index < lines.length; index++) used.add(index);
+		itemLine.push(start);
+		from = start + 1;
+	}
+	const placed = itemLine.filter(index => index >= 0);
+	if (!placed.length) return;
+	const first = Math.min(...placed);
+	const end = lines.findIndex((line, index) => index > first && TOTAL_LINE.test(line.text));
+	if (end < 0) return;
+
+	const words = (analyze?.pages ?? []).flatMap(page => page.words ?? []);
+	const lineConfidence = (line: { text: string; offset: number }) => {
+		const own = words.filter(word => {
+			const at = word.span?.offset;
+			return at !== undefined && at >= line.offset && at < line.offset + line.text.length + 1;
+		}).map(word => word.confidence).filter((value): value is number => typeof value === 'number');
+		return own.length ? Math.min(...own) : null;
+	};
+
+	for (let index = first + 1; index < end && missing > 0; index++) {
+		if (used.has(index)) continue;
+		const found = PRODUCT_LINE.exec(lines[index].text);
+		if (!found?.groups || NOT_PRODUCT.test(found.groups.name)) continue;
+		const amount = Number(found.groups.amount.replace(',', '.'));
+		const value = cents(amount);
+		// Only a line that brings the items closer to Total.
+		if (value <= 0 || Math.abs(missing - value) >= missing) continue;
+		const position = itemLine.findIndex(line => line > index);
+		const at = position < 0 ? items.length : Math.min(position, items.length);
+		items.splice(at, 0, {
+			name: found.groups.name.replace(/\s+/gu, ' ').trim(), code: null, quantity: 1, unit: null, unitPrice: amount,
+			amount, discount: 0, vat: null, confidence: lineConfidence(lines[index])
+		});
+		itemLine.splice(at, 0, index);
+		used.add(index);
+		missing -= value;
+	}
+}
+
 /**
  * Azure receipt fields in the shape of ReceiptExtraction (checked by the validator
  * afterwards). Every entry of `Items` is an item, whatever its name looks like: a
@@ -54,12 +139,12 @@ export function mapAzureReceipt(result: unknown): unknown {
 	const documents = (result as { analyzeResult?: { documents?: Array<{ fields?: Record<string, Field>; confidence?: number }> } } | null)?.analyzeResult?.documents;
 	const fields = documents?.[0]?.fields;
 	if (!fields) return null;
-	const items = (fields.Items?.valueArray ?? []).map(entry => {
+	const items: MappedItem[] = (fields.Items?.valueArray ?? []).map(entry => {
 		const item = entry.valueObject ?? {};
 		const quantity = numberOf(item.Quantity);
 		const price = amountOf(item.Price);
 		const total = amountOf(item.TotalPrice) ?? (price !== null ? Math.round(price * (quantity ?? 1) * 100) / 100 : contentAmount(entry.content));
-		const unit = /\bkg\b/iu.test(item.QuantityUnit?.valueString ?? item.QuantityUnit?.content ?? '') ? 'kg' : null;
+		const unit = /\bkg\b/iu.test(item.QuantityUnit?.valueString ?? item.QuantityUnit?.content ?? '') ? 'kg' as const : null;
 		return {
 			name: textOf(item.Description) ?? contentName(entry.content),
 			code: textOf(item.ProductCode),
@@ -72,6 +157,7 @@ export function mapAzureReceipt(result: unknown): unknown {
 			confidence: item.TotalPrice?.confidence ?? entry.confidence ?? null
 		};
 	});
+	recoverContentLines(result, fields, items);
 	const date = fields.TransactionDate?.valueDate ?? null;
 	const time = fields.TransactionTime?.valueTime?.slice(0, 5) ?? null;
 	return {

@@ -64,10 +64,18 @@ describe('save gate of the preview', () => {
 	it('reports the difference to the total and the missing lines', () => {
 		const receipt = editable(draft([['Boisson', 4, 6.76], ['Poivre', 2, 3.18]], 116.32, { kind: 'lines', value: 22 }));
 		expect(countDiffers(receipt)).toBe(true);
-		expect(saveGate(receipt)).toEqual({ totalDifference: 106.38, printedCount: 22, lines: 2 });
+		expect(saveGate(receipt)).toEqual({ totalDifference: 106.38, printedCount: 22, read: 2 });
 		// Adding the missing lines in the preview opens the gate again.
 		receipt.printedCount = { kind: 'lines', value: 2 };
 		receipt.total = 9.94;
+		expect(saveGate(receipt)).toBeNull();
+	});
+
+	it('reports the pieces of all lines against an articles count, as the gate compares them', () => {
+		// "Total 20 articles": 4 + 2 pieces on 2 lines are read; the message says 6, not 2.
+		const receipt = editable(draft([['Boisson', 4, 6.76], ['Poivre', 2, 3.18]], 9.94, { kind: 'articles', value: 20 }));
+		expect(saveGate(receipt)).toEqual({ totalDifference: null, printedCount: 20, read: 6 });
+		receipt.printedCount = { kind: 'articles', value: 6 };
 		expect(saveGate(receipt)).toBeNull();
 	});
 

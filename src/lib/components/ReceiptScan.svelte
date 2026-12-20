@@ -502,7 +502,7 @@
 			<div class="scan-gate rounded-xl p-3 text-sm" role="status" data-testid="scan-gate">
 				<p class="font-semibold">{t.shopping_scan_gate_title}</p>
 				{#if gate.totalDifference !== null}<p>{shoppingScanGateTotal(money(Math.abs(gate.totalDifference), receipt.currency))}</p>{/if}
-				{#if gate.printedCount !== null}<p>{shoppingScanGateCount(gate.printedCount, gate.lines)}</p>{/if}
+				{#if gate.printedCount !== null}<p>{shoppingScanGateCount(gate.printedCount, gate.read)}</p>{/if}
 				<p class="mt-1 text-xs">{t.shopping_scan_gate_hint}</p>
 			</div>
 		{/if}

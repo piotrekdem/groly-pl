@@ -126,6 +126,31 @@ describe('Azure Document Intelligence adapter', () => {
 		expect(validateExtraction(mapAzureReceipt(answer([hache])))!.items[0].confidence).toBe(96);
 	});
 
+	it('adds a product line Azure left out of Items when the items fall short of Total (HACHE 20.18)', () => {
+		const content = ['E.Leclerc', 'MERGUEZ TRAD 9.09', 'HACHE 20.18', 'PAIN 1.20', 'TVA 5.5% 1.10', 'Total 3 articles 30.47', 'CB 30.47'].join('\n');
+		const offsetOf = (text: string) => content.indexOf(text);
+		const item = (text: string, amount: number) => ({ confidence: 0.95, content: text, valueObject: { Description: { valueString: text.replace(/\s\d.*$/u, '') }, TotalPrice: { valueCurrency: { amount }, confidence: 0.97 } } });
+		const answer = (items: unknown[], total: number, words: unknown[] = []) => ({ analyzeResult: { content, pages: [{ words }], documents: [{ fields: {
+			MerchantName: { valueString: 'E.Leclerc' }, Total: { valueCurrency: { amount: total, currencyCode: 'EUR' } },
+			Items: { valueArray: items }
+		} }] } });
+		const words = [{ content: 'HACHE', confidence: 0.93, span: { offset: offsetOf('HACHE'), length: 5 } }, { content: '20.18', confidence: 0.88, span: { offset: offsetOf('20.18'), length: 5 } }];
+		const reading = validateExtraction(mapAzureReceipt(answer([item('MERGUEZ TRAD 9.09', 9.09), item('PAIN 1.20', 1.2)], 30.47, words)))!;
+		// Inserted in receipt order, quantity 1, its confidence the lowest of its words; TVA and Total stay out.
+		expect(reading.items.map(entry => [entry.name, entry.quantity, entry.amount])).toEqual([['MERGUEZ TRAD', 1, 9.09], ['HACHE', 1, 20.18], ['PAIN', 1, 1.2]]);
+		expect(reading.items[1].confidence).toBe(88);
+
+		// Items that already add up to Total, or a line that would overshoot it, change nothing.
+		const full = validateExtraction(mapAzureReceipt(answer([item('MERGUEZ TRAD 9.09', 9.09), item('HACHE 20.18', 20.18), item('PAIN 1.20', 1.2)], 30.47)))!;
+		expect(full.items).toHaveLength(3);
+		const short = validateExtraction(mapAzureReceipt(answer([item('MERGUEZ TRAD 9.09', 9.09), item('PAIN 1.20', 1.2)], 12.29)))!;
+		expect(short.items.map(entry => entry.name)).toEqual(['MERGUEZ TRAD', 'PAIN']);
+		// Without the raw text there is nothing to recover.
+		const noText = answer([item('MERGUEZ TRAD 9.09', 9.09)], 30.47) as { analyzeResult: { content?: string } };
+		delete noText.analyzeResult.content;
+		expect(validateExtraction(mapAzureReceipt(noText))!.items).toHaveLength(1);
+	});
+
 	it('maps nothing from an answer without a document', () => {
 		expect(mapAzureReceipt({ analyzeResult: { documents: [] } })).toBeNull();
 		expect(mapAzureReceipt(null)).toBeNull();
