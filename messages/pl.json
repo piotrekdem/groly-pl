@@ -1704,5 +1704,9 @@
   "shopping_category_use_receipt": "Zmień na kategorię z paragonu",
   "shopping_category_questions_title": "Kategorie do potwierdzenia",
   "shopping_category_changed": "Zmieniono kategorię.",
-  "shopping_product_category_receipt": "z działu paragonu"
+  "shopping_product_category_receipt": "z działu paragonu",
+  "shopping_order_label": "Kolejność wyświetlania",
+  "shopping_order_category": "Według kategorii",
+  "shopping_order_alpha": "Alfabetycznie",
+  "shopping_order_route": "Według kolejności odhaczania"
 }

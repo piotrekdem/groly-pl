@@ -1704,5 +1704,9 @@
   "shopping_category_use_receipt": "Kategorie vom Bon übernehmen",
   "shopping_category_questions_title": "Zu bestätigende Kategorien",
   "shopping_category_changed": "Kategorie geändert.",
-  "shopping_product_category_receipt": "aus der Bon-Abteilung"
+  "shopping_product_category_receipt": "aus der Bon-Abteilung",
+  "shopping_order_label": "Anzeigereihenfolge",
+  "shopping_order_category": "Nach Kategorie",
+  "shopping_order_alpha": "Alphabetisch",
+  "shopping_order_route": "Nach Abhak-Reihenfolge"
 }

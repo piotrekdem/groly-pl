@@ -1704,5 +1704,9 @@
   "shopping_category_use_receipt": "Prendre la catégorie du ticket",
   "shopping_category_questions_title": "Catégories à confirmer",
   "shopping_category_changed": "Catégorie modifiée.",
-  "shopping_product_category_receipt": "du rayon du ticket"
+  "shopping_product_category_receipt": "du rayon du ticket",
+  "shopping_order_label": "Ordre d’affichage",
+  "shopping_order_category": "Par catégorie",
+  "shopping_order_alpha": "Par ordre alphabétique",
+  "shopping_order_route": "Selon l’ordre de cochage"
 }

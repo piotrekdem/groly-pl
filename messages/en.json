@@ -1704,5 +1704,9 @@
   "shopping_category_use_receipt": "Use the receipt's category",
   "shopping_category_questions_title": "Categories to confirm",
   "shopping_category_changed": "Category changed.",
-  "shopping_product_category_receipt": "from the receipt department"
+  "shopping_product_category_receipt": "from the receipt department",
+  "shopping_order_label": "Display order",
+  "shopping_order_category": "By category",
+  "shopping_order_alpha": "Alphabetically",
+  "shopping_order_route": "By checking order"
 }

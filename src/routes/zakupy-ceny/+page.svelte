@@ -7,6 +7,7 @@
 	import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from '#lib/productNames/dictionary';
 	import { MANUAL_CATEGORIES, getCategoryByKey, getCategoryKey } from '#lib/categories';
 	import { categoryLabel } from '#lib/productCategory';
+	import { CATALOG_ORDERS, readCatalogOrder, saveCatalogOrder, sortCatalog, type CatalogOrder } from '#lib/shoppingOrder';
 	import { catalogUnitPrice, localizeQuantityText, unitLabel, type UnitLabels } from '#lib/shoppingUnits';
 	import { estimateLineName } from '#lib/productNames/display';
 	import { t, shoppingCategoryConflict, shoppingCatalogReviewFilled, shoppingCatalogReviewCategorized, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
@@ -77,6 +78,13 @@
 	let receiptSearch = $state('');
 	let receiptRange = $state('all');
 	let productRange = $state('30');
+	let catalogOrder = $state<CatalogOrder>('category');
+	onMount(() => { catalogOrder = readCatalogOrder(page.data.user?.id); });
+	const CATALOG_ORDER_LABELS: Record<CatalogOrder, () => string> = { category: () => t.shopping_order_category, alpha: () => t.shopping_order_alpha };
+	function chooseCatalogOrder(order: CatalogOrder) {
+		catalogOrder = order;
+		saveCatalogOrder(order, page.data.user?.id);
+	}
 	let chartRange = $state('all');
 	let productName = $state('');
 	let productBrand = $state('');
@@ -190,7 +198,7 @@
 		const days = receiptRange === 'all' ? 0 : Number(receiptRange);
 		return matches && (!days || receipt.purchasedAt >= Date.now() - days * 86400000);
 	}));
-	const recentProducts = $derived(data.products.filter(product => {
+	const recentProducts = $derived(sortCatalog(data.products.filter(product => {
 		const days = productRange === 'all' ? 0 : Number(productRange);
 		if (!days) return true;
 		const cutoff = Date.now() - days * 86400000;
@@ -198,10 +206,7 @@
 		return product.priceHistory.length
 			? product.priceHistory.some(price => price.purchasedAt >= cutoff)
 			: product.createdAt >= cutoff;
-	}).sort((a, b) =>
-		(b.latestPrice?.purchasedAt ?? b.createdAt) - (a.latestPrice?.purchasedAt ?? a.createdAt) ||
-		shown(a).localeCompare(shown(b))
-	));
+	}), catalogOrder, currentLang(), { name: shown, category: product => product.category }));
 	// The chart shows one currency: that of the product's latest price.
 	const chartCurrency = $derived(selectedProduct?.latestPrice?.currency ?? null);
 	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => (chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000) && price.currency === chartCurrency).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
@@ -1079,7 +1084,8 @@
 					{/each}
 				</section>
 				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
-					<div class="mb-2 flex items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_product_catalog} ({data.products.length})</h2><select aria-label={t.shopping_hub_product_date_range} class="hub-select max-w-[145px]" bind:value={productRange}><option value="all">{t.shopping_hub_all}</option><option value="7">{t.shopping_hub_7_days}</option><option value="30">{t.shopping_hub_30_days}</option><option value="90">{t.shopping_hub_3_months}</option><option value="180">{t.shopping_hub_6_months}</option><option value="365">{t.shopping_hub_1_year}</option></select></div>
+					<div class="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_product_catalog} ({data.products.length})</h2><div class="grid w-full grid-cols-2 gap-2"><select aria-label={t.shopping_hub_product_date_range} class="hub-select" bind:value={productRange}><option value="all">{t.shopping_hub_all}</option><option value="7">{t.shopping_hub_7_days}</option><option value="30">{t.shopping_hub_30_days}</option><option value="90">{t.shopping_hub_3_months}</option><option value="180">{t.shopping_hub_6_months}</option><option value="365">{t.shopping_hub_1_year}</option></select>
+						<select aria-label={t.shopping_order_label} class="hub-select" data-testid="catalog-order" value={catalogOrder} onchange={(e) => chooseCatalogOrder(e.currentTarget.value as CatalogOrder)}>{#each CATALOG_ORDERS as order}<option value={order}>{CATALOG_ORDER_LABELS[order]()}</option>{/each}</select></div></div>
 					<div class="hub-product-list" aria-label={t.shopping_hub_product_catalog_list}>
 						{#each recentProducts as product (product.id)}
 							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="flex min-w-0 items-center gap-2">{#if product.category}{@const category = getCategoryByKey(product.category)}<svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={category.color} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label={categoryLabel(product.category, currentLang())} data-testid="product-category-icon">{@html category.svgContent}</svg>{/if}<div class="min-w-0"><p class="truncate text-sm font-medium">{shown(product)}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit ? unitText(product.unit) : null].filter(Boolean).join(' · ')}</p></div></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? unitPriceText(product.latestPrice, product.unit) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>

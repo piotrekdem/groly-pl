@@ -62,7 +62,7 @@
 	import { checkCatalogName, linkCatalogEntry, type CatalogCheck, type CatalogDecision } from '#lib/catalogLink';
 	import { getCategoryPreferenceAction } from '#lib/categoryPreferences';
 	import { userSettings } from '#lib/userSettings.svelte';
-	import { resolveShoppingItemSortMode } from '#lib/userSettingsTypes';
+	import { SHOPPING_LIST_ORDERS, learnedPositions, readRoute, readShoppingListOrder, recordCheck, routeKey, saveRoute, saveShoppingListOrder, sortShoppingList, undoCheck, type RouteState, type ShoppingListOrder } from '#lib/shoppingOrder';
 	import { catalogNameKey } from '#lib/shoppingVoiceParser';
 	import { buildDisplayNameIndex, resolveItemDisplayName, type DisplayNameEntry } from '#lib/productNames/display';
 
@@ -142,32 +142,41 @@
 	const pullArrowRotation = $derived(Math.min(pullDistance / PULL_THRESHOLD, 1) * 180);
 
 	const listId = $derived(page.params.id);
-	const listCategorySettings = $derived(listId ? userSettings.getListCategorySettings(listId) : null);
-	const itemSortMode = $derived(listCategorySettings === null ? userSettings.shoppingItemSortMode
-		: resolveShoppingItemSortMode(listCategorySettings.enabled, listCategorySettings.itemSortDirection));
-	const alphabeticalSort = $derived(itemSortMode === 'az' || itemSortMode === 'za');
-	// Preserve the grid's existing placement for the category and off modes.
-	const reverseShoppingGrid = $derived(!alphabeticalSort && userSettings.categorySortEnabled);
-	const openItems = $derived.by(() => {
-		const unchecked = items.filter(i => !i.isChecked);
-		if (isChecklist || itemSortMode === 'off') return unchecked;
-		if (alphabeticalSort) {
-			const collator = new Intl.Collator(currentLang(), { numeric: true, sensitivity: 'base' });
-			const direction = itemSortMode === 'za' ? -1 : 1;
-			return unchecked.sort((a, b) => direction * collator.compare(a.name, b.name));
-		}
-		const order = listCategorySettings?.order ?? userSettings.categoryOrder;
-		const orderIndex = new Map(order.map((key, index) => [key, index]));
-		return [...unchecked].sort((a, b) => {
-			const ai = orderIndex.get(getCategoryKey(a.name, a.categoryOverride, currentLang())) ?? -1;
-			const bi = orderIndex.get(getCategoryKey(b.name, b.categoryOverride, currentLang())) ?? -1;
-			// Higher index = top of grid (earlier in array), lower index = bottom (later in array)
-			return bi - ai;
-		});
+	// Display order of shopping lists: chosen on this device (localStorage), the shop route
+	// learned from the order in which items are checked off.
+	let listOrder = $state<ShoppingListOrder>('category');
+	let route = $state<RouteState>({ session: [], positions: {} });
+	onMount(() => {
+		listOrder = readShoppingListOrder(data.user?.id);
+		route = readRoute(data.user?.id);
 	});
+	const LIST_ORDER_LABELS: Record<ShoppingListOrder, () => string> = {
+		category: () => t.shopping_order_category, alpha: () => t.shopping_order_alpha, route: () => t.shopping_order_route
+	};
+	function chooseListOrder(order: ShoppingListOrder) {
+		listOrder = order;
+		saveShoppingListOrder(order, data.user?.id);
+		if (order === 'route') route = readRoute(data.user?.id);
+	}
+	function learnCheck(item: Item, isChecked: boolean) {
+		const key = routeKey({ name: item.name });
+		const now = Date.now();
+		route = isChecked ? recordCheck(route, key, now) : undoCheck(route, key, now);
+		saveRoute(route, data.user?.id);
+	}
+	const routePositions = $derived(listOrder === 'route' ? learnedPositions(route, Date.now()) : {});
+	const orderItems = (list: Item[]) => isChecklist ? list : sortShoppingList(list, listOrder, currentLang(), {
+		name: item => itemDisplayName(item),
+		category: item => getCategoryKey(item.name, item.categoryOverride, currentLang()),
+		key: item => routeKey({ name: item.name })
+	}, routePositions);
+	// Items read top to bottom in every order.
+	const reverseShoppingGrid = false;
+	const openItems = $derived(orderItems(items.filter(i => !i.isChecked)));
+	// The most recently checked items stay in the drawer, in the same order as the open ones.
 	const checkedItems = $derived.by(() => {
 		const sorted = items.filter(i => i.isChecked).sort((a, b) => (b.checkedAt ?? 0) - (a.checkedAt ?? 0));
-		return userSettings.showAllCheckedItems ? sorted : sorted.slice(0, 16);
+		return orderItems(userSettings.showAllCheckedItems ? sorted : sorted.slice(0, 16));
 	});
 	const openCount = $derived(openItems.length);
 	const canResetChecklist = $derived(isChecklist && userPermission === 'owner' && !searchOpen && openCount < items.length);
@@ -179,7 +188,7 @@
 	);
 	const displayCheckedItems = $derived(
 		searchQuery.trim()
-			? items.filter(i => i.isChecked).sort((a, b) => (b.checkedAt ?? 0) - (a.checkedAt ?? 0))
+			? orderItems(items.filter(i => i.isChecked))
 			       .filter(i => i.name.toLowerCase().includes(searchQuery.toLowerCase()) || itemDisplayName(i).toLowerCase().includes(searchQuery.toLowerCase()))
 			: checkedItems
 	);
@@ -381,6 +390,7 @@
 		try {
 			await queueItemUpdate(data.user.id, item.id, changes);
 			items = items.map(i => i.id === item.id ? { ...i, ...changes } : i);
+			if (!isChecklist) learnCheck(item, isChecked);
 			checklistError = '';
 		} catch {
 			if (isChecklist) checklistError = t.checklist_edit_error;
@@ -1059,6 +1069,13 @@
 				<section class="mb-3 rounded-2xl px-4 py-3" style="background: var(--color-surface-container); border: 1px solid var(--color-outline-variant)">
 					<ListEstimatePanel estimate={listEstimate} />
 				</section>
+			{/if}
+			{#if !searchQuery.trim() && openItems.length + checkedItems.length > 1}
+				<div class="mb-2 flex justify-end">
+					<select aria-label={t.shopping_order_label} class="rounded-xl px-3 py-1.5 text-xs font-medium" style="background: var(--color-surface-container); color: var(--color-on-surface); border: 1px solid var(--color-outline-variant)" data-testid="list-order" value={listOrder} onchange={(e) => chooseListOrder(e.currentTarget.value as ShoppingListOrder)}>
+						{#each SHOPPING_LIST_ORDERS as order}<option value={order}>{LIST_ORDER_LABELS[order]()}</option>{/each}
+					</select>
+				</div>
 			{/if}
 			<!-- CheckedDrawer – direkt über den offenen Items -->
 			{#if checkedItems.length > 0}
