@@ -239,6 +239,10 @@ try {
 		await delay(500);
 	}
 	assert(alternateReady, 'The existing PORT setting no longer works');
+	// The local receipt model server ships in the image (the model does not) and runs as the app user.
+	const llama = execFileSync('docker', ['exec', '-u', 'node', container, 'sh', '-c', 'llama-server --version 2>&1'], { encoding: 'utf8' });
+	assert.match(llama, /version: 9564 /u, 'llama-server is missing from the image or has another version');
+	assert.equal(docker('exec', container, 'sh', '-c', 'ls /app/data/models 2>/dev/null | wc -l').trim(), '0', 'The image must not ship a model');
 	const healthcheck = JSON.parse(docker('inspect', '--format', '{{json .Config.Healthcheck.Test}}', container));
 	assert.equal(healthcheck[0], 'CMD-SHELL');
 	assert.equal(JSON.parse(docker('exec', container, 'sh', '-c', healthcheck[1])).status, 'ready', 'Image healthcheck ignores PORT');

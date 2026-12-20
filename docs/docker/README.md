@@ -14,6 +14,12 @@ The image is published to GitHub Container Registry and can be pulled directly:
 ghcr.io/peterthepeter/groly:latest
 ```
 
+The image contains the local OCR engine (Tesseract) and `llama-server` from the
+pinned Alpine package (llama.cpp build 9564, MIT licence, CPU only). It contains
+**no AI model**: an optional receipt-reading model is downloaded by an administrator
+later into `/app/data/models`, on the data volume, and the model server runs only
+inside the container on `127.0.0.1`.
+
 ## Configure and start
 
 1. Create a dedicated project folder and save the repository's

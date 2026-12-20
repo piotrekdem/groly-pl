@@ -41,6 +41,16 @@ RUN apk add --no-cache \
 # temporary files, no network); scanned PDFs without text are refused.
 RUN apk add --no-cache poppler-utils=25.12.0-r1 \
     && pdftotext -v 2>&1 | head -n 1
+# Optional local vision model for receipts (engine 2): only llama-server from the
+# pinned Alpine package (llama.cpp b9564, MIT; CPU backends for every x86-64 and
+# arm64 level, GGML_NATIVE=OFF; no GPU). No model is shipped: the admin downloads
+# one into /app/data/models. The server is started only on demand, on 127.0.0.1.
+RUN apk add --no-cache \
+        llama-server=0.0.9564-r0 \
+        llama.cpp-libs=0.0.9564-r0 \
+        llama.cpp-cpu=0.0.9564-r0 \
+    && llama-server --version 2>&1 | grep -E '^version: 9564 ' \
+    && ls /usr/lib/llama.cpp/libggml-cpu-*.so >/dev/null
 COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-base /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 RUN ln -s node /usr/local/bin/nodejs
