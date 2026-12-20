@@ -63,6 +63,8 @@ export type ParsedReceiptItem = {
 	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
 	/** Short generic names an AI engine gave in the same reading ("Pomidor", "Tomate"...). */
 	names?: Partial<Record<ReceiptLanguage, string>>;
+	/** The shop's own article code cut from the front of the name ("MO88203"), never an EAN. */
+	storeItemCode?: string | null;
 };
 
 export type ReceiptWarning =

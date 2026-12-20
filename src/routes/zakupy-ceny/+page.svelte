@@ -21,7 +21,7 @@
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
-	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
+	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; storeCodes?: Array<{ store: string; code: string }>; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[] };
 	type ReceiptItem = Price & { productName: string | null };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
@@ -687,6 +687,9 @@
 				<p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_product_details}</p><h2 class="mt-1 text-xl font-bold">{shown(selectedProduct)}</h2>
 				{#if shown(selectedProduct) !== selectedProduct.name}<p class="text-xs" style="color: var(--color-on-surface-variant)">{shoppingBaseName(selectedProduct.name, localeName(selectedProduct.nameLocale ?? ''))}</p>{/if}
 				{#if selectedProduct.brand}<p class="text-sm" style="color: var(--color-on-surface-variant)">{selectedProduct.brand}</p>{/if}
+				{#if selectedProduct.storeCodes?.length}
+					<p class="mt-2 text-[11px]" style="color: var(--color-on-surface-variant)" data-testid="product-store-codes">{t.shopping_product_store_codes}: {selectedProduct.storeCodes.map(entry => `${entry.store}: ${entry.code}`).join(' · ')}</p>
+				{/if}
 				{#if selectedProduct.barcodes?.length}
 					<div class="mt-2"><p class="text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_hub_barcodes_assigned_to_the_product}</p><div class="mt-1 flex flex-wrap gap-1">{#each selectedProduct.barcodes as code}<span class="rounded-lg px-2 py-1 text-xs" style="background: var(--color-surface)">{code}</span>{/each}</div></div>
 				{/if}

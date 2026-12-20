@@ -5,7 +5,7 @@ import { roundMoney } from '#lib/shoppingMoney';
 import { piecesOf, printedCountFits, type ParsedReceipt, type ParsedReceiptItem, type PrintedCount } from './common';
 import type { ReceiptQrResult } from './qr';
 
-export type ScanMatch = { productId: string; productName: string; via: 'barcode' | 'name' | 'alias' } | null;
+export type ScanMatch = { productId: string; productName: string; via: 'store_code' | 'barcode' | 'name' | 'alias' } | null;
 /** Rows of the item on the prepared photo (pixels), for a picture of the row in the preview. */
 export type ItemBox = { top: number; height: number };
 /** A name the user already knows that is close to a doubtful read name, offered on the row. */
@@ -30,7 +30,7 @@ export type EditableLine = {
 	unit: string | null;
 	barcode: string | null;
 	productId: string;
-	matchedVia: 'barcode' | 'name' | 'alias' | null;
+	matchedVia: 'store_code' | 'barcode' | 'name' | 'alias' | null;
 	lowConfidence: boolean;
 	/** The receipt itself confirms the line: quantity x unit price = amount. */
 	checked?: boolean;
@@ -42,6 +42,8 @@ export type EditableLine = {
 	unconfirmed?: boolean;
 	/** Why the amount is marked red: see ParsedReceiptItem.unconfirmedReason. */
 	unconfirmedReason?: 'arithmetic' | 'low_confidence' | 'unseen';
+	/** The shop's article code read before the name ("MO88203"), kept apart from the name. */
+	storeItemCode?: string | null;
 	/** Generic names from the AI engine; sent with the line while its read name is kept. */
 	names?: Partial<Record<'pl' | 'fr' | 'en' | 'de', string>>;
 	/**
@@ -166,6 +168,7 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			suggestion: item.suggestion ?? null,
 			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: true, unconfirmedReason: item.unconfirmedReason ?? 'unseen' } : {}),
 			...(item.names && Object.keys(item.names).length ? { names: item.names } : {}),
+			...(item.storeItemCode ? { storeItemCode: item.storeItemCode } : {}),
 			read: { name: item.name, quantity, unitPrice, discount, gross: item.priceMissing ? null : item.grossPrice }
 			};
 		})
@@ -307,6 +310,7 @@ export function savePayload(receipt: EditableReceipt, clientRequestId: string) {
 			unit: line.unit,
 			barcode: line.barcode,
 			...(line.productId !== NEW_PRODUCT ? { productId: line.productId } : {}),
+			...(line.storeItemCode ? { storeItemCode: line.storeItemCode } : {}),
 			// The engine's generic names describe the name it read, not one typed over it.
 			...(line.names && line.productId === NEW_PRODUCT && (!line.read || line.read.name === line.name) ? { names: line.names } : {})
 		}))

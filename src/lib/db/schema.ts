@@ -784,6 +784,19 @@ export const shoppingProductNames = sqliteTable('shopping_product_names', {
 	index('shopping_product_names_user_product_idx').on(t.userId, t.productId)
 ]);
 
+// A shop's own article code (SKU, "MO88203") linked to the user's product, per store:
+// the next receipt of that store matches the line by its code first.
+export const shoppingStoreItemCodes = sqliteTable('shopping_store_item_codes', {
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	storeKey: text('store_key').notNull(),
+	code: text('code').notNull(),
+	productId: text('product_id').notNull().references(() => shoppingProducts.id, { onDelete: 'cascade' }),
+	updatedAt: integer('updated_at').notNull()
+}, (t) => [
+	primaryKey({ columns: [t.userId, t.storeKey, t.code] }),
+	index('shopping_store_item_codes_product_idx').on(t.productId)
+]);
+
 export const shoppingReceiptItemSnapshots = sqliteTable('shopping_receipt_item_snapshots', {
 	id: text('id').primaryKey(),
 	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

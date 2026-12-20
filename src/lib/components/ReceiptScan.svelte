@@ -104,7 +104,7 @@
 		: entry.status === 'duplicate' ? t.shopping_batch_status_duplicate
 		: entry.status === 'review' ? (entry.review === 'total' ? t.shopping_batch_review_total : entry.review === 'count' ? t.shopping_batch_review_count : entry.review === 'low_confidence' ? t.shopping_batch_review_low_confidence : t.shopping_batch_review_lines)
 		: entry.error || t.shopping_error_generic;
-	const viaLabel = (via: string | null) => via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
+	const viaLabel = (via: string | null) => via === 'store_code' ? t.shopping_scan_matched_store_code : via === 'barcode' ? t.shopping_scan_matched_barcode : via === 'name' ? t.shopping_scan_matched_name : via === 'alias' ? t.shopping_scan_matched_alias : '';
 
 	$effect(() => { active = phase === 'preview' || phase === 'saving'; });
 	onDestroy(() => { engineToken++; if (engineTimer) clearTimeout(engineTimer); });

@@ -271,3 +271,39 @@ describe('product names read from receipts', () => {
 		expect((await products()).map(product => product.name)).toEqual(['Tomate grappe']);
 	});
 });
+
+describe('shop article codes (SKU) per store', () => {
+	const codes = () => sqlite.prepare('SELECT user_id AS userId, store_key AS store, code, product_id AS productId FROM shopping_store_item_codes ORDER BY code').all() as Array<{ userId: string; store: string; code: string; productId: string }>;
+
+	it('keeps the code apart from the name and matches the next receipt of the same store by it', async () => {
+		await createReceipt({ storeName: 'ARAVIE', items: [{ name: 'PAPIER PEINT INTISSE', price: 19.9, storeItemCode: 'MO88203' }] });
+		const paper = await productId(session, 'PAPIER PEINT INTISSE');
+		expect(codes()).toMatchObject([{ store: 'aravie', code: 'MO88203', productId: paper }]);
+		// Another spelling of the name: the code of the same store decides.
+		await createReceipt({ storeName: 'Aravie', items: [{ name: 'PAP PEINT INTIS BLANC', price: 21, storeItemCode: 'mo88203' }] });
+		let { products } = await hub();
+		expect(products.map((product: { name: string }) => product.name)).toEqual(['PAPIER PEINT INTISSE']);
+		expect(products[0].storeCodes).toEqual([{ store: 'Aravie', code: 'MO88203' }]);
+		expect(products[0].priceHistory).toHaveLength(2);
+		// The same code in another store is another article.
+		await createReceipt({ storeName: 'Castorama', items: [{ name: 'PEINTURE BLANCHE', price: 30, storeItemCode: 'MO88203' }] });
+		({ products } = await hub());
+		expect(products.map((product: { name: string }) => product.name).sort()).toEqual(['PAPIER PEINT INTISSE', 'PEINTURE BLANCHE']);
+		expect(codes().map(row => row.store)).toEqual(['aravie', 'castorama']);
+		// Never another user's code.
+		await asBob({ storeName: 'ARAVIE', items: [{ name: 'COLLE', price: 5, storeItemCode: 'MO88203' }] });
+		expect((await (await hubRoute.GET(event(bob, 'GET'))).json()).products.map((product: { name: string }) => product.name)).toEqual(['COLLE']);
+	});
+
+	it('refuses a code that is no shop article code and drops the codes with the product and the account', async () => {
+		expect(await json(await createReceipt({ storeName: 'ARAVIE', items: [{ name: 'X', price: 1, storeItemCode: '3410532200668' }] }))).toMatchObject({ status: 400, field: 'storeItemCode' });
+		expect(await json(await createReceipt({ storeName: 'ARAVIE', items: [{ name: 'X', price: 1, storeItemCode: '500ML' }] }))).toMatchObject({ status: 400, field: 'storeItemCode' });
+		await createReceipt({ storeName: 'ARAVIE', items: [{ name: 'COLLE', price: 5, storeItemCode: 'MO88953' }] });
+		await asBob({ storeName: 'ARAVIE', items: [{ name: 'GANTS', price: 3, storeItemCode: 'MOI57762' }] });
+		const glue = await productId(session, 'COLLE');
+		await hubRoute.DELETE(event(session, 'DELETE', { id: glue }));
+		expect(codes().map(row => row.code)).toEqual(['MOI57762']);
+		sqlite.prepare("DELETE FROM users WHERE username = 'bob'").run();
+		expect(codes()).toEqual([]);
+	});
+});

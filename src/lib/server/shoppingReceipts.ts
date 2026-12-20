@@ -1,6 +1,7 @@
 // Shared validation and line storage for POST/PUT /api/shopping-hub/receipts.
 import { generateId } from '#lib/auth';
-import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProductNames, shoppingProducts, shoppingReceiptItemSnapshots } from '#lib/db/schema';
+import { shoppingPriceObservations, shoppingProductBarcodes, shoppingProductNames, shoppingProducts, shoppingReceiptItemSnapshots, shoppingStoreItemCodes } from '#lib/db/schema';
+import { isStoreItemCode, storeItemStoreKey } from '#lib/receipts/storeItemCode';
 import { and, eq } from 'drizzle-orm';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { addEngineNames, addReceiptName, catalogEntries, entriesFor, isProductNameLocale, syncAutomaticNames, userProductLocale, type CatalogEntry } from '#lib/server/shoppingProductNames';
@@ -40,6 +41,8 @@ export type ReceiptLine = {
 	productId: string | null;
 	/** Short generic names an AI engine gave for the line ("Pomidor", "Tomate"...), when it gave them. */
 	names?: Partial<Record<ProductNameLocale, string>>;
+	/** The shop's own article code of the line ("MO88203"), never an EAN. */
+	storeItemCode?: string | null;
 };
 
 export type ReceiptInput = {
@@ -140,10 +143,17 @@ export function validateReceiptBody(body: unknown, now = Date.now()): Validation
 				if (value.trim()) names[locale] = value.trim();
 			}
 		}
+		let storeItemCode: string | null = null;
+		if (line.storeItemCode !== undefined && line.storeItemCode !== null) {
+			const code = typeof line.storeItemCode === 'string' ? line.storeItemCode.trim().toUpperCase() : '';
+			if (!isStoreItemCode(code)) return fail('invalid_receipt_line', { line: index, field: 'storeItemCode' });
+			storeItemCode = code;
+		}
 		lines.push({
 			name, brand: brand.value, barcode, unit: unit.value,
 			price: roundMoney(line.price - discount), discount: roundMoney(discount), quantity, productId,
-			...(names && Object.keys(names).length ? { names } : {})
+			...(names && Object.keys(names).length ? { names } : {}),
+			...(storeItemCode ? { storeItemCode } : {})
 		});
 	}
 	return { ok: true, value: { storeName, purchasedAt, currency, lines, clientRequestId, source: source as ReceiptSource, language, ...(receiptNumber !== undefined ? { receiptNumber } : {}) } };
@@ -157,6 +167,15 @@ export function findProductByBarcode(tx: Tx, userId: string, barcode: string): P
 		.innerJoin(shoppingProducts, eq(shoppingProductBarcodes.productId, shoppingProducts.id))
 		.where(and(eq(shoppingProductBarcodes.userId, userId), eq(shoppingProductBarcodes.barcode, barcode))).get()?.product
 		?? tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.userId, userId), eq(shoppingProducts.barcode, barcode))).get();
+}
+
+/** The user's product a shop article code was linked to, only within that same store. */
+export function findProductByStoreCode(tx: Tx, userId: string, storeName: string | null | undefined, code: string | null | undefined) {
+	const store = storeItemStoreKey(storeName);
+	if (!store || !code) return undefined;
+	return tx.select({ product: shoppingProducts }).from(shoppingStoreItemCodes)
+		.innerJoin(shoppingProducts, and(eq(shoppingStoreItemCodes.productId, shoppingProducts.id), eq(shoppingProducts.userId, userId)))
+		.where(and(eq(shoppingStoreItemCodes.userId, userId), eq(shoppingStoreItemCodes.storeKey, store), eq(shoppingStoreItemCodes.code, code))).get()?.product as Product | undefined;
 }
 
 export type UpsertReceiptLinesArgs = {
@@ -202,6 +221,14 @@ export function findProductForReceiptName(catalog: CatalogEntry[], name: string,
  * products for unknown names. A line with an unknown EAN whose name matches an
  * existing product throws barcode_name_conflict instead of silently attaching the code.
  */
+/** Links a shop article code to the product within that store (the latest link wins). */
+export function rememberStoreItemCode(tx: Tx, userId: string, storeName: string | null, code: string | null | undefined, productId: string, now: number) {
+	const store = storeItemStoreKey(storeName);
+	if (!store || !code) return;
+	tx.insert(shoppingStoreItemCodes).values({ userId, storeKey: store, code, productId, updatedAt: now })
+		.onConflictDoUpdate({ target: [shoppingStoreItemCodes.userId, shoppingStoreItemCodes.storeKey, shoppingStoreItemCodes.code], set: { productId, updatedAt: now } }).run();
+}
+
 export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 	const { userId, receiptId, storeName, purchasedAt, currency, lines, createdAt } = args;
 	// Keep the in-memory catalog current so repeated lines for a product created
@@ -225,14 +252,17 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 				storeName, price: line.price, quantity: line.quantity,
 				unit: line.unit ?? chosen.unit, currency, purchasedAt, createdAt
 			}).run();
+			rememberStoreItemCode(tx, userId, storeName, line.storeItemCode, chosen.id, createdAt);
 			continue;
 		}
-		const byBarcode = line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
-		const byName = byBarcode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null })?.product;
+		// The shop's own article code first: an exact hit in the same store only.
+		const byStoreCode = findProductByStoreCode(tx, userId, storeName, line.storeItemCode) as Product | undefined;
+		const byBarcode = byStoreCode ? undefined : line.barcode ? findProductByBarcode(tx, userId, line.barcode) : undefined;
+		const byName = byBarcode || byStoreCode ? undefined : findMatchingShoppingProduct(catalog, { name: line.name, brand: line.brand, unit: line.unit, barcode: null })?.product;
 		if (line.barcode && !byBarcode && byName) {
 			throw new ShoppingApiError('barcode_name_conflict', 409, { line: index, productId: byName.id, productName: byName.name });
 		}
-		let product = byBarcode ?? byName;
+		let product = byStoreCode ?? byBarcode ?? byName;
 		// The receipt's language, or the user's when the client did not say it.
 		const receiptLocale = args.language ?? (fallbackLocale ??= userProductLocale(tx, userId));
 		let generic: Record<ProductNameLocale, string> | null = null;
@@ -278,5 +308,6 @@ export function upsertReceiptLines(tx: Tx, args: UpsertReceiptLinesArgs) {
 			storeName, price: line.price, quantity: line.quantity,
 			unit: line.unit ?? product.unit, currency, purchasedAt, createdAt
 		}).run();
+		rememberStoreItemCode(tx, userId, storeName, line.storeItemCode, product.id, createdAt);
 	}
 }

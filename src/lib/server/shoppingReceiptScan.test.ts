@@ -50,7 +50,7 @@ vi.mock('#lib/server/pdfText', async (importOriginal) => {
 
 import { readFileSync } from 'node:fs';
 import { db, sqlite } from '#lib/db';
-import { users } from '#lib/db/schema';
+import { shoppingStoreItemCodes, users } from '#lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { createUser, login } from '#lib/auth';
 import { OcrError, OCR_LIMITS } from '#lib/server/ocrEngine';
@@ -147,6 +147,22 @@ describe('POST /api/shopping-hub/receipts/scan', () => {
 		expect(body.draft.items[0]).toMatchObject({ quantity: 2, unitPrice: 3.49, price: 6.98, vatCode: 'C', confidence: 90 });
 		expect(body.lines[0]).toEqual({ text: 'Biedronka', confidence: 90 });
 		expect(body.ocr).toEqual({ languages: ['pol', 'eng'], durationMs: 5 });
+	});
+
+	it('cuts the shop article code from the name and matches it within the same store only', async () => {
+		const paper = await createProduct(alice, { name: 'Tapeta flizelinowa' });
+		db.insert(shoppingStoreItemCodes).values({ userId: alice.id, storeKey: 'aravie', code: 'MO88203', productId: paper.id, updatedAt: 1 }).run();
+		const lines = (store: string) => [store, '2026-12-18 19:22', 'MO88203 PAPIER PEINT INTISSE 19,90', 'BV19450081 VIS INOX 4,10', '4X125G YAOURT 2,00', 'TOTAL 26,00'];
+		ocr.results.push(lines('ARAVIE'), lines('CASTORAMA'));
+		const { body } = await scan(alice.session, { image: image() });
+		expect(body.draft.items.map((item: { name: string; storeItemCode?: string | null; match: { via: string; productId: string } | null }) => [item.name, item.storeItemCode ?? null, item.match?.via ?? null]))
+			.toEqual([['PAPIER PEINT INTISSE', 'MO88203', 'store_code'], ['VIS INOX', 'BV19450081', null], ['4X125G YAOURT', null, null]]);
+		expect(body.draft.items[0].match.productId).toBe(paper.id);
+		const other = await scan(alice.session, { image: image() });
+		expect(other.body.draft.items[0]).toMatchObject({ name: 'PAPIER PEINT INTISSE', storeItemCode: 'MO88203', match: null });
+		// Another user's codes never match.
+		ocr.results.push(lines('ARAVIE'));
+		expect((await scan(bob.session, { image: image() })).body.draft.items[0].match).toBeNull();
 	});
 
 	it('stores nothing: no receipt, no product, no price', async () => {

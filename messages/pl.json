@@ -1671,5 +1671,7 @@
   "shopping_scan_match_date": "data",
   "shopping_scan_match_time": "godzina",
   "shopping_scan_match_count": "liczba pozycji lub sztuk",
-  "shopping_scan_match_total": "kwota"
+  "shopping_scan_match_total": "kwota",
+  "shopping_scan_matched_store_code": "dopasowano po kodzie artykułu sklepu",
+  "shopping_product_store_codes": "Kody artykułu w sklepach"
 }

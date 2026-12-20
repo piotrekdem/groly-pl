@@ -51,7 +51,10 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 			// Store templates are learnt from receipts confirmed after the upgrade.
 			receipt_store_templates: [],
 			// The receipt engine starts as the built-in one: no settings, audit or usage rows.
-			receipt_engine_settings: [], receipt_engine_audit: [], receipt_engine_usage: []
+			receipt_engine_settings: [], receipt_engine_audit: [], receipt_engine_usage: [],
+			// Shop article codes are learnt from receipts saved after the upgrade; rows are
+			// isolated by user_id and go with the account and with the product (cascade).
+			shopping_store_item_codes: []
 		};
 		for (const [name, table] of Object.entries(tables)) {
 			const original = before.tables[name]?.columns;

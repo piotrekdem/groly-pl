@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
-import { shoppingProducts, shoppingPriceObservations, shoppingProductBarcodes } from '#lib/db/schema';
+import { shoppingProducts, shoppingPriceObservations, shoppingProductBarcodes, shoppingStoreItemCodes } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { shoppingError } from '#lib/shoppingErrors';
 import { mergeProductNames } from '#lib/server/shoppingProductNames';
@@ -31,6 +31,8 @@ export const POST: RequestHandler = async (event) => {
    if (!owner) tx.insert(shoppingProductBarcodes).values({ id: generateId(16), userId: user!.id, productId: targetId, barcode, createdAt: Date.now() }).run();
    else if (owner.productId === sourceId) tx.update(shoppingProductBarcodes).set({ productId: targetId }).where(eq(shoppingProductBarcodes.id, owner.id)).run();
   }
+  // Shop article codes follow the product they name.
+  tx.update(shoppingStoreItemCodes).set({ productId: targetId }).where(and(eq(shoppingStoreItemCodes.productId, sourceId), eq(shoppingStoreItemCodes.userId, user!.id))).run();
   tx.update(shoppingPriceObservations).set({ productId: targetId }).where(and(eq(shoppingPriceObservations.productId, sourceId), eq(shoppingPriceObservations.userId, user!.id))).run();
   tx.delete(shoppingProductBarcodes).where(and(eq(shoppingProductBarcodes.productId, sourceId), eq(shoppingProductBarcodes.userId, user!.id))).run();
   mergeProductNames(tx, user!.id, source, target);

@@ -3,7 +3,7 @@
 // Every query is limited to the given userId.
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { catalogEntries, type CatalogEntry } from '#lib/server/shoppingProductNames';
-import { BARCODE_PATTERN, findProductByBarcode } from '#lib/server/shoppingReceipts';
+import { BARCODE_PATTERN, findProductByBarcode, findProductByStoreCode } from '#lib/server/shoppingReceipts';
 import { catalogNameKey } from '#lib/shoppingVoiceParser';
 import { isValidGtin } from '#lib/receipts/qr';
 import { dictionaryKey, type DictionaryEntry } from '#lib/receipts/nameDictionary';
@@ -12,9 +12,10 @@ import { desc, eq } from 'drizzle-orm';
 
 type Tx = any;
 
-export type ReceiptMatchVia = 'barcode' | 'name' | 'alias';
+export type ReceiptMatchVia = 'store_code' | 'barcode' | 'name' | 'alias';
+
 export type ReceiptMatch = { productId: string; productName: string; via: ReceiptMatchVia };
-export type ReceiptMatchInput = { name: string; barcode?: string | null };
+export type ReceiptMatchInput = { name: string; barcode?: string | null; storeItemCode?: string | null };
 
 /**
  * An EAN printed inside an OCR line ("MLEKO 5900512300016 3,49C"); returns the code and
@@ -28,7 +29,7 @@ export function extractBarcode(name: string, receiptIds: ReadonlySet<string> = n
 	return { name: name.replace(match[0], ' ').replace(/\s{2,}/g, ' ').trim(), barcode: match[1] };
 }
 
-export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[]): Array<ReceiptMatch | null> {
+export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInput[], storeName: string | null = null): Array<ReceiptMatch | null> {
 	const entries: CatalogEntry[] = catalogEntries(tx, userId);
 	const byKey = new Map<string, { entry: CatalogEntry; via: 'name' | 'alias' }>();
 	// Base names first, so a base name wins over another product's alternative name.
@@ -38,6 +39,9 @@ export function matchReceiptItems(tx: Tx, userId: string, items: ReceiptMatchInp
 		if (entry.name !== entry.product.name && !byKey.has(key)) byKey.set(key, { entry, via: 'alias' });
 	}
 	return items.map(item => {
+		// The shop's own code first, exact and in the same store only.
+		const byCode = findProductByStoreCode(tx, userId, storeName, item.storeItemCode);
+		if (byCode) return { productId: byCode.id, productName: byCode.name, via: 'store_code' };
 		if (item.barcode && BARCODE_PATTERN.test(item.barcode)) {
 			const product = findProductByBarcode(tx, userId, item.barcode);
 			if (product) return { productId: product.id, productName: product.name, via: 'barcode' };

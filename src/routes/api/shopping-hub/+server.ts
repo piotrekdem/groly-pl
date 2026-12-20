@@ -2,7 +2,8 @@ import type { RequestHandler } from './$types';
 import { authGuard } from '#lib/auth/middleware';
 import { generateId } from '#lib/auth';
 import { db } from '#lib/db';
-import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots, shoppingProductNames } from '#lib/db/schema';
+import { shoppingProducts, shoppingPriceObservations, shoppingReceipts, shoppingProductBarcodes, shoppingReceiptItemSnapshots, shoppingProductNames, shoppingStoreItemCodes } from '#lib/db/schema';
+import { storeItemStoreKey } from '#lib/receipts/storeItemCode';
 import { and, desc, eq } from 'drizzle-orm';
 import { detectProductNameLocale } from '#lib/productNames/translate';
 import { catalogEntries, ensureAutomaticNames, findNameConflict, isProductNameLocale, namesByProduct, syncAutomaticNames, toNameDtos, userProductLocale } from '#lib/server/shoppingProductNames';
@@ -19,6 +20,7 @@ export const GET: RequestHandler = async (event) => {
 	const products = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).orderBy(shoppingProducts.name).all();
 	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all();
 	const barcodes = db.select().from(shoppingProductBarcodes).where(eq(shoppingProductBarcodes.userId, user!.id)).all();
+	const storeCodes = db.select().from(shoppingStoreItemCodes).where(eq(shoppingStoreItemCodes.userId, user!.id)).orderBy(shoppingStoreItemCodes.storeKey, shoppingStoreItemCodes.code).all();
 	const snapshots = db.select().from(shoppingReceiptItemSnapshots).where(eq(shoppingReceiptItemSnapshots.userId, user!.id)).all();
 	const receipts = db.select().from(shoppingReceipts).where(eq(shoppingReceipts.userId, user!.id)).orderBy(desc(shoppingReceipts.purchasedAt), desc(shoppingReceipts.createdAt), desc(shoppingReceipts.id)).all();
 	const productById = new Map(products.map(product => [product.id, product]));
@@ -37,7 +39,12 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json({
 		products: products.map(product => {
 			const history = pricesByProduct.get(product.id) ?? [];
-			return { ...product, names: toNameDtos(names.get(product.id)), barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
+			// Shop article codes, with the store as the user's receipts spell it ("ARAVIE: MO88203").
+			const codes = storeCodes.filter(row => row.productId === product.id).map(row => ({
+				store: history.find(price => storeItemStoreKey(price.storeName) === row.storeKey)?.storeName ?? row.storeKey.toUpperCase(),
+				code: row.code
+			}));
+			return { ...product, names: toNameDtos(names.get(product.id)), storeCodes: codes, barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
 		}),
 		receipts: receipts.map(receipt => ({
 			...receipt,

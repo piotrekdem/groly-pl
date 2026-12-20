@@ -1671,5 +1671,7 @@
   "shopping_scan_match_date": "date",
   "shopping_scan_match_time": "heure",
   "shopping_scan_match_count": "nombre de lignes ou d’articles",
-  "shopping_scan_match_total": "montant"
+  "shopping_scan_match_total": "montant",
+  "shopping_scan_matched_store_code": "associé par le code article du magasin",
+  "shopping_product_store_codes": "Codes article des magasins"
 }

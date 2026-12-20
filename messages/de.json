@@ -1671,5 +1671,7 @@
   "shopping_scan_match_date": "Datum",
   "shopping_scan_match_time": "Uhrzeit",
   "shopping_scan_match_count": "Anzahl der Positionen oder Stück",
-  "shopping_scan_match_total": "Betrag"
+  "shopping_scan_match_total": "Betrag",
+  "shopping_scan_matched_store_code": "über die Artikelnummer des Geschäfts zugeordnet",
+  "shopping_product_store_codes": "Artikelnummern der Geschäfte"
 }
