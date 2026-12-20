@@ -1,0 +1,41 @@
+{
+  "status": "succeeded",
+  "createdDateTime": "2026-12-01T10:31:00Z",
+  "lastUpdatedDateTime": "2026-12-01T10:31:03Z",
+  "analyzeResult": {
+    "apiVersion": "2024-11-30",
+    "modelId": "prebuilt-receipt",
+    "content": "GROLY TEST MARKET\n2026-12-01 10:30\nAPPLES 1KG 2.40\nBREAD 1.85\nMILK 2 x 0.99 1.98\nCOFFEE 4.75\nTOTAL EUR 10.98\nSYNTHETIC TEST RECEIPT",
+    "documents": [
+      {
+        "docType": "receipt.retailMeal",
+        "confidence": 0.98,
+        "fields": {
+          "MerchantName": { "type": "string", "valueString": "GROLY TEST MARKET", "content": "GROLY TEST MARKET", "confidence": 0.97 },
+          "TransactionDate": { "type": "date", "valueDate": "2026-12-01", "content": "2026-12-01", "confidence": 0.99 },
+          "TransactionTime": { "type": "time", "valueTime": "10:30:00", "content": "10:30", "confidence": 0.99 },
+          "Items": {
+            "type": "array",
+            "valueArray": [
+              { "type": "object", "confidence": 0.95, "valueObject": {
+                "Description": { "type": "string", "valueString": "APPLES 1KG", "confidence": 0.96 },
+                "TotalPrice": { "type": "currency", "valueCurrency": { "amount": 2.4, "currencyCode": "EUR" }, "confidence": 0.97 } } },
+              { "type": "object", "confidence": 0.94, "valueObject": {
+                "Description": { "type": "string", "valueString": "BREAD", "confidence": 0.96 },
+                "TotalPrice": { "type": "currency", "valueCurrency": { "amount": 1.85, "currencyCode": "EUR" }, "confidence": 0.97 } } },
+              { "type": "object", "confidence": 0.93, "valueObject": {
+                "Description": { "type": "string", "valueString": "MILK", "confidence": 0.95 },
+                "Quantity": { "type": "number", "valueNumber": 2, "confidence": 0.94 },
+                "Price": { "type": "currency", "valueCurrency": { "amount": 0.99, "currencyCode": "EUR" }, "confidence": 0.94 },
+                "TotalPrice": { "type": "currency", "valueCurrency": { "amount": 1.98, "currencyCode": "EUR" }, "confidence": 0.96 } } },
+              { "type": "object", "confidence": 0.45, "valueObject": {
+                "Description": { "type": "string", "valueString": "COFFEE", "confidence": 0.5 },
+                "Price": { "type": "currency", "valueCurrency": { "amount": 4.75, "currencyCode": "EUR" }, "confidence": 0.5 } } }
+            ]
+          },
+          "Total": { "type": "currency", "valueCurrency": { "amount": 10.98, "currencyCode": "EUR" }, "content": "10.98", "confidence": 0.98 }
+        }
+      }
+    ]
+  }
+}

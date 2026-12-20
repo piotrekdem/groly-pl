@@ -1,0 +1,127 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createServer, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { SecretBox } from '#lib/server/secretBox';
+import { AZURE_API_VERSION, azureExtract, createAzureEngine, mapAzureReceipt } from './azure';
+import { engineFactory } from './orchestrator';
+import { validateExtraction } from './schema';
+import { keyAad, type EngineSettingsRow } from './settings';
+import { scoreTestReading, testReceiptImage } from './testReceipt';
+import { EngineFailure } from './types';
+
+// A recorded answer for the synthetic test receipt (no personal data).
+const SUCCEEDED = JSON.parse(readFileSync(new URL('./fixtures/azure-receipt-succeeded.json', import.meta.url), 'utf8'));
+const KEY = 'azure-key-0123456789abcdef';
+
+type Scenario = { submit: number; location: (base: string) => string | null; polls: Array<{ status: number; body: unknown }> };
+let scenario: Scenario;
+const seen: Array<{ method?: string; url?: string; key?: string; body?: any }> = [];
+let server: Server;
+let base = '';
+
+const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+	res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+	res.end(body === null ? undefined : JSON.stringify(body));
+};
+
+beforeAll(async () => {
+	server = createServer((req, res) => {
+		const chunks: Buffer[] = [];
+		req.on('data', chunk => chunks.push(chunk));
+		req.on('end', () => {
+			const text = Buffer.concat(chunks).toString();
+			seen.push({ method: req.method, url: req.url, key: req.headers['ocp-apim-subscription-key'] as string | undefined, body: text ? JSON.parse(text) : undefined });
+			if (req.method === 'POST') {
+				if (scenario.submit !== 202) { json(res, scenario.submit, { error: { code: String(scenario.submit), message: `key ${KEY}` } }); return; }
+				const location = scenario.location(base);
+				res.writeHead(202, { ...(location ? { 'Operation-Location': location } : {}), 'Retry-After': '0' });
+				res.end();
+				return;
+			}
+			const next = scenario.polls.shift() ?? { status: 500, body: {} };
+			json(res, next.status, next.body, { 'Retry-After': '0' });
+		});
+	});
+	await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => { server.closeAllConnections(); server.close(); });
+beforeEach(() => {
+	seen.length = 0;
+	scenario = {
+		submit: 202,
+		location: origin => `${origin}/documentintelligence/documentModels/prebuilt-receipt/analyzeResults/0f1e2d?api-version=${AZURE_API_VERSION}`,
+		polls: [{ status: 200, body: { status: 'notStarted' } }, { status: 200, body: { status: 'running' } }, { status: 200, body: SUCCEEDED }]
+	};
+});
+
+const target = () => ({ endpoint: base, key: KEY, policy: { allowLoopback: true }, pollMs: 0 });
+async function code(promise: Promise<unknown>) {
+	try { await promise; return 'ok'; } catch (error) {
+		expect(String(error)).not.toContain(KEY);
+		return error instanceof EngineFailure ? `${error.code}${error.detail ? `:${error.detail}` : ''}` : String(error);
+	}
+}
+
+describe('Azure Document Intelligence adapter', () => {
+	it('submits the photo, polls Operation-Location and maps the receipt fields', async () => {
+		const answer = await azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000));
+		expect(seen.map(entry => entry.method)).toEqual(['POST', 'GET', 'GET', 'GET']);
+		expect(seen[0].url).toBe(`/documentintelligence/documentModels/prebuilt-receipt:analyze?api-version=${AZURE_API_VERSION}`);
+		expect(seen.every(entry => entry.key === KEY)).toBe(true);
+		expect(seen[0].body.base64Source).toMatch(/^\/9j\//u);
+		const reading = validateExtraction(answer)!;
+		expect(reading).toMatchObject({ storeName: 'GROLY TEST MARKET', purchasedAt: '2026-12-01T10:30', currency: 'EUR', total: 10.98 });
+		expect(reading.items.map(item => [item.name, item.quantity, item.unitPrice, item.amount, item.confidence])).toEqual([
+			['APPLES 1KG', 1, null, 2.4, 95], ['BREAD', 1, null, 1.85, 94], ['MILK', 2, 0.99, 1.98, 93], ['COFFEE', 1, 4.75, 4.75, 45]
+		]);
+		expect(scoreTestReading(reading)).toMatchObject({ itemsMatched: 4, totalMatches: true });
+	});
+
+	it('refuses a polling address on another host or port', async () => {
+		scenario.location = () => 'http://169.254.169.254/latest/meta-data';
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('network:operation_host_mismatch');
+		scenario.location = origin => origin.replace(/:\d+$/u, ':1');
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('network:operation_host_mismatch');
+		scenario.location = () => null;
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('invalid_answer:operation_location');
+		// Only the submit went out: nothing was polled elsewhere.
+		expect(seen.filter(entry => entry.method === 'GET')).toHaveLength(0);
+	});
+
+	it('turns the free tier limit, a wrong key and a failed analysis into codes', async () => {
+		scenario.submit = 429;
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('rate_limited');
+		scenario.submit = 401;
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('refused:401');
+		scenario.submit = 202;
+		scenario.polls = [{ status: 429, body: {} }];
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('rate_limited');
+		scenario.polls = [{ status: 200, body: { status: 'failed', error: { code: 'InvalidContent' } } }];
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('failed:analysis');
+		scenario.polls = [{ status: 200, body: { status: 'weird' } }];
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('invalid_answer');
+	});
+
+	it('stops polling when the reading takes too long', async () => {
+		scenario.polls = new Array(50).fill({ status: 200, body: { status: 'running' } });
+		expect(await code(azureExtract({ ...target(), pollMs: 20 }, testReceiptImage(), AbortSignal.timeout(100)))).toMatch(/^timeout/u);
+	});
+
+	it('maps nothing from an answer without a document', () => {
+		expect(mapAzureReceipt({ analyzeResult: { documents: [] } })).toBeNull();
+		expect(mapAzureReceipt(null)).toBeNull();
+	});
+
+	it('is available only with an endpoint and a readable key', () => {
+		const box = new SecretBox([randomBytes(32)], randomBytes(16));
+		const row = (patch: Partial<EngineSettingsRow>) => ({ azureEndpoint: null, azureKey: null, allowLoopback: false, ...patch }) as EngineSettingsRow;
+		expect(createAzureEngine(row({ azureEndpoint: base }), box).available()).toEqual({ ok: false, reason: 'not_configured' });
+		expect(createAzureEngine(row({ azureEndpoint: base, azureKey: box.seal(KEY, keyAad('azureKey')) }), box).available()).toEqual({ ok: true });
+		// A key sealed for the other field does not open here.
+		expect(createAzureEngine(row({ azureEndpoint: base, azureKey: box.seal(KEY, keyAad('openaiKey')) }), box).available()).toEqual({ ok: false, reason: 'key_unreadable' });
+		expect(engineFactory('azure')).toBe(createAzureEngine);
+	});
+});

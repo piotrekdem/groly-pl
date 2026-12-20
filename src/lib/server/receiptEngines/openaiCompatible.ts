@@ -4,7 +4,8 @@
 // is spoken to. Every request goes through the engine network policy.
 import type { ReceiptLanguage } from '#lib/receipts/index';
 import type { SecretBox } from '#lib/server/secretBox';
-import { EngineNetworkError, engineRequest, type EnginePolicy, type EngineResponse } from './network';
+import { engineRequest, type EnginePolicy } from './network';
+import { failureOf, statusFailure } from './engineErrors';
 import { registerEngine } from './orchestrator';
 import { RECEIPT_EXTRACTION_SCHEMA, jsonFromText } from './schema';
 import { openKey, type EngineSettingsRow, type OpenAiPreset } from './settings';
@@ -33,22 +34,6 @@ export type OpenAiTarget = { baseUrl: string; model: string; key: string | null;
 
 function base64(bytes: Uint8Array): string {
 	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-}
-
-function failureOf(error: unknown): EngineFailure {
-	if (error instanceof EngineFailure) return error;
-	if (error instanceof EngineNetworkError) {
-		if (error.code === 'timeout' || error.code === 'connect_timeout' || error.code === 'aborted') return new EngineFailure('timeout', error.code);
-		if (error.code === 'not_json' || error.code === 'response_too_large') return new EngineFailure('invalid_answer', error.code);
-		return new EngineFailure('network', error.code);
-	}
-	return new EngineFailure('failed');
-}
-
-function statusFailure(response: EngineResponse): EngineFailure {
-	if (response.status === 401 || response.status === 403) return new EngineFailure('refused', String(response.status));
-	if (response.status === 429) return new EngineFailure('rate_limited');
-	return new EngineFailure('failed', String(response.status));
 }
 
 /** The text of the first choice; some servers send it as a list of parts. */
