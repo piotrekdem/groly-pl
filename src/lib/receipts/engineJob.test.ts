@@ -31,7 +31,7 @@ describe('engine job in the preview', () => {
 	});
 
 	it('names the cause of a fallback the user can understand', () => {
-		for (const reason of ['timeout', 'busy', 'parse_error', 'oom']) expect(fallbackReason({ status: 'fallback', reason })).toBe(reason);
+		for (const reason of ['timeout', 'busy', 'overloaded', 'parse_error', 'oom']) expect(fallbackReason({ status: 'fallback', reason })).toBe(reason);
 		expect(fallbackReason({ status: 'fallback', reason: 'not_configured' })).toBeNull();
 	});
 });

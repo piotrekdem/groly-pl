@@ -238,10 +238,15 @@ export class LocalModelServer {
 		this.idleTimer.unref?.();
 	}
 
-	/** One request at a time, for scans and tests alike; a few may wait, more are refused. */
+	/**
+	 * One request at a time, for scans and tests alike; a few may wait, more are refused.
+	 * The slot is given back in `finally`, after a success, an error, a timeout or an
+	 * aborted (disconnected) request alike; a waiter woken up checks it is free again.
+	 */
 	async use<T>(files: LocalModelFiles, work: (target: LocalTarget) => Promise<T>, signal?: AbortSignal): Promise<T> {
-		if (this.busy) {
-			if (this.waiting.length >= MAX_WAITING) throw new EngineFailure('busy', 'queue_full');
+		if (this.busy && this.waiting.length >= MAX_WAITING) throw new EngineFailure('busy', 'queue_full');
+		while (this.busy) {
+			if (signal?.aborted) throw new EngineFailure('timeout');
 			await new Promise<void>((resolve, reject) => {
 				const wake = () => { signal?.removeEventListener('abort', abort); resolve(); };
 				const abort = () => { this.waiting = this.waiting.filter(entry => entry !== wake); reject(new EngineFailure('timeout')); };
@@ -348,7 +353,7 @@ export function createLocalModelEngine(row: EngineSettingsRow, _box: SecretBox |
 			progress?.({ phase: 'loading_model', tokens: null, itemsSoFar: null });
 			return localModelServer().use(files, target =>
 				chatExtract({ baseUrl: target.baseUrl, model: 'local', key: target.key, policy: { allowLoopback: true } }, image, hints, signal,
-					{ stream: true, maxTokens: LOCAL_MAX_TOKENS, totalTimeoutMs: LOCAL_REQUEST_TIMEOUT_MS, progress }), signal);
+					{ stream: true, maxTokens: LOCAL_MAX_TOKENS, totalTimeoutMs: LOCAL_REQUEST_TIMEOUT_MS, progress, sharedQueue: true }), signal);
 		}
 	};
 }

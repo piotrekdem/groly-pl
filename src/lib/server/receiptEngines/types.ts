@@ -11,7 +11,7 @@ export type EngineImage = { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' 
 export type EngineHints = { country: ReceiptCountry | null; language: ReceiptLanguage | null; currency: ReceiptCurrency | null };
 
 export type EngineFailureCode = 'unavailable' | 'not_configured' | 'key_unreadable' | 'rate_limited' | 'refused' | 'timeout' | 'network' | 'invalid_answer'
-	| 'busy' | 'parse_error' | 'oom' | 'failed';
+	| 'busy' | 'overloaded' | 'parse_error' | 'oom' | 'failed';
 
 /** Where a reading is: the model loads, reads the photo, writes the items, the answer is checked. */
 export type EnginePhase = 'loading_model' | 'analyzing_image' | 'generating_items' | 'validating';

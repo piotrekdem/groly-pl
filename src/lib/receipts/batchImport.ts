@@ -4,7 +4,7 @@
 // at once only when its draft is complete and consistent; anything doubtful is
 // kept as a draft for the person to check in the normal preview.
 
-import { countDiffers, editableTotal, savePayload, sameSavedReceipt, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
+import { countDiffers, editableCount, editableTotal, parseDecimal, savePayload, similarReceipts, totalDiffers, newClientRequestId, type EditableReceipt, type StoredReceipt } from './scanDraft';
 
 /** More files than this in one go are refused before anything is read. */
 export const MAX_BATCH_FILES = 20;
@@ -45,11 +45,12 @@ export type BatchDeps<F> = {
 };
 
 /**
- * A receipt the user already has: by receipt number, store and day when both
- * carry a number, otherwise by store, day and total (see `sameSavedReceipt`).
+ * A receipt the user already has, by the same rule as the warning of a single scan
+ * (`similarReceipts`): in the same store, the same receipt number, or 3 of date,
+ * time, lines or pieces and total. Two different receipt numbers never repeat.
  */
 export function duplicateOf(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt | null {
-	return sameSavedReceipt(receipt, stored);
+	return similarReceipts(receipt, stored)[0] ?? null;
 }
 
 /** Why a draft should be looked at before it is saved, or null when it can be saved as read. */
@@ -64,7 +65,11 @@ export function reviewReason(receipt: EditableReceipt): BatchReviewReason | null
 /** Stored-receipt shape of a draft, so later files in the batch are checked against it. */
 function asStored(receipt: EditableReceipt, receiptId: string): StoredReceipt {
 	const purchasedAt = new Date(`${receipt.date}T${receipt.time || '12:00'}`).getTime();
-	return { id: receiptId, storeName: receipt.storeName || null, purchasedAt, total: receipt.total ?? editableTotal(receipt), currency: receipt.currency, receiptNumber: receipt.receiptNumber || null };
+	return {
+		id: receiptId, storeName: receipt.storeName || null, purchasedAt, total: receipt.total ?? editableTotal(receipt), currency: receipt.currency, receiptNumber: receipt.receiptNumber || null,
+		itemCount: editableCount(receipt).lines,
+		items: receipt.lines.map(line => ({ quantity: parseDecimal(line.quantity) ?? 1, unit: line.unit }))
+	};
 }
 
 export function batchReport(entries: BatchEntry[]): BatchReport {

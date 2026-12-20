@@ -347,7 +347,8 @@ const dayNumber = (day: string) => Math.round(Date.UTC(Number(day.slice(0, 4)), 
 const minuteOfDay = (time: string) => /^\d{2}:\d{2}/u.test(time) ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null;
 
 /** What a saved receipt shares with the one in the preview. */
-export type DuplicateField = 'receiptNumber' | 'date' | 'time' | 'count' | 'total';
+/** 'dateApprox': the date was not read and today was filled in, so it matches only ±2 days, as a guess. */
+export type DuplicateField = 'receiptNumber' | 'date' | 'dateApprox' | 'time' | 'count' | 'total';
 export type SimilarReceipt = StoredReceipt & { matched: DuplicateField[] };
 
 /** Days around a guessed date (today filled in) and minutes around a read time that still count as the same. */
@@ -363,7 +364,7 @@ export function duplicateFields(receipt: EditableReceipt, candidate: StoredRecei
 	const at = new Date(candidate.purchasedAt);
 	if (/^\d{4}-\d{2}-\d{2}$/u.test(receipt.date)) {
 		const days = Math.abs(dayNumber(localDay(at)) - dayNumber(receipt.date));
-		if (days === 0 || (receipt.dateGuessed && days <= DUPLICATE_DAY_WINDOW)) matched.push('date');
+		if (receipt.dateGuessed ? days <= DUPLICATE_DAY_WINDOW : days === 0) matched.push(receipt.dateGuessed ? 'dateApprox' : 'date');
 	}
 	const minute = receipt.timeGuessed ? null : minuteOfDay(receipt.time);
 	if (minute !== null) {
@@ -400,22 +401,4 @@ export function similarReceipts(receipt: EditableReceipt, stored: StoredReceipt[
 		const others = matched.filter(field => field !== 'receiptNumber').length;
 		return matched.includes('receiptNumber') || others >= 3 ? [{ ...candidate, matched }] : [];
 	}).sort((a, b) => b.matched.length - a.matched.length);
-}
-
-/**
- * The receipt a multi-file import skips as already saved (stricter than the warning,
- * because nobody looks at it): the same store and day with the same receipt number
- * when both carry one, otherwise the same store, day and total.
- */
-export function sameSavedReceipt(receipt: EditableReceipt, stored: StoredReceipt[]): StoredReceipt | null {
-	const total = receipt.total ?? editableTotal(receipt);
-	const store = storeKey(receipt.storeName);
-	const number = receiptNumberKey(receipt.receiptNumber);
-	return stored.find(candidate => {
-		const sameStore = !store || !candidate.storeName || storeKey(candidate.storeName) === store;
-		const sameDay = localDay(new Date(candidate.purchasedAt)) === receipt.date;
-		const candidateNumber = receiptNumberKey(candidate.receiptNumber);
-		if (number && candidateNumber) return sameDay && sameStore && number === candidateNumber;
-		return sameDay && sameStore && candidate.total !== null && Math.abs(candidate.total - total) < 0.01 && candidate.currency === receipt.currency;
-	}) ?? null;
 }

@@ -37,7 +37,11 @@ export type OpenAiTarget = { baseUrl: string; model: string; key: string | null;
  * How one reading is asked for. The local model streams its answer (progress),
  * may write up to `maxTokens` (long receipts) and may take up to `totalTimeoutMs`.
  */
-export type ChatOptions = { stream?: boolean; maxTokens?: number; totalTimeoutMs?: number; progress?: ProgressReport };
+export type ChatOptions = {
+	stream?: boolean; maxTokens?: number; totalTimeoutMs?: number; progress?: ProgressReport;
+	/** The server reads one receipt at a time for everybody (llama-server, Ollama): its 503 means busy. */
+	sharedQueue?: boolean;
+};
 
 function base64(bytes: Uint8Array): string {
 	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
@@ -94,7 +98,7 @@ export async function chatExtract(target: OpenAiTarget, image: EngineImage, hint
 		progress({ phase: 'analyzing_image', tokens: options.stream ? 0 : null, itemsSoFar: options.stream ? 0 : null });
 		let response = await ask(true);
 		if (response.status === 400 || response.status === 422) response = await ask(false);
-		if (response.status === 503) throw new EngineFailure('busy', '503');
+		if (response.status === 503 && options.sharedQueue) throw new EngineFailure('busy', '503');
 		if (response.status < 200 || response.status >= 300) throw statusFailure(response);
 		let text: string | null;
 		let truncated = false;
@@ -138,7 +142,7 @@ export async function listModels(target: Omit<OpenAiTarget, 'model'>, signal: Ab
 }
 
 /** Where the configured service is and how to sign in; null fields when not configured. */
-export function openAiTarget(row: EngineSettingsRow, box: SecretBox | null): { baseUrl: string | null; model: string | null; key: string | null; keyUnreadable: boolean; needsKey: boolean; policy: EnginePolicy } {
+export function openAiTarget(row: EngineSettingsRow, box: SecretBox | null): { baseUrl: string | null; model: string | null; key: string | null; keyUnreadable: boolean; needsKey: boolean; sharedQueue: boolean; policy: EnginePolicy } {
 	const preset = OPENAI_PRESET_DEFAULTS[(row.openaiPreset ?? 'custom') as OpenAiPreset] ?? OPENAI_PRESET_DEFAULTS.custom;
 	const key = openKey(row, 'openaiKey', box);
 	return {
@@ -147,6 +151,8 @@ export function openAiTarget(row: EngineSettingsRow, box: SecretBox | null): { b
 		key,
 		keyUnreadable: row.openaiKey !== null && key === null,
 		needsKey: preset.needsKey,
+		// A model server of one's own (llama-server, Ollama) shares one queue; Gemini, OpenRouter and the like do not.
+		sharedQueue: row.openaiPreset === 'llama_server' || row.openaiPreset === 'ollama',
 		policy: { allowLoopback: row.allowLoopback }
 	};
 }
@@ -162,7 +168,7 @@ export function createOpenAiEngine(row: EngineSettingsRow, box: SecretBox | null
 		},
 		extract(image, hints, signal, progress) {
 			if (!target.baseUrl || !target.model) throw new EngineFailure('not_configured');
-			return chatExtract({ baseUrl: target.baseUrl, model: target.model, key: target.key, policy: target.policy }, image, hints, signal, { progress });
+			return chatExtract({ baseUrl: target.baseUrl, model: target.model, key: target.key, policy: target.policy }, image, hints, signal, { progress, sharedQueue: target.sharedQueue });
 		}
 	};
 }

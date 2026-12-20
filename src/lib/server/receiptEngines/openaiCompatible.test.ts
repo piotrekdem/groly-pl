@@ -40,7 +40,7 @@ const READING = {
 
 type Seen = { url?: string; auth?: string; body: any };
 const seen: Seen[] = [];
-let mode: 'ok' | 'no_schema' | 'fenced' | 'parts' | 401 | 429 | 500 | 'garbage' = 'ok';
+let mode: 'ok' | 'no_schema' | 'fenced' | 'parts' | 401 | 429 | 500 | 503 | 'garbage' = 'ok';
 let server: Server;
 let base = '';
 
@@ -111,6 +111,19 @@ describe('OpenAI-compatible adapter', () => {
 		}
 		expect(await failure(chatExtract({ ...target(), policy: { allowLoopback: false } }, testReceiptImage(), hints, AbortSignal.timeout(5000)))).toBe('network');
 		expect(await failure(chatExtract({ ...target(), baseUrl: 'http://169.254.169.254/v1' }, testReceiptImage(), hints, AbortSignal.timeout(5000)))).toBe('network');
+	});
+
+	it('calls a 503 of an external service overloaded, and busy only for a model server with one shared queue', async () => {
+		mode = 503;
+		expect(await failure(chatExtract(target(), testReceiptImage(), hints, AbortSignal.timeout(5000)))).toBe('overloaded');
+		expect(await failure(chatExtract(target(), testReceiptImage(), hints, AbortSignal.timeout(5000), { sharedQueue: true }))).toBe('busy');
+		const row = (openaiPreset: string) => ({ ...readEngineSettings(db), engine: 'openai', openaiPreset, openaiBaseUrl: base, openaiModel: 'm', allowLoopback: true }) as EngineSettingsRow;
+		const read = (preset: string) => failure(createOpenAiEngine(row(preset), null).extract(testReceiptImage(), hints, AbortSignal.timeout(5000)) as Promise<unknown>);
+		expect(await read('gemini')).toBe('overloaded');
+		expect(await read('openrouter')).toBe('overloaded');
+		expect(await read('custom')).toBe('overloaded');
+		expect(await read('llama_server')).toBe('busy');
+		expect(await read('ollama')).toBe('busy');
 	});
 
 	it('lists models without the "models/" prefix and without duplicates', async () => {

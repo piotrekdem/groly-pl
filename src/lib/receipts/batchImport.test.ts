@@ -43,16 +43,36 @@ function harness(files: FakeFile[], existing: StoredReceipt[] = [], saveResult?:
 	return { run, order, saved, updates, maxRunning: () => maxRunning };
 }
 
-describe('duplicates by receipt number, store and day', () => {
+describe('duplicates in a multi-file import (the same 5-field rule as one scan)', () => {
 	it('matches the number without separators or leading zeros, with the store and the day', () => {
 		expect(duplicateOf(draft(), [stored()])?.id).toBe('saved-1');
 		expect(duplicateOf(draft({ receiptNumber: '45-21' }), [stored()])?.id).toBe('saved-1');
 	});
 
-	it('does not match another day, another store or another number', () => {
-		expect(duplicateOf(draft(), [stored({ purchasedAt: new Date('2026-12-17T19:22').getTime() })])).toBeNull();
+	it('matches the same number in the same store on another day, never another store or another number', () => {
+		expect(duplicateOf(draft(), [stored({ purchasedAt: new Date('2026-12-17T19:22').getTime() })])?.id).toBe('saved-1');
 		expect(duplicateOf(draft(), [stored({ storeName: 'Lidl' })])).toBeNull();
-		expect(duplicateOf(draft(), [stored({ receiptNumber: '4522', total: 8.48 })])).toBeNull();
+		// Another number: never a duplicate, even with the same day, time, count and total.
+		expect(duplicateOf(draft(), [stored({ receiptNumber: '4522', total: 8.48, purchasedAt: new Date('2026-12-18T19:22').getTime(), itemCount: 2 })])).toBeNull();
+	});
+
+	it('without numbers matches 3 of date, time, lines or pieces and total, as the single scan does', () => {
+		const noNumber = draft({ receiptNumber: '' });
+		const at = new Date('2026-12-18T19:24').getTime();
+		expect(duplicateOf(noNumber, [stored({ receiptNumber: null, purchasedAt: at, total: 8.48 })])?.id).toBe('saved-1');
+		expect(duplicateOf(noNumber, [stored({ receiptNumber: null, purchasedAt: new Date('2026-12-18T10:00').getTime(), total: 8.48 })])).toBeNull();
+		expect(duplicateOf(noNumber, [stored({ receiptNumber: null, purchasedAt: new Date('2026-12-18T10:00').getTime(), total: 8.48, itemCount: 2 })])?.id).toBe('saved-1');
+	});
+
+	it('checks later files against the ones saved earlier in the same batch, by lines and pieces too', async () => {
+		const files: FakeFile[] = [
+			{ name: 'a.jpg', result: { ok: true, receipt: draft({ receiptNumber: '' }) } },
+			{ name: 'b.jpg', result: { ok: true, receipt: draft({ receiptNumber: '', time: '19:23', total: null }) } }
+		];
+		const { run, saved } = harness(files);
+		const entries = await run();
+		expect(entries.map(entry => entry.status)).toEqual(['imported', 'duplicate']);
+		expect(saved).toHaveLength(1);
 	});
 });
 

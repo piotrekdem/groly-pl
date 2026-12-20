@@ -1355,7 +1355,7 @@
   "shopping_batch_stopped": "Import arrêté : les fichiers restants n'ont pas été lus.",
   "shopping_batch_status_waiting": "en attente",
   "shopping_batch_status_reading": "lecture…",
-  "shopping_batch_status_duplicate": "doublon – ce ticket est déjà enregistré (numéro, magasin et jour)",
+  "shopping_batch_status_duplicate": "doublon – ce ticket est déjà enregistré",
   "shopping_batch_review_lines": "à vérifier – complétez les lignes",
   "shopping_batch_review_total": "à vérifier – la somme des lignes diffère du total du ticket",
   "shopping_batch_review_count": "à vérifier – le nombre de lignes diffère de celui du ticket",
@@ -1673,5 +1673,8 @@
   "shopping_scan_match_count": "nombre de lignes ou d’articles",
   "shopping_scan_match_total": "montant",
   "shopping_scan_matched_store_code": "associé par le code article du magasin",
-  "shopping_product_store_codes": "Codes article des magasins"
+  "shopping_product_store_codes": "Codes article des magasins",
+  "shopping_scan_match_date_approx": "date approximative (non lue sur le ticket)",
+  "receipt_engine_error_overloaded": "Le service d’IA est momentanément surchargé. Réessayez dans un instant.",
+  "shopping_scan_engine_reason_overloaded": "Le service d’IA est momentanément surchargé. La lecture de base reste."
 }

@@ -1355,7 +1355,7 @@
   "shopping_batch_stopped": "Import stopped: the remaining files were not read.",
   "shopping_batch_status_waiting": "waiting",
   "shopping_batch_status_reading": "reading…",
-  "shopping_batch_status_duplicate": "duplicate: this receipt is already saved (number, store and day)",
+  "shopping_batch_status_duplicate": "duplicate: this receipt is already saved",
   "shopping_batch_review_lines": "to check: complete the items",
   "shopping_batch_review_total": "to check: the items add up to a different total than the receipt",
   "shopping_batch_review_count": "to check: the number of lines differs from the receipt",
@@ -1673,5 +1673,8 @@
   "shopping_scan_match_count": "number of lines or pieces",
   "shopping_scan_match_total": "total",
   "shopping_scan_matched_store_code": "matched by the store's article code",
-  "shopping_product_store_codes": "Store article codes"
+  "shopping_product_store_codes": "Store article codes",
+  "shopping_scan_match_date_approx": "approximate date (not read from the receipt)",
+  "receipt_engine_error_overloaded": "The AI service is overloaded for the moment. Try again shortly.",
+  "shopping_scan_engine_reason_overloaded": "The AI service is overloaded for the moment. The basic reading stays."
 }

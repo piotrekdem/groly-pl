@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCAL_MAX_TOKENS, LocalModelServer, applyLocalModelSettings, createLocalModelEngine, defaultLocalThreads, localModelFiles, localModelServer, parseLocalModel, setLocalModelServer, type LocalTarget } from './localModel';
-import type { EngineProgress } from './types';
+import { EngineFailure, type EngineProgress } from './types';
 import { engineFactory } from './orchestrator';
 import { validateExtraction } from './schema';
 import type { EngineSettingsRow } from './settings';
@@ -167,6 +167,25 @@ describe('llama-server process', () => {
 		release();
 		expect(await first).toBe('first');
 		expect(await Promise.all(queued)).toEqual(['queued 1', 'queued 2', 'queued 3', 'queued 4']);
+	});
+
+	it('gives the slot back after an error, a timeout or an aborted wait, so the next reading runs', async () => {
+		const server = make();
+		await expect(server.use(files, async () => { throw new EngineFailure('parse_error'); })).rejects.toMatchObject({ code: 'parse_error' });
+		await expect(server.use(files, async () => { throw new EngineFailure('timeout'); })).rejects.toMatchObject({ code: 'timeout' });
+		expect(await server.use(files, async () => 'after errors')).toBe('after errors');
+		// A request that disconnects while it waits leaves the queue.
+		let release!: () => void;
+		const first = server.use(files, () => new Promise<string>(resolve => { release = () => resolve('first'); }));
+		await until(() => Boolean(release));
+		const gone = new AbortController();
+		const waiting = server.use(files, async () => 'never', gone.signal);
+		gone.abort();
+		await expect(waiting).rejects.toMatchObject({ code: 'timeout' });
+		const next = server.use(files, async () => 'next');
+		release();
+		expect([await first, await next]).toEqual(['first', 'next']);
+		expect(await server.use(files, async () => 'free again')).toBe('free again');
 	});
 
 	it('names a crash for lack of memory as oom', async () => {

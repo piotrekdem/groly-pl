@@ -96,6 +96,9 @@ describe('Azure Document Intelligence adapter', () => {
 		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('rate_limited');
 		scenario.submit = 401;
 		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('refused:401');
+		// Azure out of capacity is the service overloaded, never the local model's queue.
+		scenario.submit = 503;
+		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('overloaded:503');
 		scenario.submit = 202;
 		scenario.polls = [{ status: 429, body: {} }];
 		expect(await code(azureExtract(target(), testReceiptImage(), AbortSignal.timeout(5000)))).toBe('rate_limited');

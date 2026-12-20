@@ -85,6 +85,7 @@
 	const MATCH_LABELS: Record<DuplicateField, () => string> = {
 		receiptNumber: () => t.shopping_scan_match_receipt_number,
 		date: () => t.shopping_scan_match_date,
+		dateApprox: () => t.shopping_scan_match_date_approx,
 		time: () => t.shopping_scan_match_time,
 		count: () => t.shopping_scan_match_count,
 		total: () => t.shopping_scan_match_total

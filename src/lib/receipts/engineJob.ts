@@ -47,7 +47,7 @@ export function engineDecision(body: EngineJobBody, pristine: boolean): 'apply' 
 	return pristine ? 'apply' : 'offer';
 }
 
-const REASONS = ['timeout', 'busy', 'parse_error', 'oom'];
+const REASONS = ['timeout', 'busy', 'overloaded', 'parse_error', 'oom'];
 
 /** The reason worth naming to the user, or null for a plain fallback. */
 export function fallbackReason(body: EngineJobBody): string | null {

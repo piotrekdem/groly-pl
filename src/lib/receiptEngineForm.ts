@@ -77,7 +77,7 @@ export function settingsBody(form: EngineForm): { ok: true; body: Record<string,
 	};
 }
 
-const KNOWN_ERRORS = ['consent_required', 'blocked_address', 'loopback_not_allowed', 'http_needs_private', 'dns_failed', 'invalid_settings',
+const KNOWN_ERRORS = ['overloaded', 'consent_required', 'blocked_address', 'loopback_not_allowed', 'http_needs_private', 'dns_failed', 'invalid_settings',
 	'refused', 'rate_limited', 'timeout', 'not_configured', 'network', 'invalid_answer', 'key_unreadable', 'busy', 'parse_error', 'oom'];
 
 /** The message key for an API error code; unknown codes use the generic text with the code. */

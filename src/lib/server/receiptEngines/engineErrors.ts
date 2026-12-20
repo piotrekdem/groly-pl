@@ -16,5 +16,8 @@ export function failureOf(error: unknown): EngineFailure {
 export function statusFailure(response: EngineResponse): EngineFailure {
 	if (response.status === 401 || response.status === 403) return new EngineFailure('refused', String(response.status));
 	if (response.status === 429) return new EngineFailure('rate_limited');
+	// An external service out of capacity for a moment (Gemini "model overloaded", Azure 503):
+	// not the local model's queue, which answers 'busy'.
+	if (response.status === 503 || response.status === 529) return new EngineFailure('overloaded', String(response.status));
 	return new EngineFailure('failed', String(response.status));
 }

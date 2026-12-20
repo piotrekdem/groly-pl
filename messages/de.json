@@ -1355,7 +1355,7 @@
   "shopping_batch_stopped": "Import angehalten: Die übrigen Dateien wurden nicht gelesen.",
   "shopping_batch_status_waiting": "wartet",
   "shopping_batch_status_reading": "wird gelesen…",
-  "shopping_batch_status_duplicate": "Duplikat: Dieser Beleg ist schon gespeichert (Nummer, Geschäft und Tag)",
+  "shopping_batch_status_duplicate": "Duplikat: Dieser Beleg ist schon gespeichert",
   "shopping_batch_review_lines": "prüfen: Positionen ergänzen",
   "shopping_batch_review_total": "prüfen: Die Positionen ergeben eine andere Summe als der Beleg",
   "shopping_batch_review_count": "prüfen: Die Anzahl der Positionen weicht vom Bon ab",
@@ -1673,5 +1673,8 @@
   "shopping_scan_match_count": "Anzahl der Positionen oder Stück",
   "shopping_scan_match_total": "Betrag",
   "shopping_scan_matched_store_code": "über die Artikelnummer des Geschäfts zugeordnet",
-  "shopping_product_store_codes": "Artikelnummern der Geschäfte"
+  "shopping_product_store_codes": "Artikelnummern der Geschäfte",
+  "shopping_scan_match_date_approx": "ungefähres Datum (nicht vom Beleg gelesen)",
+  "receipt_engine_error_overloaded": "Der KI-Dienst ist gerade überlastet. Versuche es gleich noch einmal.",
+  "shopping_scan_engine_reason_overloaded": "Der KI-Dienst ist gerade überlastet. Das einfache Lesen bleibt."
 }

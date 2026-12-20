@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exifOrientation, jpegSize, orientationTransform, rowCrop, targetSize, toGrayscale } from './imagePrep';
 import {
-	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts, duplicateFields, sameSavedReceipt,
+	NEW_PRODUCT, editableFromScan, editableTotal, totalDiffers, emptyLine, lineProblems, linePaid, newClientRequestId, parseDecimal, receiptNumberKey, savePayload, similarReceipts, duplicateFields,
 	type ScanResponse
 } from './scanDraft';
 import { parseReceiptQr } from './qr';
@@ -215,9 +215,12 @@ describe('scan preview', () => {
 			{ id: 'two-days-before', storeName: 'Biedronka', purchasedAt: at('2026-12-18'), total: 10.48, currency: 'PLN', itemCount: 2 },
 			{ id: 'three-days-before', storeName: 'Biedronka', purchasedAt: at('2026-12-17'), total: 10.48, currency: 'PLN', itemCount: 2 }
 		];
-		expect(similarReceipts(noDate, stored).map(entry => [entry.id, entry.matched])).toEqual([['two-days-before', ['date', 'count', 'total']]]);
+		// The date was filled in, not read: the reason says it is only approximate.
+		expect(similarReceipts(noDate, stored).map(entry => [entry.id, entry.matched])).toEqual([['two-days-before', ['dateApprox', 'count', 'total']]]);
 		// Once the user types the date, only that day counts.
 		expect(similarReceipts({ ...noDate, dateGuessed: false }, stored)).toEqual([]);
+		// A date read from the receipt counts as a plain match.
+		expect(duplicateFields({ ...editableFromScan(scan, [], 'EUR'), receiptNumber: '' }, stored[0])).toContain('date');
 	});
 
 	it('flags the same receipt number in the same store whatever else differs, and never two different numbers', () => {
@@ -233,18 +236,6 @@ describe('scan preview', () => {
 			['no-number', ['date', 'time', 'total']],
 			['same-number', ['receiptNumber', 'time']]
 		]);
-	});
-
-	it('skips in a multi-file import only the same store and day with the same number, or the same total without numbers', () => {
-		const receipt = editableFromScan(scan, [], 'EUR');
-		const at = new Date('2026-12-18T10:00').getTime();
-		const stored = [
-			{ id: 'same-number-other-day', storeName: 'Biedronka', purchasedAt: at - 86400000, total: 10.48, currency: 'PLN', receiptNumber: '3460' },
-			{ id: 'same-number', storeName: 'Biedronka', purchasedAt: at, total: 99, currency: 'PLN', receiptNumber: '003460' }
-		];
-		expect(sameSavedReceipt(receipt, stored)?.id).toBe('same-number');
-		expect(sameSavedReceipt({ ...receipt, receiptNumber: '' }, [{ id: 'total', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN' }])?.id).toBe('total');
-		expect(sameSavedReceipt(receipt, [{ id: 'other', storeName: 'Biedronka', purchasedAt: at, total: 10.48, currency: 'PLN', receiptNumber: '3461' }])).toBeNull();
 	});
 
 	it('normalises receipt numbers for the comparison', () => {
