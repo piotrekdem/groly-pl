@@ -19,6 +19,7 @@ import path from 'node:path';
 import { db, sqlite } from '#lib/db';
 import { createUser, login } from '#lib/auth';
 import { SecretBox, secretBox, setSecretBox } from '#lib/server/secretBox';
+import { setEngineResolver } from './network';
 import * as route from '../../../routes/api/admin/receipt-engine/+server';
 import * as rotateRoute from '../../../routes/api/admin/receipt-engine/rotate-key/+server';
 import {
@@ -57,11 +58,14 @@ beforeEach(async () => {
 	dataDirectory = mkdtempSync(path.join(tmpdir(), 'groly-engine-'));
 	process.env.DATABASE_URL = path.join(dataDirectory, 'groly.db');
 	setSecretBox(new SecretBox([randomBytes(32)], randomBytes(16)));
+	// No network in tests: every name answers with one public address
+	setEngineResolver(async () => [{ address: '93.184.216.34', family: 4 }]);
 });
 afterEach(() => {
 	rmSync(dataDirectory, { recursive: true, force: true });
 	delete process.env.DATABASE_URL;
 	setSecretBox(null);
+	setEngineResolver(null);
 });
 
 describe('receipt engine settings API', () => {
@@ -119,6 +123,18 @@ describe('receipt engine settings API', () => {
 		}
 		expect(validateEngineSettings({ azureKey: KEY, removeKeys: ['azureKey'] })).toMatchObject({ ok: false, field: 'removeKeys' });
 		expect(engineUrlSyntax('http://192.168.1.20:11434/v1/')).toBe('http://192.168.1.20:11434/v1');
+	});
+
+	it('checks engine addresses against the network policy on save', async () => {
+		expect(await put({ azureEndpoint: 'http://169.254.169.254/' })).toEqual({ status: 400, body: { error: 'blocked_address', field: 'azureEndpoint' } });
+		expect(await put({ openaiBaseUrl: 'http://2130706433/v1' })).toMatchObject({ status: 400, body: { field: 'openaiBaseUrl' } });
+		expect(await put({ openaiBaseUrl: 'http://api.example/v1' })).toEqual({ status: 400, body: { error: 'http_needs_private', field: 'openaiBaseUrl' } });
+		expect(await put({ openaiBaseUrl: 'http://127.0.0.1:11434/v1' })).toEqual({ status: 400, body: { error: 'loopback_not_allowed', field: 'openaiBaseUrl' } });
+		expect((await put({ openaiBaseUrl: 'http://127.0.0.1:11434/v1', allowLoopback: true })).status).toBe(200);
+		// Switching loopback off again would leave a refused address behind
+		expect(await put({ allowLoopback: false })).toEqual({ status: 400, body: { error: 'loopback_not_allowed', field: 'openaiBaseUrl' } });
+		expect((await put({ openaiBaseUrl: 'https://api.example/v1', allowLoopback: false })).status).toBe(200);
+		expect((await put({ openaiBaseUrl: 'http://192.168.1.20:11434/v1' })).status).toBe(200);
 	});
 
 	it('shows a key that no longer opens (database restored without its key file)', async () => {

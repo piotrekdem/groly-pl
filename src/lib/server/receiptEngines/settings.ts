@@ -8,6 +8,7 @@ import { and, desc, eq, like, sql } from 'drizzle-orm';
 import { generateId } from '#lib/auth';
 import { receiptEngineAudit, receiptEngineSettings, receiptEngineUsage } from '#lib/db/schema';
 import { SecretUnreadable, maskSecret, type SecretBox } from '#lib/server/secretBox';
+import { EngineNetworkError, parseEngineUrl, resolveEngineTarget, type EngineNetworkCode } from './network';
 
 type Tx = any;
 
@@ -110,10 +111,26 @@ export function engineUrlSyntax(value: string): string | null {
 	const text = value.trim();
 	if (!text || text.length > URL_MAX || /\s/u.test(text)) return null;
 	let url: URL;
-	try { url = new URL(text); } catch { return null; }
-	if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-	if (url.username || url.password || url.hash) return null;
+	try { url = parseEngineUrl(text); } catch { return null; }
 	return url.toString().replace(/\/$/u, '');
+}
+
+/**
+ * The network policy on save: every engine address that the patch sets, or that a
+ * change of the loopback switch affects, must pass `resolveEngineTarget` with the
+ * switch as it will be after the save.
+ */
+export async function checkEngineAddresses(current: EngineSettingsRow, patch: EngineSettingsPatch): Promise<{ ok: true } | { ok: false; code: EngineNetworkCode; field: string }> {
+	const allowLoopback = patch.allowLoopback ?? current.allowLoopback;
+	for (const field of ['azureEndpoint', 'openaiBaseUrl'] as const) {
+		const url = patch[field] !== undefined ? patch[field] : patch.allowLoopback !== undefined ? current[field] : null;
+		if (!url) continue;
+		try { await resolveEngineTarget(url, { allowLoopback }); } catch (error) {
+			if (error instanceof EngineNetworkError) return { ok: false, code: error.code, field };
+			throw error;
+		}
+	}
+	return { ok: true };
 }
 
 /**

@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { adminGuard } from '#lib/auth/middleware';
 import { db } from '#lib/db';
 import { secretBox } from '#lib/server/secretBox';
-import { auditLog, publicEngineSettings, readEngineSettings, saveEngineSettings, usageOverview, validateEngineSettings } from '#lib/server/receiptEngines/settings';
+import { auditLog, checkEngineAddresses, publicEngineSettings, readEngineSettings, saveEngineSettings, usageOverview, validateEngineSettings } from '#lib/server/receiptEngines/settings';
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -25,6 +25,8 @@ export const PUT: RequestHandler = async (event) => {
 	if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return Response.json({ error: 'invalid_settings', field: 'body' }, { status: 413 });
 	const parsed = validateEngineSettings(await event.request.json().catch(() => null));
 	if (!parsed.ok) return Response.json({ error: parsed.code, field: parsed.field }, { status: 400 });
+	const network = await checkEngineAddresses(readEngineSettings(db), parsed.value);
+	if (!network.ok) return Response.json({ error: network.code, field: network.field }, { status: 400 });
 	const saved = db.transaction(tx => saveEngineSettings(tx, user!.id, parsed.value, secretBox()));
 	if (!saved.ok) return Response.json({ error: saved.code, field: saved.field }, { status: saved.code === 'secret_box_unavailable' ? 503 : 400 });
 	return Response.json({ settings: publicEngineSettings(saved.row, secretBox()) });

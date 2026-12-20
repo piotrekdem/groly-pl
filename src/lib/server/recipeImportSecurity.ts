@@ -1,12 +1,13 @@
 import { lookup } from 'dns/promises';
 import { isIP } from 'net';
+import { dottedIpv4, ipv4Octets, normalizeIp } from './ipAddress';
 
 export function isPrivateIpAddress(rawAddress: string): boolean {
-	const address = rawAddress.toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
-	const mappedIpv4 = address.match(/^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/)?.[1];
+	const address = normalizeIp(rawAddress);
+	const mappedIpv4 = dottedIpv4(address);
 	if (mappedIpv4) {
-		const parts = mappedIpv4.split('.').map(Number);
-		if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+		const parts = ipv4Octets(mappedIpv4);
+		if (!parts) return true;
 		const [a, b, c] = parts;
 		return a === 0
 			|| a === 10
