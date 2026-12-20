@@ -16,7 +16,7 @@ export const GET: RequestHandler = async (event) => {
 	if (error) return error;
 	// Fills missing automatic names; writes nothing when everything is up to date.
 	db.transaction(tx => { ensureAutomaticNames(tx, user!.id); });
-	const names = namesByProduct(db, [user!.id]);
+	const names = namesByProduct(db, [user!.id], undefined, { receiptNames: true });
 	const products = db.select().from(shoppingProducts).where(eq(shoppingProducts.userId, user!.id)).orderBy(shoppingProducts.name).all();
 	const prices = db.select().from(shoppingPriceObservations).where(eq(shoppingPriceObservations.userId, user!.id)).orderBy(desc(shoppingPriceObservations.purchasedAt), desc(shoppingPriceObservations.createdAt), desc(shoppingPriceObservations.id)).all();
 	const barcodes = db.select().from(shoppingProductBarcodes).where(eq(shoppingProductBarcodes.userId, user!.id)).all();
@@ -44,7 +44,9 @@ export const GET: RequestHandler = async (event) => {
 				store: history.find(price => storeItemStoreKey(price.storeName) === row.storeKey)?.storeName ?? row.storeKey.toUpperCase(),
 				code: row.code
 			}));
-			return { ...product, names: toNameDtos(names.get(product.id)), storeCodes: codes, barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
+			// Names printed on receipts are only for finding the product (search), never shown as its name.
+			const receiptNames = (names.get(product.id) ?? []).filter(row => row.source === 'receipt').map(row => row.name);
+			return { ...product, names: toNameDtos(names.get(product.id)), receiptNames, storeCodes: codes, barcodes: [...new Set([...barcodes.filter(code => code.productId === product.id).map(code => code.barcode), ...(product.barcode ? [product.barcode] : [])])], latestPrice: history[0] ?? null, priceHistory: history };
 		}),
 		receipts: receipts.map(receipt => ({
 			...receipt,

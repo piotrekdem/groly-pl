@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 vi.mock('#lib/db', async () => {
 	const { default: Database } = await import('better-sqlite3');
@@ -102,7 +103,7 @@ describe('local catalog check', () => {
 		expect(names(lait).map(row => row.locale)).toEqual(['de', 'pl']);
 	});
 
-	it('suggests merging products that look like one, never variants or other sizes', () => {
+	it('suggests merging products that look like one, never variants; other sizes only as medium', () => {
 		const tomatoes = product(alice.id, 'Pomidory', 'pl');
 		const grappe = product(alice.id, 'TOMATE GRAPPE');
 		product(alice.id, 'TOMATES CERISES');
@@ -114,12 +115,79 @@ describe('local catalog check', () => {
 		product(alice.id, 'LAIT 500ML');
 		product(bob.id, 'Pomidory', 'pl');
 		const suggestions = mergeSuggestions(db, alice.id);
-		expect(suggestions.map(pair => [pair.a.name, pair.b.name, pair.reason])).toEqual([
-			['POIVRON TRICOLORE FLOWPACK', 'Poivron tricolore', 'same_name'],
-			['Pomidory', 'TOMATE GRAPPE', 'dictionary'],
-			['Pomidory', 'TOMATES CERISES', 'dictionary']
+		expect(suggestions.map(pair => [pair.a.name, pair.b.name, pair.reason, pair.confidence])).toEqual([
+			['POIVRON TRICOLORE FLOWPACK', 'Poivron tricolore', 'same_name', 'high'],
+			['Pomidory', 'TOMATE GRAPPE', 'dictionary', 'high'],
+			['LAIT 1L', 'LAIT 500ML', 'other_size', 'medium']
 		]);
-		expect(new Set(suggestions.flatMap(pair => [pair.a.id, pair.b.id]))).toEqual(new Set([pepper, pepper2, tomatoes, grappe, suggestions[2].b.id]));
+		// Cherry tomatoes are a kind of their own.
+		expect(new Set(suggestions.slice(0, 2).flatMap(pair => [pair.a.id, pair.b.id]))).toEqual(new Set([pepper, pepper2, tomatoes, grappe]));
+	});
+
+	it('finds sure pairs by stem, receipt alias and shop code, medium ones by shared words, and blocks variants and unrelated products', () => {
+		const pairs = () => mergeSuggestions(db, alice.id).map(pair => [pair.a.name, pair.b.name, pair.reason, pair.confidence]);
+		product(alice.id, 'Masło', 'pl');
+		product(alice.id, 'Masło słone', 'pl');
+		product(alice.id, 'Chleb', 'pl');
+		product(alice.id, 'Beurre doux', 'fr');
+		product(alice.id, 'Mleko bez laktozy', 'pl');
+		product(alice.id, 'Mleko', 'pl');
+		// Unrelated products and variants are never suggested.
+		expect(pairs()).toEqual([]);
+		sqlite.exec('DELETE FROM shopping_products');
+		// The same stems without accents, pack noise and plural endings.
+		product(alice.id, 'CAROTTES FORMAT FAMILIAL');
+		product(alice.id, 'Carotte');
+		// A receipt alias of one product is the name of the other.
+		const spread = product(alice.id, 'Pasta do kanapek', 'pl');
+		product(alice.id, 'TARTINADE PAV20');
+		db.insert(shoppingProductNames).values({ id: 'n1', userId: alice.id, productId: spread, locale: 'fr', name: 'TARTINADE', normalizedName: 'tartinade', source: 'receipt', createdAt: 1, updatedAt: 1 }).run();
+		// One shop article code on both (other stores).
+		const mais = product(alice.id, 'GALETTE BRETONNE');
+		const mais2 = product(alice.id, 'Ciastka maślane', 'pl');
+		sqlite.prepare('INSERT INTO shopping_store_item_codes (user_id, store_key, code, product_id, updated_at) VALUES (?, ?, ?, ?, 1), (?, ?, ?, ?, 1)').run(alice.id, 'E LECLERC', '0134929', mais, alice.id, 'LECLERC', '0134929', mais2);
+		// Medium: a shared word and an abbreviation of the till.
+		product(alice.id, 'CONC TOMATES');
+		product(alice.id, 'Concentré de tomates');
+		expect(pairs()).toEqual([
+			['CAROTTES FORMAT FAMILIAL', 'Carotte', 'dictionary', 'high'],
+			['Pasta do kanapek', 'TARTINADE PAV20', 'receipt_alias', 'high'],
+			['GALETTE BRETONNE', 'Ciastka maślane', 'store_code', 'high'],
+			['CONC TOMATES', 'Concentré de tomates', 'similar_words', 'medium']
+		]);
+	});
+
+	it('merges only the sure pairs at once, into the longer price history, and skips chains', async () => {
+		const carrot = product(alice.id, 'Carotte');
+		const carrots = product(alice.id, 'CAROTTES FORMAT FAMILIAL');
+		product(alice.id, 'CAROTTES FLOWPACK');
+		product(alice.id, 'LAIT 1L');
+		product(alice.id, 'LAIT 500ML');
+		sqlite.prepare('UPDATE shopping_products SET category = ?, category_source = ? WHERE id = ?').run('snacks', 'manual', carrot);
+		for (const [i, id] of [carrots, carrots].entries()) sqlite.prepare('INSERT INTO shopping_price_observations (id, user_id, product_id, price, currency, purchased_at, created_at) VALUES (?, ?, ?, 1, ?, 1, 1)').run(`o${i}`, alice.id, id, 'EUR');
+		const answer = await (await reviewRoute.POST(event(alice.session, 'POST', { action: 'merge_high' }))).json();
+		// Three sure pairs among the carrots: two merges, the third pair is a chain of a merged product.
+		expect(answer).toMatchObject({ ok: true, merged: 2, skipped: 1 });
+		const left = sqlite.prepare('SELECT id, name, category, category_source AS source FROM shopping_products WHERE user_id = ? ORDER BY name').all(alice.id);
+		expect(left).toEqual([
+			{ id: carrots, name: 'CAROTTES FORMAT FAMILIAL', category: 'snacks', source: 'manual' },
+			expect.objectContaining({ name: 'LAIT 1L' }), expect.objectContaining({ name: 'LAIT 500ML' })
+		]);
+		// The medium pair is still only suggested.
+		expect(answer.suggestions.map((pair: { confidence: string }) => pair.confidence)).toEqual(['medium']);
+	});
+
+	it('merges the selected products into the chosen target, all or nothing', async () => {
+		const a = product(alice.id, 'Pomme');
+		const b = product(alice.id, 'Jabłko', 'pl');
+		const c = product(alice.id, 'Apple', 'en');
+		const other = product(bob.id, 'Apfel', 'de');
+		expect((await mergeRoute.POST(event(alice.session, 'POST', { sourceIds: [a, other], targetId: c }))).status).toBe(404);
+		expect(sqlite.prepare('SELECT COUNT(*) AS n FROM shopping_products WHERE user_id = ?').get(alice.id)).toEqual({ n: 3 });
+		expect((await mergeRoute.POST(event(alice.session, 'POST', { sourceIds: [a, c], targetId: c }))).status).toBe(400);
+		const merged = await mergeRoute.POST(event(alice.session, 'POST', { sourceIds: [a, b], targetId: c }));
+		expect(await merged.json()).toMatchObject({ ok: true, id: c, merged: 2 });
+		expect(sqlite.prepare('SELECT id FROM shopping_products WHERE user_id = ?').all(alice.id)).toEqual([{ id: c }]);
 	});
 
 	it('remembers a rejected pair and drops a merged one', async () => {
@@ -148,5 +216,19 @@ describe('local catalog check', () => {
 		const answer = await (await reviewRoute.POST(event(alice.session, 'POST', { action: 'run' }))).json();
 		expect(answer).toMatchObject({ ok: true, filled: 3, suggestions: [] });
 		expect((await reviewRoute.POST(event(alice.session, 'POST', { action: 'nope' }))).status).toBe(400);
+	});
+
+	it('shows the bulk buttons: "Scal wszystkie pewne" with a confirmation, select mode with checkboxes and "Scal wybrane (N)" from two products', async () => {
+		product(alice.id, 'Carotte');
+		product(alice.id, 'CAROTTES FLOWPACK');
+		expect(await (await reviewRoute.GET(event(alice.session, 'GET'))).json()).toMatchObject({ sure: 1 });
+		const page = readFileSync('src/routes/zakupy-ceny/+page.svelte', 'utf8');
+		expect(page).toContain("onclick={() => reviewCatalog({ action: 'merge_high' })}");
+		expect(page).toContain('{shoppingMergeAllSureConfirm(sureCount)}');
+		expect(page).toContain('data-testid="merge-select-checkbox"');
+		expect(page).toContain('{#if selectMode && selectedProducts.length >= 2}');
+		expect(page).toContain('id="merge-selected-target"');
+		const pl = JSON.parse(readFileSync('messages/pl.json', 'utf8'));
+		expect([pl.shopping_merge_all_sure, pl.shopping_merge_select_mode, pl.shopping_merge_selected]).toEqual(['Scal wszystkie pewne ({count})', 'Zaznacz do scalenia', 'Scal wybrane ({count})']);
 	});
 });

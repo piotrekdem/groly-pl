@@ -507,3 +507,35 @@ export function shoppingCategoryConflict(product: string, current: string, propo
 	void _lang;
 	return m.shopping_category_conflict({ product, current, proposed }, { locale: currentLang() });
 }
+export function shoppingMergeAllSure(count: number): string {
+	void _lang;
+	return m.shopping_merge_all_sure({ count: String(count) }, { locale: currentLang() });
+}
+export function shoppingMergeAllSureConfirm(count: number): string {
+	void _lang;
+	return m.shopping_merge_all_sure_confirm({ count: String(count) }, { locale: currentLang() });
+}
+export function shoppingMergeAllSureDone(merged: number, skipped: number): string {
+	void _lang;
+	return m.shopping_merge_all_sure_done({ merged: String(merged), skipped: String(skipped) }, { locale: currentLang() });
+}
+export function shoppingMergeSelectProduct(product: string): string {
+	void _lang;
+	return m.shopping_merge_select_product({ product }, { locale: currentLang() });
+}
+export function shoppingMergeSelected(count: number): string {
+	void _lang;
+	return m.shopping_merge_selected({ count: String(count) }, { locale: currentLang() });
+}
+export function shoppingMergeSelectedConfirm(count: number, target: string): string {
+	void _lang;
+	return m.shopping_merge_selected_confirm({ count: String(count), target }, { locale: currentLang() });
+}
+export function shoppingMergeSelectedDone(count: number): string {
+	void _lang;
+	return m.shopping_merge_selected_done({ count: String(count) }, { locale: currentLang() });
+}
+export function shoppingNamesFillResult(count: number, remaining: number): string {
+	void _lang;
+	return m.shopping_names_fill_result({ count: String(count), remaining: String(remaining) }, { locale: currentLang() });
+}

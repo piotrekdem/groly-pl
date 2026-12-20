@@ -48,14 +48,14 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** The text of the first choice; some servers send it as a list of parts. */
-function answerText(json: unknown): string | null {
+export function answerText(json: unknown): string | null {
 	const content = (json as { choices?: Array<{ message?: { content?: unknown } }> } | null)?.choices?.[0]?.message?.content;
 	if (typeof content === 'string') return content;
 	if (Array.isArray(content)) return content.map(part => typeof part?.text === 'string' ? part.text : '').join('');
 	return null;
 }
 
-function headers(key: string | null): Record<string, string> {
+export function headers(key: string | null): Record<string, string> {
 	return key ? { Authorization: `Bearer ${key}` } : {};
 }
 

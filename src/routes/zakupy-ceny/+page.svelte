@@ -10,6 +10,8 @@
 	import { CATALOG_ORDERS, readCatalogOrder, saveCatalogOrder, sortCatalog, type CatalogOrder } from '#lib/shoppingOrder';
 	import { catalogUnitPrice, localizeQuantityText, unitLabel, type UnitLabels } from '#lib/shoppingUnits';
 	import { estimateLineName } from '#lib/productNames/display';
+	import { searchProducts } from '#lib/productSearch';
+	import { shoppingMergeAllSure, shoppingMergeAllSureConfirm, shoppingMergeAllSureDone, shoppingMergeSelectProduct, shoppingMergeSelected, shoppingMergeSelectedConfirm, shoppingMergeSelectedDone, shoppingNamesFillResult } from '#lib/i18n.svelte';
 	import { t, shoppingCategoryConflict, shoppingCatalogReviewFilled, shoppingCatalogReviewCategorized, shoppingBaseName, shoppingImportAvailable, shoppingImportDone, shoppingProductDeleteConfirm, shoppingReceiptSaved } from '#lib/i18n.svelte';
 	import { shoppingErrorText } from '#lib/shoppingErrors';
 	import { SHOPPING_CURRENCIES, defaultShoppingCurrency, formatMoney, formatQuantity, parseShoppingCurrency, unitPrice, type ShoppingCurrency } from '#lib/shoppingMoney';
@@ -27,7 +29,7 @@
 
 	type Price = { id: string; productId: string; receiptId: string | null; price: number; quantity: number; unit: string | null; storeName: string | null; purchasedAt: number; createdAt: number; currency: string };
 	type ProductName = { locale: ProductNameLocale; name: string; source: 'auto' | 'manual' };
-	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; storeCodes?: Array<{ store: string; code: string }>; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[]; category?: string | null; categorySource?: 'auto' | 'receipt' | 'manual' | null };
+	type Product = { id: string; name: string; nameLocale: ProductNameLocale | null; names: ProductName[]; brand: string | null; barcode: string | null; barcodes?: string[]; storeCodes?: Array<{ store: string; code: string }>; receiptNames?: string[]; unit: string | null; createdAt: number; latestPrice: Price | null; priceHistory: Price[]; category?: string | null; categorySource?: 'auto' | 'receipt' | 'manual' | null };
 	type ReceiptItem = Price & { productName: string | null };
 	type Receipt = { id: string; storeName: string | null; purchasedAt: number; total: number | null; currency: string; receiptNumber?: string | null; source: string; itemCount: number; items: ReceiptItem[] };
 	type HubData = { products: Product[]; receipts: Receipt[]; stats: { productCount: number; priceCount: number; receiptCount: number } };
@@ -207,6 +209,9 @@
 			? product.priceHistory.some(price => price.purchasedAt >= cutoff)
 			: product.createdAt >= cutoff;
 	}), catalogOrder, currentLang(), { name: shown, category: product => product.category }));
+	// Live search over the period filter and the chosen order.
+	let productSearch = $state('');
+	const visibleProducts = $derived(searchProducts(recentProducts, productSearch, shown));
 	// The chart shows one currency: that of the product's latest price.
 	const chartCurrency = $derived(selectedProduct?.latestPrice?.currency ?? null);
 	const chartHistory = $derived((selectedProduct?.priceHistory ?? []).filter(price => (chartRange === 'all' || price.purchasedAt >= Date.now() - Number(chartRange) * 86400000) && price.currency === chartCurrency).slice().sort((a, b) => a.purchasedAt - b.purchasedAt || a.createdAt - b.createdAt || a.id.localeCompare(b.id)));
@@ -417,17 +422,23 @@
 	}
 
 
-	async function saveProductName(locale: ProductNameLocale, value: FormDataEntryValue | null) {
+	/** The one "Zapisz" of the four languages: only the changed fields are sent; an empty one gives the language back to the automatic name. */
+	async function saveProductNames(form: HTMLFormElement) {
 		if (!selectedProduct) return;
-		const name = typeof value === 'string' ? value.trim() : '';
-		// An empty field gives the language back to the automatic name.
-		if (!name) return resetProductName(locale);
+		const values = new FormData(form);
+		const names: Partial<Record<ProductNameLocale, string | null>> = {};
+		for (const locale of nameLocales) {
+			const before = locale === selectedProduct.nameLocale ? selectedProduct.name : selectedProduct.names.find(item => item.locale === locale)?.name ?? '';
+			const value = String(values.get(`name-${locale}`) ?? '').trim();
+			if (value !== before.trim()) names[locale] = value || null;
+		}
+		if (!Object.keys(names).length) { notice = t.shopping_names_unchanged; return; }
 		saving = true; error = ''; notice = '';
 		try {
-			const response = await fetch('/api/shopping-hub/names', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, locale, name }) });
+			const response = await fetch('/api/shopping-hub/names', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: selectedProduct.id, names }) });
 			const result = await response.json();
 			if (!response.ok) throw apiFailure(result);
-			notice = t.shopping_names_saved;
+			notice = t.shopping_names_saved_all;
 			await loadData();
 		} catch (e) { error = failureText(e); }
 		finally { saving = false; }
@@ -523,18 +534,29 @@
 
 
 	// The local catalog check: suggested merges, the button that runs it now, and "different products".
-	type MergeSuggestion = { a: { id: string; name: string }; b: { id: string; name: string }; reason: 'same_name' | 'dictionary' | 'similar_words' };
+	type MergeReason = 'same_name' | 'dictionary' | 'same_stem' | 'receipt_alias' | 'store_code' | 'similar_words' | 'other_size';
+	type MergeSuggestion = { a: { id: string; name: string }; b: { id: string; name: string }; reason: MergeReason; confidence: 'high' | 'medium' };
 	let mergeSuggestions = $state<MergeSuggestion[]>([]);
+	let sureCount = $state(0);
+	let confirmMergeSure = $state(false);
 	let reviewing = $state(false);
-	const REVIEW_REASONS = {
+	const REVIEW_REASONS: Record<MergeReason, () => string> = {
 		same_name: () => t.shopping_catalog_review_reason_same_name,
 		dictionary: () => t.shopping_catalog_review_reason_dictionary,
-		similar_words: () => t.shopping_catalog_review_reason_similar_words
-	} as const;
+		same_stem: () => t.shopping_catalog_review_reason_same_stem,
+		receipt_alias: () => t.shopping_catalog_review_reason_receipt_alias,
+		store_code: () => t.shopping_catalog_review_reason_store_code,
+		similar_words: () => t.shopping_catalog_review_reason_similar_words,
+		other_size: () => t.shopping_catalog_review_reason_other_size
+	};
+	function applySuggestions(result: { suggestions?: MergeSuggestion[]; sure?: number }) {
+		mergeSuggestions = result.suggestions ?? [];
+		sureCount = Number(result.sure) || 0;
+	}
 	async function loadMergeSuggestions() {
 		try {
 			const response = await fetch('/api/shopping-hub/catalog-review');
-			if (response.ok) mergeSuggestions = (await response.json()).suggestions ?? [];
+			if (response.ok) applySuggestions(await response.json());
 		} catch { /* the catalog works without suggestions */ }
 	}
 	onMount(() => { void loadMergeSuggestions(); });
@@ -544,7 +566,8 @@
 			const response = await fetch('/api/shopping-hub/catalog-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 			const result = await response.json();
 			if (!response.ok) throw apiFailure(result);
-			mergeSuggestions = result.suggestions ?? [];
+			applySuggestions(result);
+			if (body.action === 'merge_high') { confirmMergeSure = false; notice = shoppingMergeAllSureDone(Number(result.merged) || 0, Number(result.skipped) || 0); await loadData(); }
 			if (body.action === 'run') { notice = `${shoppingCatalogReviewFilled(Number(result.filled) || 0)} ${shoppingCatalogReviewCategorized(Number(result.categorized) || 0)}`; await loadData(); }
 		} catch (e) { error = failureText(e); }
 		finally { reviewing = false; }
@@ -563,6 +586,57 @@
 			await loadMergeSuggestions();
 		} catch (e) { error = failureText(e); }
 		finally { reviewing = false; }
+	}
+
+	// "Zaznacz do scalenia": products picked in the list, merged into one chosen target.
+	let selectMode = $state(false);
+	let selectedForMerge = $state<string[]>([]);
+	let mergeSelectedOpen = $state(false);
+	let mergeSelectedTarget = $state<string | null>(null);
+	const selectedProducts = $derived(selectedForMerge.map(id => data.products.find(product => product.id === id)).filter((product): product is Product => !!product));
+	/** The product with the longest price history is the default target. */
+	const defaultMergeTarget = $derived(selectedProducts.reduce<Product | null>((best, product) => !best || product.priceHistory.length > best.priceHistory.length ? product : best, null));
+	const chosenMergeTarget = $derived(selectedProducts.find(product => product.id === mergeSelectedTarget) ?? defaultMergeTarget);
+	function toggleSelectMode() {
+		selectMode = !selectMode;
+		selectedForMerge = [];
+		mergeSelectedOpen = false;
+		mergeSelectedTarget = null;
+	}
+	function toggleForMerge(id: string) {
+		selectedForMerge = selectedForMerge.includes(id) ? selectedForMerge.filter(item => item !== id) : [...selectedForMerge, id];
+		mergeSelectedOpen = false;
+	}
+	async function mergeSelected() {
+		const target = chosenMergeTarget;
+		if (!target || selectedProducts.length < 2) return;
+		const sourceIds = selectedProducts.filter(product => product.id !== target.id).map(product => product.id);
+		saving = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceIds, targetId: target.id }) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			notice = shoppingMergeSelectedDone(sourceIds.length + 1);
+			selectMode = false; selectedForMerge = []; mergeSelectedOpen = false; mergeSelectedTarget = null;
+			await loadData();
+			await loadMergeSuggestions();
+		} catch (e) { error = failureText(e); }
+		finally { saving = false; }
+	}
+
+	// "Uzupełnij brakujące tłumaczenia": one product (details) or the whole catalog.
+	let filling = $state(false);
+	async function fillTranslations(productId?: string) {
+		filling = true; error = ''; notice = '';
+		try {
+			const response = await fetch('/api/shopping-hub/names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fill', locale: currentLang(), ...(productId ? { productId } : {}) }) });
+			const result = await response.json();
+			if (!response.ok) throw apiFailure(result);
+			const count = (Number(result.filled) || 0) + (Number(result.aiFilled) || 0);
+			notice = shoppingNamesFillResult(count, productId ? (result.missing ?? []).length : Number(result.remaining) || 0);
+			await loadData();
+		} catch (e) { error = failureText(e); }
+		finally { filling = false; }
 	}
 
 	type ParsedReceiptItem = { name: string; price: number; quantity: number; unit: string | null };
@@ -817,21 +891,26 @@
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="product-names-title">
 				<h3 id="product-names-title" class="font-semibold">{t.shopping_names_title}</h3>
 				<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_names_hint}</p>
+				<form class="mt-1" data-testid="product-names-form" onsubmit={(event) => { event.preventDefault(); void saveProductNames(event.currentTarget); }}>
 				{#each nameLocales as locale (`${selectedProduct.id}-${locale}`)}
 					{@const base = locale === selectedProduct.nameLocale}
 					{@const entry = base ? { name: selectedProduct.name, source: 'base' as const } : selectedProduct.names.find(item => item.locale === locale)}
-					<form class="mt-3" onsubmit={(event) => { event.preventDefault(); void saveProductName(locale, new FormData(event.currentTarget).get('name')); }}>
+					<div class="mt-3">
 						<div class="mb-1 flex items-center justify-between gap-2">
 							<label class="text-xs font-medium" for={`product-name-${locale}`}>{localeName(locale)}</label>
 							<span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: var(--color-surface)" data-testid="product-name-status">{entry ? (entry.source === 'base' ? t.shopping_names_base : entry.source === 'manual' ? t.shopping_names_manual : t.shopping_names_auto) : t.shopping_names_missing}</span>
 						</div>
 						<div class="flex gap-2">
-							<input id={`product-name-${locale}`} name="name" class="hub-input min-w-0" value={entry?.name ?? ''} placeholder={selectedProduct.name} maxlength="160"/>
-							<button class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving}>{t.shopping_names_save}</button>
+							<input id={`product-name-${locale}`} name={`name-${locale}`} class="hub-input min-w-0" value={entry?.name ?? ''} placeholder={entry ? '' : t.shopping_names_no_translation} maxlength="160" required={base}/>
 							{#if entry?.source === 'manual'}<button type="button" class="shrink-0 rounded-xl px-3 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={saving} onclick={() => resetProductName(locale)}>{t.shopping_names_reset}</button>{/if}
 						</div>
-					</form>
+					</div>
 				{/each}
+					<div class="mt-3 flex flex-wrap gap-2">
+						<button class="rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} data-testid="product-names-save">{t.shopping_names_save}</button>
+						<button type="button" class="rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={saving || filling} data-testid="product-names-fill" onclick={() => fillTranslations(selectedProduct!.id)}>{filling ? '…' : t.shopping_names_fill_missing}</button>
+					</div>
+				</form>
 			</section>
 			<section class="mt-4 rounded-2xl p-4" style="background: var(--color-surface-container)">
 				<h3 class="font-semibold">{t.shopping_hub_compare_prices_by_store}</h3>
@@ -1067,13 +1146,29 @@
 				<section class="mb-5 rounded-2xl p-4" style="background: var(--color-surface-container)" aria-labelledby="catalog-review-title" data-testid="catalog-review">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<h2 id="catalog-review-title" class="font-semibold">{t.shopping_catalog_review_title}{mergeSuggestions.length ? ` (${mergeSuggestions.length})` : ''}</h2>
-						<button type="button" class="rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'run' })}>{t.shopping_catalog_review_run}</button>
+						<div class="flex w-full flex-wrap gap-2">
+							<button type="button" class="rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'run' })}>{t.shopping_catalog_review_run}</button>
+							<button type="button" class="rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={filling} data-testid="catalog-fill-translations" onclick={() => fillTranslations()}>{filling ? '…' : t.shopping_names_fill_missing}</button>
+						</div>
 					</div>
+					{#if sureCount > 0}
+						<div class="mt-2 rounded-xl p-2" style="background: var(--color-surface)" data-testid="merge-all-sure">
+							{#if confirmMergeSure}
+								<p class="text-xs">{shoppingMergeAllSureConfirm(sureCount)}</p>
+								<div class="mt-2 flex gap-2">
+									<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'merge_high' })}>{t.shopping_merge_confirm}</button>
+									<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold" style="background: var(--color-surface-container); color: var(--color-on-surface)" onclick={() => confirmMergeSure = false}>{t.shopping_cancel}</button>
+								</div>
+							{:else}
+								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={reviewing} onclick={() => confirmMergeSure = true}>{shoppingMergeAllSure(sureCount)}</button>
+							{/if}
+						</div>
+					{/if}
 					<p class="mt-1 text-xs" style="color: var(--color-on-surface-variant)">{t.shopping_catalog_review_hint}</p>
 					{#each mergeSuggestions as pair (`${pair.a.id}|${pair.b.id}`)}
 						<div class="mt-2 border-t pt-2" style="border-color: var(--color-outline-variant)">
 							<p class="text-sm font-medium">{pair.a.name} ↔ {pair.b.name}</p>
-							<p class="text-xs" style="color: var(--color-on-surface-variant)">{REVIEW_REASONS[pair.reason]()}</p>
+							<p class="text-xs" style="color: var(--color-on-surface-variant)"><span class="mr-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: {pair.confidence === 'high' ? 'color-mix(in srgb, #16a34a 18%, var(--color-surface))' : 'var(--color-surface)'}" data-testid="merge-confidence">{pair.confidence === 'high' ? t.shopping_merge_confidence_high : t.shopping_merge_confidence_medium}</span>{REVIEW_REASONS[pair.reason]?.() ?? ''}</p>
 							<div class="mt-1 flex gap-2">
 								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={reviewing} onclick={() => mergeSuggested(pair)}>{t.shopping_catalog_review_merge}</button>
 								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-surface); color: var(--color-on-surface)" disabled={reviewing} onclick={() => reviewCatalog({ action: 'reject', productIds: [pair.a.id, pair.b.id] })}>{t.shopping_catalog_review_reject}</button>
@@ -1086,10 +1181,36 @@
 				<section class="rounded-2xl p-4" style="background: var(--color-surface-container)">
 					<div class="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 class="font-semibold">{t.shopping_hub_product_catalog} ({data.products.length})</h2><div class="grid w-full grid-cols-2 gap-2"><select aria-label={t.shopping_hub_product_date_range} class="hub-select" bind:value={productRange}><option value="all">{t.shopping_hub_all}</option><option value="7">{t.shopping_hub_7_days}</option><option value="30">{t.shopping_hub_30_days}</option><option value="90">{t.shopping_hub_3_months}</option><option value="180">{t.shopping_hub_6_months}</option><option value="365">{t.shopping_hub_1_year}</option></select>
 						<select aria-label={t.shopping_order_label} class="hub-select" data-testid="catalog-order" value={catalogOrder} onchange={(e) => chooseCatalogOrder(e.currentTarget.value as CatalogOrder)}>{#each CATALOG_ORDERS as order}<option value={order}>{CATALOG_ORDER_LABELS[order]()}</option>{/each}</select></div></div>
+					<div class="relative mb-2">
+						<input class="hub-input pr-10" type="search" placeholder={t.shopping_product_search} aria-label={t.shopping_product_search} data-testid="product-search" bind:value={productSearch} autocomplete="off"/>
+						{#if productSearch}<button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 text-lg leading-none" style="color: var(--color-on-surface-variant)" aria-label={t.shopping_product_search_clear} data-testid="product-search-clear" onclick={() => productSearch = ''}>×</button>{/if}
+					</div>
+					<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold" style="background: var(--color-surface); color: var(--color-on-surface)" aria-pressed={selectMode} data-testid="merge-select-mode" onclick={toggleSelectMode}>{selectMode ? t.shopping_merge_select_cancel : t.shopping_merge_select_mode}</button>
+						{#if selectMode && selectedProducts.length >= 2}
+							<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} data-testid="merge-selected" onclick={() => mergeSelectedOpen = true}>{shoppingMergeSelected(selectedProducts.length)}</button>
+						{/if}
+					</div>
+					{#if selectMode && mergeSelectedOpen && selectedProducts.length >= 2 && chosenMergeTarget}
+						<div class="mb-2 rounded-xl p-3" style="background: var(--color-surface)" data-testid="merge-selected-confirm">
+							<label class="mb-1 block text-xs font-medium" for="merge-selected-target">{t.shopping_merge_selected_target}</label>
+							<select id="merge-selected-target" class="hub-select w-full" value={chosenMergeTarget.id} onchange={(e) => mergeSelectedTarget = e.currentTarget.value}>
+								{#each selectedProducts as product (product.id)}<option value={product.id}>{shown(product)} ({product.priceHistory.length} {t.shopping_hub_prices})</option>{/each}
+							</select>
+							<p class="mt-2 text-xs">{shoppingMergeSelectedConfirm(selectedProducts.length, shown(chosenMergeTarget))}</p>
+							<div class="mt-2 flex gap-2">
+								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style="background: var(--color-primary); color: var(--color-on-primary)" disabled={saving} onclick={() => void mergeSelected()}>{saving ? '…' : t.shopping_merge_confirm}</button>
+								<button type="button" class="rounded-xl px-3 py-1.5 text-xs font-semibold" style="background: var(--color-surface-container); color: var(--color-on-surface)" onclick={() => mergeSelectedOpen = false}>{t.shopping_cancel}</button>
+							</div>
+						</div>
+					{/if}
 					<div class="hub-product-list" aria-label={t.shopping_hub_product_catalog_list}>
-						{#each recentProducts as product (product.id)}
-							<button class="flex w-full items-center justify-between gap-3 border-t py-3 text-left" style="border-color: var(--color-outline-variant)" onclick={() => selectedProductId = product.id}><div class="flex min-w-0 items-center gap-2">{#if product.category}{@const category = getCategoryByKey(product.category)}<svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={category.color} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label={categoryLabel(product.category, currentLang())} data-testid="product-category-icon">{@html category.svgContent}</svg>{/if}<div class="min-w-0"><p class="truncate text-sm font-medium">{shown(product)}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit ? unitText(product.unit) : null].filter(Boolean).join(' · ')}</p></div></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? unitPriceText(product.latestPrice, product.unit) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>
-						{:else}<p class="py-4 text-sm">{t.shopping_hub_no_products_in_the_selected_period}</p>{/each}
+						{#each visibleProducts as product (product.id)}
+							<div class="flex items-center gap-2 border-t" style="border-color: var(--color-outline-variant)">
+							{#if selectMode}<input type="checkbox" class="h-5 w-5 shrink-0" aria-label={shoppingMergeSelectProduct(shown(product))} data-testid="merge-select-checkbox" checked={selectedForMerge.includes(product.id)} onchange={() => toggleForMerge(product.id)}/>{/if}
+							<button class="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 text-left" onclick={() => selectMode ? toggleForMerge(product.id) : selectedProductId = product.id}><div class="flex min-w-0 items-center gap-2">{#if product.category}{@const category = getCategoryByKey(product.category)}<svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={category.color} stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label={categoryLabel(product.category, currentLang())} data-testid="product-category-icon">{@html category.svgContent}</svg>{/if}<div class="min-w-0"><p class="truncate text-sm font-medium">{shown(product)}</p><p class="text-xs" style="color: var(--color-on-surface-variant)">{[product.brand, product.unit ? unitText(product.unit) : null].filter(Boolean).join(' · ')}</p></div></div><div class="shrink-0 text-right"><p class="text-sm font-semibold">{product.latestPrice ? unitPriceText(product.latestPrice, product.unit) : '—'}</p>{#if priceChange(product) !== null}<p class="text-xs font-semibold" style="color: {priceChange(product)! > 0 ? 'var(--color-error)' : '#16a34a'}">{priceChange(product)! > 0 ? '↑' : '↓'} {money(Math.abs(priceChange(product)!), product.priceHistory[0].currency)}</p>{/if}</div></button>
+							</div>
+						{:else}<p class="py-4 text-sm">{productSearch.trim() ? t.shopping_product_search_none : t.shopping_hub_no_products_in_the_selected_period}</p>{/each}
 					</div>
 				</section>
 			{:else}
