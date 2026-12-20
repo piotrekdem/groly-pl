@@ -499,3 +499,7 @@ export function shoppingScanSavedAs(name: string): string {
 	void _lang;
 	return m.shopping_scan_saved_as({ name }, { locale: currentLang() });
 }
+export function shoppingCatalogReviewCategorized(count: number): string {
+	void _lang;
+	return m.shopping_catalog_review_categorized({ count: String(count) }, { locale: currentLang() });
+}

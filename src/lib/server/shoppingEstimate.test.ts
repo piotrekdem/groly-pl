@@ -108,7 +108,10 @@ describe('GET /api/shopping-hub/estimate', () => {
 			price: 3.11, quantity: 1.25, unit: 'kg', storeName: 'Lidl', currency: 'PLN', purchasedAt: RECENT,
 			productName: 'Jabłka', sourceUsername: null, stale: false
 		});
-		expect(lineOf(body, 'Jabłka').match).toEqual({ productName: 'Jabłka', approximate: false, sourceUsername: null });
+		expect(lineOf(body, 'Jabłka').match).toEqual({
+			productName: 'Jabłka', approximate: false, sourceUsername: null, category: 'obst',
+			names: { name: 'Jabłka', nameLocale: 'pl', names: [{ locale: 'fr', name: 'Pommes' }, { locale: 'en', name: 'Apples' }, { locale: 'de', name: 'Äpfel' }] }
+		});
 		expect(body.totals).toEqual([{ currency: 'PLN', total: 18.4, priced: 4, stale: 0, oldestPriceAt: RECENT, newestPriceAt: RECENT }]);
 		expect(body.missing).toEqual({ no_price: 0, unit_mismatch: 0, unknown_quantity: 0 });
 		expect(body.staleAfterMonths).toBe(12);

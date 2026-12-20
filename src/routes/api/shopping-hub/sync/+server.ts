@@ -51,7 +51,7 @@ function importSharedCatalog(userId: string, listId: string, dryRun: boolean): I
 			else {
 				const id = generateId(16);
 				const nameLocale = source.nameLocale ?? detectProductNameLocale(source.name, fallbackLocale);
-				target = { id, userId, name: source.name, nameLocale, brand: source.brand, unit: source.unit, barcode: null, createdAt: now, updatedAt: now };
+				target = { id, userId, name: source.name, nameLocale, brand: source.brand, unit: source.unit, barcode: null, createdAt: now, updatedAt: now, category: null, categorySource: null };
 				const created = target;
 				// Names the owner typed by hand are copied as the user's own manual names;
 				// automatic ones are rebuilt from the local dictionary.

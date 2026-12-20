@@ -7,6 +7,8 @@
 // - Pairs of products that look like one are only suggested ("Sugerowane scalenia"):
 //   merging stays the user's decision, and a pair marked as different products is
 //   never suggested again. Every query is limited to the given userId.
+// - Categories are detected by the local list rules for products whose category the
+//   user did not choose; a chosen one is never changed.
 import { generateId } from '#lib/auth';
 import { shoppingProductMergeRejections, shoppingProductNames, shoppingProducts } from '#lib/db/schema';
 import { and, eq } from 'drizzle-orm';
@@ -14,7 +16,7 @@ import { DICTIONARY_VERSION, PRODUCT_NAME_LOCALES } from '#lib/productNames/dict
 import { receiptSearchName } from '#lib/productNames/receiptName';
 import { automaticProductNames, genericProductNames } from '#lib/productNames/translate';
 import { normalizeProductText } from '#lib/productText';
-import { catalogEntries, findNameConflict, isProductNameLocale, namesByProduct } from '#lib/server/shoppingProductNames';
+import { catalogEntries, findNameConflict, isProductNameLocale, namesByProduct, refreshAutoCategory } from '#lib/server/shoppingProductNames';
 import { catalogNameKey, normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
 
 type Tx = any;
@@ -56,6 +58,13 @@ export function fillMissingNames(tx: Tx, userId: string, now = Date.now()): numb
 		}
 	}
 	return written;
+}
+
+/** Detects the categories of the user's products the user did not set; returns how many changed. */
+export function fillMissingCategories(tx: Tx, userId: string): number {
+	const products: Array<{ id: string; categorySource: string | null }> = tx.select({ id: shoppingProducts.id, categorySource: shoppingProducts.categorySource })
+		.from(shoppingProducts).where(eq(shoppingProducts.userId, userId)).all();
+	return products.filter(product => product.categorySource !== 'manual' && refreshAutoCategory(tx, userId, product.id)).length;
 }
 
 export type MergeReason = 'same_name' | 'dictionary' | 'similar_words';
@@ -156,6 +165,6 @@ export function rejectMergeSuggestion(tx: Tx, userId: string, first: string, sec
 /** The check for every user with products (the 24-hour background run); returns the names written. */
 export function reviewAllCatalogs(tx: Tx, now = Date.now()): number {
 	const owners = [...new Set((tx.select({ userId: shoppingProducts.userId }).from(shoppingProducts).all() as Array<{ userId: string }>).map(row => row.userId))];
-	return owners.reduce((sum, userId) => sum + fillMissingNames(tx, userId, now), 0);
+	return owners.reduce((sum, userId) => sum + fillMissingNames(tx, userId, now) + fillMissingCategories(tx, userId), 0);
 }
 

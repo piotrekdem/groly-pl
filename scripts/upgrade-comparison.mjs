@@ -85,6 +85,11 @@ export function expectedUpgrade(before, migrations = readMigrationFiles({ migrat
 					assert(column.notnull === 0 && column.dflt_value === null, 'shopping_receipts.client_request_id must be nullable without a default');
 					return [column.name, 0];
 				}
+				if (name === 'shopping_products' && (column.name === 'category' || column.name === 'category_source')) {
+					// Detected by the local rules after the upgrade (catalog check, saves): existing products keep NULL.
+					assert(column.notnull === 0 && column.dflt_value === null, `shopping_products.${column.name} must be nullable without a default`);
+					return [column.name, 0];
+				}
 				assert(column.notnull === 0 && column.dflt_value === null, `${name}: new columns need an explicit non-null/default data contract`);
 				return [column.name, name === 'recipes' && column.name === 'category_id' ? recipeCategoryAssignments.length : 0];
 			}));

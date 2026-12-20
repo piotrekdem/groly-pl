@@ -12,7 +12,13 @@ export type EstimateLine = {
 	quantityInfo: string | null;
 	status: EstimateStatus;
 	/** The catalog product the price comes from; `approximate` for a fuzzy name match. */
-	match: { productName: string | null; approximate: boolean; sourceUsername: string | null } | null;
+	match: {
+		productName: string | null; approximate: boolean; sourceUsername: string | null;
+		/** Names of a product of the same name, for showing the entry in the viewer's language. */
+		names?: { name: string; nameLocale: string | null; names: { locale: string; name: string }[] };
+		/** The product's category key (src/lib/categories.ts). */
+		category?: string;
+	} | null;
 	quantity: { amount: number; base: BaseQuantity['base']; unit: string | null } | null;
 	/** The price used (or, without a cost, the latest one known): store and date included. */
 	price: EstimatePrice | null;

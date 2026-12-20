@@ -58,6 +58,7 @@ import { PDF_LIMITS, PdfTextError } from '#lib/server/pdfText';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 import * as scanRoute from '../../routes/api/shopping-hub/receipts/scan/+server';
+import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
 import { scanDraft } from '#lib/server/receiptScanDraft';
 import { editableFromScan, newProductName, savePayload, type ScanResponse } from '#lib/receipts/scanDraft';
 
@@ -486,5 +487,28 @@ describe('dictionary names of a scan without a receipt language (AI reading, QR 
 		const result = scanDraft(db, alice.id, reading(null, null), [], false) as unknown as ScanResponse['draft'];
 		expect(result.language).toBe('fr');
 		expect(result.items.map(item => item.names?.pl ?? null)).toEqual(['Aromat waniliowy', 'Pieczarki', 'Mięso mielone', 'Kukurydza konserwowa', 'Kiełbaski merguez', 'Ogórki konserwowe']);
+	});
+});
+
+describe('pure-digit shop article codes on a scanned receipt', () => {
+	it('cuts the code from the name shown and remembers it for the store when the receipt is saved', async () => {
+		const text = ['E.LECLERC', 'TICKET DE CAISSE', '0134929 PÂTÉ DE LLE POLONAIS 3,99 €', '2 X YAOURT NATURE 2,40 €', 'TOTAL 6,39 €'].join('\n');
+		const { status, body } = await scan(alice.session, { text });
+		expect(status).toBe(200);
+		const [pate, yogurt] = body.draft.items as Array<{ name: string; storeItemCode: string | null }>;
+		expect(pate).toMatchObject({ name: 'PÂTÉ DE LLE POLONAIS', storeItemCode: '0134929' });
+		// A count before the name is neither a code nor a VAT letter.
+		expect(yogurt).toMatchObject({ name: '2 X YAOURT NATURE' });
+		expect(yogurt.storeItemCode ?? null).toBeNull();
+		const receipt = editableFromScan({ draft: body.draft }, [], 'EUR', new Date('2026-12-20T12:00:00'));
+		const payload = savePayload(receipt, 'request-codes');
+		expect(payload?.items[0]).toMatchObject({ name: 'PÂTÉ DE LLE POLONAIS', storeItemCode: '0134929' });
+		const saved = await receiptsRoute.POST(jsonEvent(alice.session, '/api/shopping-hub/receipts', 'POST', payload));
+		expect(saved.status).toBe(201);
+		const codes = db.select().from(shoppingStoreItemCodes).all();
+		expect(codes).toMatchObject([{ userId: alice.id, storeKey: 'eleclerc', code: '0134929' }]);
+		// The name shown and stored has no code in it.
+		const hub = await (await hubRoute.GET(jsonEvent(alice.session, '/api/shopping-hub', 'GET', undefined))).json();
+		expect(hub.products.map((product: { name: string }) => product.name)).not.toContain('0134929 PÂTÉ DE LLE POLONAIS');
 	});
 });

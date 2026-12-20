@@ -18,6 +18,7 @@ import {
 import { DEPOSIT, DEPOSIT_RETURN, DISCOUNT, DISCOUNT_SECTION, LOYALTY_CREDIT, NOT_AN_ITEM, PAYMENT, STRONG_TOTAL, SUBTOTAL, TAX_LINE, TOTAL } from './keywords';
 import { roundMoney } from '#lib/shoppingMoney';
 import { looksAlike } from './fuzzy';
+import { isStoreItemCode } from './storeItemCode';
 
 /** `deposit`: deposits charged minus deposits returned (negative when more came back). */
 export type ItemsParse = { items: ParsedReceiptItem[]; total: number | null; deposit: number; warnings: ReceiptWarning[] };
@@ -39,7 +40,24 @@ const NAME_WITH_PRICE_QTY = new RegExp(String.raw`^(.*?)\s*${PRICE_TIMES_QTY}$`,
 const NAME_QTY_UNIT_PRICE = new RegExp(String.raw`^(.*\p{L}.*?)\s+${QTY}\s*(kg|g|l|ml)?\s+(?:[€£$]\s?)?(${AMOUNT_SOURCE})\s*${CURRENCY_MARK}?\s*(?:\/\s*(?:kg|l|g))?$`, 'iu');
 
 const DATE_OR_TIME = /(?<!\d)(?:\d{1,2}[-./]\d{1,2}[-./]\d{2,4}|20\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?)(?!\d)/u;
-export const LEADING_CODE = /^(?:[0-9A-F]\s+(?=.*\p{L}))?(?:\d{5,8}\s+(?=.*\p{L}))?/u;
+export const LEADING_CODE = /^(?:[0-9A-F]\s+(?![Xx×]\s)(?=.*\p{L}))?(?:(\d{5,8})\s+(?=.*\p{L}))?/u;
+
+/**
+ * A name without the VAT letter and the shop's own article code printed before it
+ * ("0134929 PÂTÉ DE LLE POLONAIS"), with that code kept: 5–8 digits followed by a
+ * word, so a count ("2 X ...") or a weight ("500 G") is never one.
+ */
+export function cutLeadingCode(text: string): { name: string; code: string | null } {
+	const match = text.match(LEADING_CODE);
+	return { name: text.slice(match?.[0].length ?? 0), code: match?.[1] ?? null };
+}
+
+/** Keeps a code cut from the name: a shop article code, or an 8-digit EAN for the barcode step. */
+export function keepLeadingCode(item: ParsedReceiptItem, code: string | null): void {
+	if (!code) return;
+	if (isStoreItemCode(code)) item.storeItemCode ??= code;
+	else item.code ??= code;
+}
 const TRAILING_VAT = /\s+[A-G]$/u;
 const CURRENCY_WORDS = /\b(?:EUR|PLN|ZL|GBP|USD|CHF)\b|[€£$]/giu;
 
@@ -243,7 +261,8 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 			unit = weighed(columns[3], columns[2]);
 			unitPrice = columnPrice;
 		}
-		let name = cleanName(rest.replace(LEADING_CODE, ''));
+		const cut = cutLeadingCode(rest);
+		let name = cleanName(cut.name);
 		const indexes = [index];
 		if (!hasName(name) && pending && hasName(pending.text)) {
 			// "MLEKO UHT 3,2% 1L" / "2 x3,49 6,98C"
@@ -260,6 +279,7 @@ export function parseItems(lines: ReceiptTextLine[], startAt = 0): ItemsParse {
 		}
 		orphan = null;
 		const item = makeItem(lines, indexes, { name, quantity, unit, unitPrice, grossPrice: found.amount, vatCode: found.vatCode }, found.noisy);
+		keepLeadingCode(item, cut.code);
 		items.push(item);
 		afterSubtotal = false;
 		previous = item;

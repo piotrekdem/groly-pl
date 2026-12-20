@@ -41,8 +41,10 @@ describe('shared shopping list in two languages', () => {
 		const partial = buildDisplayNameIndex([{ name: 'Mleko owsiane', nameLocale: 'pl', names: [{ locale: 'en', name: 'Oat milk' }] }], catalogNameKey);
 		expect(resolveItemDisplayName(partial, 'Oat milk', 'de', catalogNameKey)).toBe('Mleko owsiane');
 		expect(resolveItemDisplayName(index, 'Pierogi', 'fr', catalogNameKey)).toBe('Pierogi');
-		// No prefix matches: "Lait de coco" is not "Lait".
-		expect(resolveItemDisplayName(index, 'Lait de coco', 'pl', catalogNameKey)).toBe('Lait de coco');
+		// No prefix matches: "Lait de coco" is not "Lait"; the local dictionary translates it as a whole.
+		expect(resolveItemDisplayName(index, 'Lait de coco', 'pl', catalogNameKey)).toBe('Mleko kokosowe');
+		// A name the dictionary does not know stays as typed.
+		expect(resolveItemDisplayName(index, 'Lait Lactel Bio', 'pl', catalogNameKey)).toBe('Lait Lactel Bio');
 	});
 
 	it('prefers the earlier (own) catalog when two products share a name', () => {
@@ -50,3 +52,19 @@ describe('shared shopping list in two languages', () => {
 		expect(resolveItemDisplayName(both, 'Lait', 'pl', catalogNameKey)).toBe('Mleko');
 	});
 });
+
+describe('names shown in the interface language without a catalog product', () => {
+	it('translates a name the dictionary knows as a whole and keeps the rest as typed', async () => {
+		const { dictionaryDisplayName, estimateLineName } = await import('./display');
+		expect(dictionaryDisplayName('Ser', 'fr')).toBe('Fromage');
+		expect(dictionaryDisplayName('Ser', 'pl')).toBe('Ser');
+		expect(dictionaryDisplayName('Ser Gouda Hochland', 'fr')).toBe('Ser Gouda Hochland');
+		expect(dictionaryDisplayName('Ser', null)).toBe('Ser');
+		// An estimate line: its product's name in the language, else the dictionary's.
+		const product = { name: 'Mleko', nameLocale: 'pl', names: [{ locale: 'fr', name: 'Lait entier' }] };
+		expect(estimateLineName({ name: 'mleko', match: { names: product } }, 'fr')).toBe('Lait entier');
+		expect(estimateLineName({ name: 'mleko', match: { names: product } }, 'de')).toBe('Mleko');
+		expect(estimateLineName({ name: 'Pieczarki', match: null }, 'en')).toBe('Mushrooms');
+	});
+});
+

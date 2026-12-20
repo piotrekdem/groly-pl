@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getCategoryForItem } from '#lib/categories';
-	import { currentLang } from '#lib/i18n.svelte';
+	import { currentLang, t } from '#lib/i18n.svelte';
+	import { localizeQuantityText } from '#lib/shoppingUnits';
 	import { userSettings } from '#lib/userSettings.svelte';
 
 	let { item, onTap, onLongPress = null, createdByUsername = null, currentUsername = null, isFavorite = false, checked = false, alreadyOnList = false, added = false, displayName = null }: {
@@ -16,6 +17,8 @@
 		/** Name to show (e.g. in the viewer's language); the stored item.name is unchanged. */
 		displayName?: string | null;
 	} = $props();
+	// Units in the interface language ("2 szt" → "2 pc"); the stored text stays as typed.
+	const quantityText = $derived(localizeQuantityText(item.quantityInfo, { piece: t.shopping_unit_piece, pack: t.shopping_unit_pack }));
 
 	const category = $derived(getCategoryForItem(item.name, item.categoryOverride, currentLang()));
 	const showCreator = $derived(!!createdByUsername && createdByUsername !== currentUsername);
@@ -74,7 +77,7 @@
 	</div>
 
 	{#if item.quantityInfo}
-		<span class="item-quantity">{item.quantityInfo}</span>
+		<span class="item-quantity">{quantityText}</span>
 	{/if}
 	{#if added}
 		<svg class="item-added" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

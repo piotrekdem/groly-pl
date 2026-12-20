@@ -8,7 +8,7 @@ import { createItemResolver, type ItemResolution } from '#lib/itemResolver';
 import { VISUAL_GROUP_ICONS } from '#lib/itemVisualGroups';
 import { PRODUCT_NAME_LOCALES } from '#lib/productNames/dictionary';
 import { isKnownInLocale, translateProductName } from '#lib/productNames/translate';
-import { relatedProductNamesOf } from '#lib/relatedProductNames.svelte';
+import { catalogCategoryOf, relatedProductNamesOf } from '#lib/relatedProductNames.svelte';
 
 type CategoryDef = {
 	key: string;
@@ -438,7 +438,21 @@ export function relatedItemNames(name: string): string[] {
 	return names;
 }
 
-const resolve = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY, { relatedNames: relatedItemNames });
+const resolveByRules = createItemResolver(CATEGORIES, BRAND_CATEGORIES, DEFAULT_KEY, { relatedNames: relatedItemNames });
+
+/**
+ * The item's own choice wins; then a category the user chose for the catalog product
+ * of that name; then the rules; a name the rules do not know takes the catalog
+ * product's detected category.
+ */
+function resolve(name: string, override?: string | null, locale?: string | null): ItemResolution {
+	if (override) return resolveByRules(name, override, locale);
+	const catalog = catalogCategoryOf(name);
+	if (catalog?.manual && validCategoryKeys.has(catalog.category)) return resolveByRules(name, catalog.category, locale);
+	const resolution = resolveByRules(name, null, locale);
+	if (catalog && resolution.categoryKey === DEFAULT_KEY && validCategoryKeys.has(catalog.category)) return resolveByRules(name, catalog.category, locale);
+	return resolution;
+}
 
 /** Deterministic PL/FR/EN/DE resolution. Exported for regression tests. */
 export function resolveItem(name: string, override?: string | null, locale?: string | null): ItemResolution {

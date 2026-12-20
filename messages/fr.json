@@ -1238,8 +1238,8 @@
   "shopping_product_delete_confirm_button": "Oui, supprimer",
   "shopping_receipt_saved": "Ticket enregistré : {count} articles.",
   "shopping_error_invalid_name_locale": "Choisissez la langue du nom : polonais, français, anglais ou allemand.",
-  "shopping_names_title": "Noms dans d'autres langues",
-  "shopping_names_hint": "Les noms automatiques viennent d'un dictionnaire local et suivent le nom de base. Les noms saisis à la main sont conservés. Un champ vide rétablit le nom automatique.",
+  "shopping_names_title": "Noms dans les quatre langues",
+  "shopping_names_hint": "Chacune des quatre langues peut être corrigée depuis n'importe quelle langue de l'interface. Le nom principal change le produit lui-même ; les noms automatiques viennent d'un dictionnaire local et le suivent. Les noms saisis sont conservés. Un champ vide rétablit le nom automatique.",
   "shopping_names_auto": "automatique",
   "shopping_names_manual": "manuel",
   "shopping_names_missing": "pas de traduction",
@@ -1688,5 +1688,15 @@
   "shopping_catalog_review_reason_same_name": "même nom sans poids ni mentions de caisse",
   "shopping_catalog_review_reason_dictionary": "le même produit dans le dictionnaire",
   "shopping_catalog_review_reason_similar_words": "des mots très proches dans le nom",
-  "shopping_scan_saved_as": "Sera enregistré comme : {name}"
+  "shopping_scan_saved_as": "Sera enregistré comme : {name}",
+  "shopping_catalog_review_categorized": "Catégories ajoutées : {count}.",
+  "shopping_product_category": "Catégorie",
+  "shopping_product_category_auto": "automatique",
+  "shopping_product_category_manual": "manuelle",
+  "shopping_product_category_none": "non reconnue",
+  "shopping_product_category_detect": "Détecter automatiquement",
+  "shopping_product_category_saved": "Catégorie enregistrée.",
+  "shopping_names_base": "nom principal",
+  "shopping_unit_piece": "pc",
+  "shopping_unit_pack": "paquet"
 }

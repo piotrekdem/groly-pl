@@ -1,4 +1,6 @@
 // Shared by server and client: the name of a product in the app language.
+import { PRODUCT_NAME_LOCALES, type ProductNameLocale } from './dictionary';
+import { isKnownInLocale, translateProductName } from './translate';
 export type LocalizedNameSource = { name: string; nameLocale?: string | null; names?: { locale: string; name: string }[] };
 
 /** Name in the requested language, falling back to the base name. */
@@ -13,7 +15,7 @@ export function allProductNames(product: LocalizedNameSource, rows = product.nam
 }
 
 /** A catalog product as the shopping list needs it to show item names (no ids). */
-export type DisplayNameEntry = { name: string; nameLocale?: string | null; names?: { locale: string; name: string }[] };
+export type DisplayNameEntry = { name: string; nameLocale?: string | null; names?: { locale: string; name: string }[]; category?: string | null; categorySource?: string | null };
 
 /**
  * Index from every language name of every product to that product. Entries come
@@ -37,5 +39,27 @@ export function buildDisplayNameIndex(entries: DisplayNameEntry[], keyOf: (value
  */
 export function resolveItemDisplayName(index: Map<string, DisplayNameEntry>, itemName: string, locale: string | null | undefined, keyOf: (value: string) => string): string {
 	const entry = index.get(keyOf(itemName));
-	return entry ? localizedProductName(entry, locale) : itemName;
+	return entry ? localizedProductName(entry, locale) : dictionaryDisplayName(itemName, locale);
+}
+
+/**
+ * A name no catalog product has, in `locale` through the local dictionary ("Ser" →
+ * "Fromage"), only when every word is known; otherwise the text as written. For
+ * display only: the stored text is never changed.
+ */
+export function dictionaryDisplayName(name: string, locale: string | null | undefined): string {
+	if (!locale || !(PRODUCT_NAME_LOCALES as readonly string[]).includes(locale)) return name;
+	const target = locale as ProductNameLocale;
+	if (isKnownInLocale(name, target)) return name;
+	for (const from of PRODUCT_NAME_LOCALES) {
+		if (from === target || !isKnownInLocale(name, from)) continue;
+		const translated = translateProductName(name, from, target);
+		if (translated) return translated;
+	}
+	return name;
+}
+
+/** An estimate line in `locale`: its product's name when it has the same name, else the dictionary's. */
+export function estimateLineName(line: { name: string; match?: { names?: LocalizedNameSource } | null }, locale: string | null | undefined): string {
+	return line.match?.names ? localizedProductName(line.match.names, locale) : dictionaryDisplayName(line.name, locale);
 }

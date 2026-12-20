@@ -16,12 +16,13 @@ function ownProduct(userId: string, productId: string) {
 	return db.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).get();
 }
 
-function namesResponse(userId: string, productId: string) {
-	return Response.json({ ok: true, productId, names: toNameDtos(namesByProduct(db, [userId], [productId]).get(productId)) });
+function namesResponse(userId: string, productId: string, baseName?: string) {
+	return Response.json({ ok: true, productId, ...(baseName ? { name: baseName } : {}), names: toNameDtos(namesByProduct(db, [userId], [productId]).get(productId)) });
 }
 
 // PUT { productId, locale, name }: a name typed by the user (source "manual").
-// It is kept when the base name changes later.
+// It is kept when the base name changes later. In the product's base language it
+// renames the product itself, so every one of the four languages can be corrected.
 export const PUT: RequestHandler = async (event) => {
 	const { error, user } = authGuard(event);
 	if (error) return error;
@@ -34,10 +35,19 @@ export const PUT: RequestHandler = async (event) => {
 	if (!name || name.length > 160) return shoppingError('invalid_product', 400);
 	const product = ownProduct(user!.id, productId);
 	if (!product) return shoppingError('product_not_found', 404);
-	// The base language is edited through the product itself.
-	if (body.locale === product.nameLocale) return shoppingError('invalid_name_locale', 400);
-	const duplicate = findNameConflict(catalogEntries(db, user!.id, productId), name, product);
+	const entries = catalogEntries(db, user!.id, productId);
+	const duplicate = findNameConflict(entries, name, product);
 	if (duplicate) return shoppingError('duplicate_product_name', 409, { productId: duplicate.id, productName: duplicate.name });
+	if (body.locale === product.nameLocale) {
+		// The base language: the product's own name changes (same row, same prices and
+		// codes); the automatic names of the other languages follow it.
+		const now = Date.now();
+		db.transaction(tx => {
+			tx.update(shoppingProducts).set({ name, updatedAt: now }).where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, user!.id))).run();
+			syncAutomaticNames(tx, user!.id, { ...product, name, updatedAt: now }, { entries, now });
+		});
+		return namesResponse(user!.id, productId, name);
+	}
 	setManualName(db, user!.id, productId, body.locale, name);
 	return namesResponse(user!.id, productId);
 };

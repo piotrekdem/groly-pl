@@ -5,7 +5,7 @@
 export const PRODUCT_NAME_LOCALES = ['pl', 'fr', 'en', 'de'] as const;
 export type ProductNameLocale = typeof PRODUCT_NAME_LOCALES[number];
 
-export const DICTIONARY_VERSION = 3;
+export const DICTIONARY_VERSION = 4;
 
 /**
  * Nouns and fixed phrases: `pl | fr | en | de`. In each language the first form is
@@ -59,7 +59,7 @@ ketchup:m | ketchup:m | ketchup | Ketchup:m
 musztarda:f | moutarde:f | mustard | Senf:m
 majonez:m | mayonnaise:f | mayonnaise, mayo | Mayonnaise:f
 przecier pomidorowy:m, passata | coulis de tomates:m | tomato passata, passata | passierte Tomaten:p
-koncentrat pomidorowy:m | concentré de tomates:m | tomato paste | Tomatenmark:n
+koncentrat pomidorowy:m | concentré de tomates:m, concentré de tomate, concentré tomate, conc tom, conc tomate, double concentré de tomates | tomato paste, tomato puree | Tomatenmark:n
 drożdże:p | levure:f | yeast | Hefe:f
 proszek do pieczenia:m | levure chimique:f | baking powder | Backpulver:n
 kawa:f | café:m | coffee | Kaffee:m
@@ -146,6 +146,7 @@ ciastka:p, ciasteczka | biscuits:mp | biscuits, cookies | Kekse:p
 lody:p | glace:f | ice cream | Eis:n
 papier toaletowy:m | papier toilette:m | toilet paper | Toilettenpapier:n
 ręczniki papierowe:p | essuie-tout:m | paper towels, kitchen roll | Küchenrolle:f
+serwetki:p, serwetka, serwetki papierowe | serviettes en papier:fp, serviettes papier, serviette papier | napkins, napkin, paper napkins, serviettes | Servietten:p, Papierservietten, Serviette
 płyn do naczyń:m | liquide vaisselle:m | washing-up liquid, dish soap | Spülmittel:n
 proszek do prania:m | lessive:f | laundry detergent | Waschmittel:n
 mydło:n | savon:m | soap | Seife:f

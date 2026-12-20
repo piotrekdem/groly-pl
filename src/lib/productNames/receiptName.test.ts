@@ -28,3 +28,27 @@ describe('receipt names for the product search', () => {
 		expect(generic('XYZ 123')).toBeNull();
 	});
 });
+
+describe('pack and size noise cut only for the dictionary search', () => {
+	it('drops FLOWPACK, FORMAT FAMILIAL, BOUQUET GR, GR, PAV20, ,246G and 60L, keeping the printed words', () => {
+		expect(receiptSearchName('STEAK HACHE FORMAT FAMILIAL')).toBe('STEAK HACHE');
+		expect(receiptSearchName('PERSIL BOUQUET GR')).toBe('PERSIL');
+		expect(receiptSearchName('TOMATE GR')).toBe('TOMATE');
+		expect(receiptSearchName('MERGUEZ TRAD PAV20')).toBe('MERGUEZ');
+		expect(receiptSearchName('EMMENTAL RAPE ,246G')).toBe('EMMENTAL RAPE');
+		expect(receiptSearchName('SAC POUBELLE 60L')).toBe('SAC POUBELLE');
+		expect(receiptSearchName('NAPKIN 3PLIS X100')).toBe('NAPKIN');
+		expect(receiptSearchName('Persil bouquet gr')).toBe('Persil');
+		// "GRAINS" is no "GR".
+		expect(receiptSearchName('MAIS JEUNES GRAINS')).toBe('MAIS JEUNES GRAINS');
+	});
+
+	it('finds the new stems: POIVRON TRICOLORE, CONC TOM and NAPKIN', () => {
+		const generic = (name: string, locale: 'pl' | 'fr' | 'en' | 'de' = 'fr') => genericProductNames(receiptSearchName(name), locale);
+		expect(generic('POIVRON TRICOLORE FLOWPACK')).toMatchObject({ pl: 'Papryka' });
+		expect(generic('CONC TOM 3X70G')).toEqual({ pl: 'Koncentrat pomidorowy', fr: 'Concentré de tomates', en: 'Tomato paste', de: 'Tomatenmark' });
+		expect(generic('NAPKIN 3PLIS X100', 'en')).toEqual({ pl: 'Serwetki', fr: 'Serviettes en papier', en: 'Napkins', de: 'Servietten' });
+		expect(generic('PERSIL BOUQUET GR')).toMatchObject({ pl: 'Pietruszka' });
+	});
+});
+

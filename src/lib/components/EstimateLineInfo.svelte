@@ -4,6 +4,7 @@
 	import { t, currentLang, shoppingEstimateStale } from '#lib/i18n.svelte';
 	import { formatMoney } from '#lib/shoppingMoney';
 	import { displayDate } from '#lib/dateDisplay';
+	import { unitLabel } from '#lib/shoppingUnits';
 	import { lineUnitPrice, showsLineStatus, type EstimateLine, type ListEstimate } from '#lib/listEstimate';
 
 	let { line, estimate, compact = false }: { line: EstimateLine; estimate: ListEstimate; compact?: boolean } = $props();
@@ -17,7 +18,7 @@
 		: line.status === 'unit_mismatch' ? t.shopping_estimate_status_unit_mismatch
 		: line.status === 'unknown_quantity' ? t.shopping_estimate_status_unknown_quantity : '');
 	const staleTitle = $derived(shoppingEstimateStale(estimate.staleAfterMonths));
-	const perUnitText = $derived(perUnit ? `${money(perUnit.price, perUnit.currency)}${perUnit.unit ? ` / ${perUnit.unit}` : ''}` : '');
+	const perUnitText = $derived(perUnit ? `${money(perUnit.price, perUnit.currency)}${perUnit.unit ? ` / ${unitLabel(perUnit.unit, { piece: t.shopping_unit_piece, pack: t.shopping_unit_pack })}` : ''}` : '');
 	const visible = $derived(line.status === 'priced' || showsLineStatus(line, estimate));
 </script>
 

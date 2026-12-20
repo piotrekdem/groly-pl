@@ -24,7 +24,7 @@ export function storeKey(name: string | null | undefined): string {
 	return (name ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-type Product = { id: string; userId: string; name: string; unit: string | null };
+type Product = { id: string; userId: string; name: string; unit: string | null; nameLocale?: string | null; category?: string | null; categorySource?: string | null };
 type Observation = typeof shoppingPriceObservations.$inferSelect;
 
 const MAX_PRODUCTS = 5000;
@@ -32,7 +32,7 @@ const MAX_PRODUCTS = 5000;
 /** Products of the requester and of owners sharing prices, indexed by every name they have. */
 function loadCatalog(userId: string, access: SharingAccess) {
 	const owners = [userId, ...access.owners('prices')];
-	const products: Product[] = db.select({ id: shoppingProducts.id, userId: shoppingProducts.userId, name: shoppingProducts.name, unit: shoppingProducts.unit })
+	const products: Product[] = db.select({ id: shoppingProducts.id, userId: shoppingProducts.userId, name: shoppingProducts.name, unit: shoppingProducts.unit, nameLocale: shoppingProducts.nameLocale, category: shoppingProducts.category, categorySource: shoppingProducts.categorySource })
 		.from(shoppingProducts).where(inArray(shoppingProducts.userId, owners))
 		.orderBy(asc(shoppingProducts.name)).limit(MAX_PRODUCTS).all();
 	const altNames = namesByProduct(db, owners, products.map(product => product.id));
@@ -41,7 +41,7 @@ function loadCatalog(userId: string, access: SharingAccess) {
 		const keys = new Set([product.name, ...(altNames.get(product.id) ?? []).map(row => row.name)].map(catalogNameKey).filter(Boolean));
 		for (const key of keys) byKey.set(key, [...(byKey.get(key) ?? []), product]);
 	}
-	return { owners, products, byKey };
+	return { owners, products, byKey, altNames };
 }
 
 /**
@@ -109,7 +109,14 @@ export function createEstimator(userId: string, access: SharingAccess, now: numb
 			if (!rows.length) return { ...base, status: 'no_price', match: null, price: null, cost: null, currency: null };
 			const describe = (row: Observation) => {
 				const product = productById.get(row.productId)!;
-				return { productName: nameFor(product), approximate, sourceUsername: username(product.userId) };
+				const productName = nameFor(product);
+				// The product's names in every language and its category, so the entry is shown
+				// in the viewer's language; only for a product of the same name (never a fuzzy guess).
+				const names = productName !== null && !approximate ? {
+					names: { name: product.name, nameLocale: product.nameLocale ?? null, names: (catalog.altNames.get(product.id) ?? []).map(alt => ({ locale: alt.locale, name: alt.name })) },
+					...(product.category ? { category: product.category } : {})
+				} : {};
+				return { productName, approximate, sourceUsername: username(product.userId), ...names };
 			};
 			if (!quantity) return { ...base, status: 'unknown_quantity', match: describe(rows[0]), price: priceDto(rows[0]), cost: null, currency: rows[0].currency };
 			// The newest price that can price this quantity; a mass is never turned into pieces without a package size.

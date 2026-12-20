@@ -2,8 +2,8 @@
 // quantity and store sum (GET /api/shopping-hub/estimate); this module only
 // fetches the result and prepares it for display. Nothing is computed from raw
 // prices here, and amounts in different currencies are never added together.
+import { catalogUnitPrice } from '#lib/shoppingUnits';
 import type { EstimateLine, ListEstimate, StoreEstimate } from '#lib/shoppingEstimateTypes';
-import { unitPrice } from '#lib/shoppingMoney';
 
 export type { EstimateLine, ListEstimate, StoreEstimate };
 
@@ -39,8 +39,9 @@ export function estimateLinesById(estimate: ListEstimate | null): Map<string, Es
 /** Price per unit of the price used for a line ("4,99 zł / kg"), or null. */
 export function lineUnitPrice(line: EstimateLine): { price: number; unit: string | null; currency: string } | null {
 	if (!line.price) return null;
-	const price = unitPrice(line.price.price, line.price.quantity);
-	return price === null ? null : { price, unit: line.price.unit, currency: line.price.currency };
+	// Per kg or l for a price per g or ml; nothing for one that rounds to 0,00.
+	const shown = catalogUnitPrice({ price: line.price.price, quantity: line.price.quantity, unit: line.price.unit });
+	return shown === null ? null : { price: shown.amount, unit: shown.unit, currency: line.price.currency };
 }
 
 /** Whether an entry's own status deserves a note: a missing price only when the list uses prices at all. */

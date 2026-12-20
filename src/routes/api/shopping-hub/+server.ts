@@ -105,7 +105,7 @@ export const POST: RequestHandler = async (event) => {
 	const ts = Date.now();
 	const id = generateId(16);
 	const nameLocale = requestedLocale.value ?? detectProductNameLocale(name, userProductLocale(db, user!.id));
-	const product = { id, userId: user!.id, name, nameLocale, brand: brand.value, barcode: null, unit: unit.value, createdAt: ts, updatedAt: ts };
+	const product = { id, userId: user!.id, name, nameLocale, brand: brand.value, barcode: null, unit: unit.value, createdAt: ts, updatedAt: ts, category: null, categorySource: null };
 	try {
 		db.transaction(tx => {
 			tx.insert(shoppingProducts).values(product).run();

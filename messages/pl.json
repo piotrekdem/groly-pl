@@ -1238,8 +1238,8 @@
   "shopping_product_delete_confirm_button": "Tak, usuń",
   "shopping_receipt_saved": "Paragon zapisany. Liczba dodanych pozycji: {count}.",
   "shopping_error_invalid_name_locale": "Wybierz język nazwy: polski, francuski, angielski lub niemiecki.",
-  "shopping_names_title": "Nazwy w innych językach",
-  "shopping_names_hint": "Automatyczne nazwy tworzy lokalny słownik i zmieniają się razem z nazwą bazową. Nazwy wpisane ręcznie zostają. Puste pole przywraca nazwę automatyczną.",
+  "shopping_names_title": "Nazwy w czterech językach",
+  "shopping_names_hint": "Każdy z czterech języków możesz poprawić z dowolnego języka interfejsu. Nazwa główna zmienia sam produkt, a automatyczne nazwy tworzy lokalny słownik i zmieniają się razem z nią. Nazwy wpisane ręcznie zostają. Puste pole przywraca nazwę automatyczną.",
   "shopping_names_auto": "automatyczna",
   "shopping_names_manual": "ręczna",
   "shopping_names_missing": "brak tłumaczenia",
@@ -1688,5 +1688,15 @@
   "shopping_catalog_review_reason_same_name": "ta sama nazwa bez gramatury i dopisków kasy",
   "shopping_catalog_review_reason_dictionary": "ten sam produkt w słowniku",
   "shopping_catalog_review_reason_similar_words": "bardzo podobne słowa w nazwie",
-  "shopping_scan_saved_as": "Zapisze się jako: {name}"
+  "shopping_scan_saved_as": "Zapisze się jako: {name}",
+  "shopping_catalog_review_categorized": "Uzupełnione kategorie: {count}.",
+  "shopping_product_category": "Kategoria",
+  "shopping_product_category_auto": "automatyczna",
+  "shopping_product_category_manual": "ręczna",
+  "shopping_product_category_none": "nie rozpoznano",
+  "shopping_product_category_detect": "Wykrywaj automatycznie",
+  "shopping_product_category_saved": "Zapisano kategorię.",
+  "shopping_names_base": "nazwa główna",
+  "shopping_unit_piece": "szt.",
+  "shopping_unit_pack": "opak."
 }

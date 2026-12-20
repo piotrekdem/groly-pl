@@ -8,6 +8,7 @@ import { DICTIONARY_VERSION, PRODUCT_NAME_LOCALES, type ProductNameLocale } from
 import { automaticProductNames, detectProductNameLocale } from '#lib/productNames/translate';
 import { findMatchingShoppingProduct } from '#lib/server/shopping-product-matcher';
 import { normalizeShoppingProductName } from '#lib/shoppingVoiceParser';
+import { detectProductCategory } from '#lib/productCategory';
 
 type Tx = any;
 type Product = typeof shoppingProducts.$inferSelect;
@@ -87,7 +88,10 @@ export function findNameConflict(entries: CatalogEntry[], name: string, product:
  */
 export function syncAutomaticNames(tx: Tx, userId: string, product: Product, options: { rows?: ProductNameRow[]; entries?: CatalogEntry[]; now?: number } = {}): number {
 	const locale = product.nameLocale;
-	if (!locale) return 0;
+	if (!locale) {
+		refreshAutoCategory(tx, userId, product.id);
+		return 0;
+	}
 	const rows: ProductNameRow[] = options.rows ?? namesByProduct(tx, [userId], [product.id]).get(product.id) ?? [];
 	const entries = options.entries ?? catalogEntries(tx, userId, product.id);
 	const wanted = automaticProductNames(product.name, locale);
@@ -124,7 +128,32 @@ export function syncAutomaticNames(tx: Tx, userId: string, product: Product, opt
 		}).run();
 		writes++;
 	}
+	refreshAutoCategory(tx, userId, product.id);
 	return writes;
+}
+
+/**
+ * Detects the category of a product from its names with the local rules, unless the
+ * user chose one ('manual'), which is never changed. Returns true when it changed.
+ */
+export function refreshAutoCategory(tx: Tx, userId: string, productId: string): boolean {
+	const product = tx.select().from(shoppingProducts).where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).get() as Product | undefined;
+	if (!product || product.categorySource === 'manual') return false;
+	const rows = namesByProduct(tx, [userId], [productId], { receiptNames: true }).get(productId) ?? [];
+	const ordered = [...rows.filter(row => row.source !== 'receipt'), ...rows.filter(row => row.source === 'receipt')];
+	const category = detectProductCategory([{ name: product.name, locale: product.nameLocale }, ...ordered.map(row => ({ name: row.name, locale: row.locale }))]);
+	const source = category ? 'auto' : null;
+	if (product.category === category && product.categorySource === source) return false;
+	tx.update(shoppingProducts).set({ category, categorySource: source })
+		.where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).run();
+	return true;
+}
+
+/** The user's category for a product (null gives it back to the rules). */
+export function setProductCategory(tx: Tx, userId: string, productId: string, category: string | null): void {
+	tx.update(shoppingProducts).set({ category, categorySource: category ? 'manual' : null })
+		.where(and(eq(shoppingProducts.id, productId), eq(shoppingProducts.userId, userId))).run();
+	if (!category) refreshAutoCategory(tx, userId, productId);
 }
 
 /** Stores a name typed by the user; it survives base-name edits. */
@@ -137,6 +166,7 @@ export function setManualName(tx: Tx, userId: string, productId: string, locale:
 		targetWhere: NOT_RECEIPT,
 		set: { name, normalizedName: normalizeShoppingProductName(name), source: 'manual', updatedAt: now }
 	}).run();
+	refreshAutoCategory(tx, userId, productId);
 }
 
 /**
@@ -173,6 +203,7 @@ export function addEngineNames(tx: Tx, userId: string, product: Product, names: 
 		}).onConflictDoNothing().run();
 		writes++;
 	}
+	refreshAutoCategory(tx, userId, product.id);
 	return writes;
 }
 

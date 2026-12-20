@@ -19,6 +19,9 @@ import { normalizeProductText } from '#lib/productText';
 import * as hubRoute from '../../routes/api/shopping-hub/+server';
 import * as receiptsRoute from '../../routes/api/shopping-hub/receipts/+server';
 import * as receiptRoute from '../../routes/api/shopping-hub/receipts/[id]/+server';
+import * as categoryRoute from '../../routes/api/shopping-hub/category/+server';
+import * as reviewRoute from '../../routes/api/shopping-hub/catalog-review/+server';
+import * as namesRoute from '../../routes/api/shopping-hub/names/+server';
 
 function event(session: string, method: string, body?: unknown, params: Record<string, string> = {}) {
 	const url = new URL('/api/shopping-hub/receipts', 'http://localhost');
@@ -351,5 +354,44 @@ describe('shop article codes (SKU) per store', () => {
 		expect(codes().map(row => row.code)).toEqual(['MOI57762']);
 		sqlite.prepare("DELETE FROM users WHERE username = 'bob'").run();
 		expect(codes()).toEqual([]);
+	});
+});
+
+describe('categories of catalog products', () => {
+	type CategorizedProduct = { id: string; name: string; category: string | null; categorySource: string | null };
+	const products = async (): Promise<CategorizedProduct[]> => (await hub()).products;
+	const byName = async (name: string) => (await products()).find(product => product.name === name)!;
+	const setCategory = async (who: string, productId: string, category: unknown) => json(await categoryRoute.PUT(event(who, 'PUT', { productId, category })));
+	const review = async () => json(await reviewRoute.POST(event(session, 'POST', { action: 'run' })));
+
+	it('detects the category of products saved from a receipt with the list rules', async () => {
+		await createReceipt({ currency: 'PLN', items: ['Pszenica łuskana', 'Mak niebieski suchy', 'Cukier', 'Miód', 'Olej roślinny', 'Sól', 'Liść laurowy', 'Cynamon w laskach', 'Mleko']
+			.map(name => ({ name, price: 3 })) });
+		const list = await products();
+		expect(Object.fromEntries(list.map(product => [product.name, [product.category, product.categorySource]]))).toEqual({
+			'Pszenica łuskana': ['gewuerze', 'auto'], 'Mak niebieski suchy': ['gewuerze', 'auto'], Cukier: ['gewuerze', 'auto'], 'Miód': ['gewuerze', 'auto'],
+			'Olej roślinny': ['gewuerze', 'auto'], 'Sól': ['gewuerze', 'auto'], 'Liść laurowy': ['gewuerze', 'auto'], 'Cynamon w laskach': ['gewuerze', 'auto'],
+			Mleko: ['milch', 'auto']
+		});
+	});
+
+	it('keeps a category the user chose through the catalog check and renames; null gives it back to the rules', async () => {
+		await createReceipt({ currency: 'PLN', items: [{ name: 'Rodzynki', price: 5 }] });
+		const raisins = await byName('Rodzynki');
+		expect(await setCategory(session, raisins.id, 'snacks')).toMatchObject({ status: 200, category: 'snacks', categorySource: 'manual' });
+		expect(await review()).toMatchObject({ status: 200, categorized: 0 });
+		await namesRoute.PUT(event(session, 'PUT', { productId: raisins.id, locale: 'pl', name: 'Rodzynki sułtańskie' }));
+		expect(await byName('Rodzynki sułtańskie')).toMatchObject({ category: 'snacks', categorySource: 'manual' });
+		expect(await setCategory(session, raisins.id, null)).toMatchObject({ status: 200, category: 'gewuerze', categorySource: 'auto' });
+		// Only existing categories, only the own catalog.
+		expect(await setCategory(session, raisins.id, 'zboza')).toMatchObject({ status: 400 });
+		expect(await setCategory(bob, raisins.id, 'snacks')).toMatchObject({ status: 404 });
+	});
+
+	it('fills the categories of older products on the catalog check', async () => {
+		await createReceipt({ currency: 'PLN', items: [{ name: 'Majeranek', price: 2 }, { name: 'Goździki', price: 2 }] });
+		sqlite.exec('UPDATE shopping_products SET category = NULL, category_source = NULL');
+		expect(await review()).toMatchObject({ status: 200, categorized: 2 });
+		expect((await products()).map(product => product.category)).toEqual(['gewuerze', 'gewuerze']);
 	});
 });

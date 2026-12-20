@@ -130,11 +130,17 @@ describe('alternative product names', () => {
 		expect((await setName(alice, { productId: foreign.id, locale: 'fr', name: 'Fromage' })).status).toBe(200);
 	});
 
-	it('validates the language and keeps the base language on the product', async () => {
+	it('validates the language and renames the product in its base language', async () => {
 		const { body: product } = await create(alice, { name: 'Mleko' });
 		expect((await setName(alice, { productId: product.id, locale: 'es', name: 'Leche' })).body.error).toBe('invalid_name_locale');
-		expect((await setName(alice, { productId: product.id, locale: 'pl', name: 'Mleczko' })).body.error).toBe('invalid_name_locale');
 		expect((await create(alice, { name: 'Chleb', nameLocale: 'it' })).body.error).toBe('invalid_name_locale');
+		// The Polish field of a Polish product, e.g. corrected from the French interface.
+		const renamed = await setName(alice, { productId: product.id, locale: 'pl', name: 'Ser' });
+		expect(renamed.status).toBe(200);
+		expect(renamed.body).toMatchObject({ name: 'Ser' });
+		// The automatic names follow the new base name.
+		expect(renamed.body.names).toContainEqual({ locale: 'fr', name: 'Fromage', source: 'auto' });
+		expect((await setName(alice, { productId: product.id, locale: 'pl', name: 'Ser' })).status).toBe(200);
 	});
 
 	it('resetting a manual name brings the automatic one back', async () => {
@@ -242,7 +248,10 @@ describe('GET /api/shopping-hub/display-names (shared list in PL and FR)', () =>
 	});
 
 	it('shows "Mleko" as "Lait" to the French member once the owner shares her catalog with participants', async () => {
-		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Mleko'); // no consent: stored text
+		// No consent: no product of hers is sent; the local dictionary alone still translates the word.
+		expect((await entries(bob, 'list-home')).body.entries).toEqual([]);
+		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Lait');
+		expect(await shownTo(bob, 'list-home', 'Mleko Łaciate', 'fr')).toBe('Mleko Łaciate');
 		db.update(users).set({ settings: JSON.stringify({ lang: 'pl', shoppingSharing: { catalog: { participants: true } } }) }).where(eq(users.id, alice.id)).run();
 		expect(await shownTo(bob, 'list-home', 'Mleko', 'fr')).toBe('Lait');
 		// Consent for prices also allows product names, as everywhere else.
@@ -255,7 +264,7 @@ describe('GET /api/shopping-hub/display-names (shared list in PL and FR)', () =>
 		const { body } = await entries(bob, 'list-home');
 		expect(body.entries).toEqual([{ name: 'Mleko', nameLocale: 'pl', names: [
 			{ locale: 'fr', name: 'Lait' }, { locale: 'en', name: 'Milk' }, { locale: 'de', name: 'Milch' }
-		] }]);
+		], category: 'milch', categorySource: 'auto' }]);
 		const carol = await account('carol');
 		expect((await entries(carol, 'list-home')).status).toBe(403);
 		db.update(listMembers).set({ status: 'pending' }).where(eq(listMembers.userId, bob.id)).run();

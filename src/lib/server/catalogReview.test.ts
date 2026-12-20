@@ -83,7 +83,15 @@ describe('local catalog check', () => {
 		// Nothing more to do on the next run; other users' products are filled by the background run only for them.
 		expect(fillMissingNames(db, alice.id)).toBe(0);
 		const bobs = product(bob.id, 'Lait');
-		expect(reviewAllCatalogs(db)).toBe(3);
+		// Bob's three names, and the categories the rules recognise (none was chosen by hand).
+		expect(reviewAllCatalogs(db)).toBe(7);
+		expect(reviewAllCatalogs(db)).toBe(0);
+		const categories = sqlite.prepare('SELECT name, category, category_source AS source FROM shopping_products ORDER BY name, user_id').all();
+		expect(categories).toEqual([
+			{ name: 'CHOCOLAT AU LAIT', category: 'snacks', source: 'auto' },
+			{ name: 'Lait', category: 'milch', source: 'auto' }, { name: 'Lait', category: 'milch', source: 'auto' },
+			{ name: 'YAOURT NATURE 4X125G', category: 'milch', source: 'auto' }
+		]);
 		expect(names(bobs)).toHaveLength(3);
 	});
 

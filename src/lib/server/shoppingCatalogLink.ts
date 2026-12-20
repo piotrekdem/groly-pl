@@ -99,7 +99,7 @@ export function linkCatalogProduct(userId: string, input: { name: string; quanti
 		if (check.state === 'similar' && decision === 'auto') return { state: 'similar', candidates: check.candidates, created: false } as const;
 		const product: Product = {
 			id: generateId(16), userId, name, nameLocale: input.locale, brand: null, barcode: null,
-			unit: catalogUnitFor(input.quantityInfo), createdAt: now, updatedAt: now
+			unit: catalogUnitFor(input.quantityInfo), createdAt: now, updatedAt: now, category: null, categorySource: null
 		};
 		tx.insert(shoppingProducts).values(product).run();
 		// Automatic names in the other app languages (local dictionary, source "auto").

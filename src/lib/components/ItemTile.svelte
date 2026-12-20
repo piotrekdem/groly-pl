@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getCategoryForItem } from '#lib/categories';
-	import { currentLang } from '#lib/i18n.svelte';
+	import { currentLang, t } from '#lib/i18n.svelte';
+	import { localizeQuantityText } from '#lib/shoppingUnits';
 	import { onMount } from 'svelte';
 	import { userSettings } from '#lib/userSettings.svelte';
 
@@ -14,6 +15,8 @@
 		/** Name to show (e.g. in the viewer's language); the stored item.name is unchanged. */
 		displayName?: string | null;
 	} = $props();
+	// Units in the interface language ("2 szt" → "2 pc"); the stored text stays as typed.
+	const quantityText = $derived(localizeQuantityText(item.quantityInfo, { piece: t.shopping_unit_piece, pack: t.shopping_unit_pack }));
 
 	const showCreator = $derived(!!createdByUsername && createdByUsername !== currentUsername);
 	const displayCreator = $derived(
@@ -136,7 +139,7 @@
 			      style="color: var(--color-on-surface)">{displayName ?? item.name}</span>
 			<span class="text-[10px] leading-tight text-center mt-0.5 truncate w-full"
 			      style="color: {category.color}; visibility: {item.quantityInfo ? 'visible' : 'hidden'}">
-				{item.quantityInfo || '\u00a0'}
+				{quantityText || '\u00a0'}
 			</span>
 		</div>
 	</button>
@@ -156,7 +159,7 @@
 		     style="background-color: var(--color-surface-card); max-width: 80vw">
 			<p class="text-sm font-bold leading-snug" style="color: var(--color-on-surface)">{displayName ?? item.name}</p>
 			{#if item.quantityInfo}
-				<p class="text-xs mt-1.5 font-medium" style="color: {category.color}">{item.quantityInfo}</p>
+				<p class="text-xs mt-1.5 font-medium" style="color: {category.color}">{quantityText}</p>
 			{/if}
 		</div>
 	</div>

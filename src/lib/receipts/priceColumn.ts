@@ -9,7 +9,7 @@
 // Pure functions on OCR lines with word boxes; text without boxes is not touched.
 import { AMOUNT_SOURCE, applyDiscount, cleanName, makeItem, parseAmount, parseQuantity, type ParsedReceiptItem, type ReceiptTextLine, type ReceiptWord } from './common';
 import { DEPOSIT, DEPOSIT_RETURN, DISCOUNT, LOYALTY_CREDIT, NOT_AN_ITEM, SUBTOTAL, TABLE_HEADER_WORD, TAX_LINE, PAYMENT } from './keywords';
-import { LEADING_CODE, QUANTITY_LINE, amountAtEnd, hasName, isTotalLine, lineKey, weighed, weighedQuantity, type ItemsParse } from './items';
+import { cutLeadingCode, keepLeadingCode, QUANTITY_LINE, amountAtEnd, hasName, isTotalLine, lineKey, weighed, weighedQuantity, type ItemsParse } from './items';
 import { roundMoney } from '#lib/shoppingMoney';
 
 /** Horizontal band of the amounts, in pixels of the image read. */
@@ -232,12 +232,14 @@ export function parseByPriceColumn(lines: ReceiptTextLine[], startAt: number, to
 		const pieces = name.perPiece !== null && slot.amount !== null ? piecesFor(slot.amount, name.perPiece) : null;
 		if (pieces !== null) name.quantity = pieces;
 		const indexes = [...new Set([name.first, name.last, slot.line])].sort((a, b) => a - b);
+		const cut = cutLeadingCode(name.text);
 		const item = makeItem(lines, indexes, {
-			name: cleanName(name.text.replace(LEADING_CODE, '')),
+			name: cleanName(cut.name),
 			quantity: name.quantity, unit: name.unit,
 			unitPrice: name.unitPrice ?? (amount !== null ? roundMoney(amount / name.quantity) : null),
 			grossPrice: amount ?? 0, vatCode: null
 		}, slot.amount === null);
+		keepLeadingCode(item, cut.code);
 		if (amount === null) item.priceMissing = true;
 		items.push(item);
 	}

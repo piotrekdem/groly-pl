@@ -119,7 +119,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 			'arôme', 'extrait', 'aroma', 'extract', 'extrakt',
 			'blé', 'pavot',
 			'raisins', 'sultanas',
-			'weizenkörner', 'blaumohn', 'mohn', 'rosinen', 'sultaninen', 'orangeat', 'zitronat', 'mandelextrakt', 'vanilleextrakt', 'bittermandelaroma', 'backaroma'
+			'weizenkörner', 'weizen', 'blaumohn', 'mohn', 'rosinen', 'sultaninen', 'orangeat', 'zitronat', 'mandelextrakt', 'vanilleextrakt', 'bittermandelaroma', 'backaroma'
 		],
 		compoundSuffixes: ['aroma', 'extrakt']
 	},
@@ -173,7 +173,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 	{ id: 'pl-drinks', categoryKey: 'getraenke', headwords: ['woda','sok','napój','napoje','kawa','herbata','piwo','wino','lemoniada','kompot'] },
 	{ id: 'pl-frozen', categoryKey: 'tiefkuehl', phrases: ['pizza mrożona','warzywa mrożone','pierogi mrożone','frytki mrożone'], headwords: ['mrożonki','lody','nuggetsy'] },
 	{ id: 'pl-snacks', categoryKey: 'snacks', headwords: ['czekolada','chipsy','słodycze','cukierki','żelki','orzechy','migdały','nerkowce','baton','batony','popcorn','paluszki','krakersy','praliny'] },
-	{ id: 'pl-household', categoryKey: 'haushalt', phrases: ['płyn do naczyń','tabletki do zmywarki','papier toaletowy','proszek do prania','płyn do płukania'], headwords: ['gąbka','ściereczka','chusteczki','świece','baterie','żarówka'] },
+	{ id: 'pl-household', categoryKey: 'haushalt', phrases: ['płyn do naczyń','tabletki do zmywarki','papier toaletowy','proszek do prania','płyn do płukania'], headwords: ['gąbka','ściereczka','chusteczki','serwetki','serwetka','świece','baterie','żarówka'] },
 	{ id: 'pl-canned', categoryKey: 'konserven', phrases: ['koncentrat pomidorowy','pomidory w puszce','tuńczyk w puszce','zupa instant'], headwords: ['konserwa','konserwy','sos','sosy','dżem','konfitura','powidła','oliwki','kapary','fasola','ciecierzyca','soczewica'] },
 	{ id: 'pl-spices', categoryKey: 'gewuerze', headwords: ['przyprawa','przyprawy','sól','pieprz','cynamon','kurkuma','imbir','bazylia','oregano','tymianek','rozmaryn','cukier','miód','ocet','oliwa','olej','bulion'] },
 	{ id: 'pl-care', categoryKey: 'koerperpflege', phrases: ['żel pod prysznic','pasta do zębów','płyn micelarny'], headwords: ['szampon','odżywka','mydło','dezodorant','krem','balsam','waciki','podpaski','tampony','pieluchy','perfumy','kosmetyki'] },
@@ -365,7 +365,7 @@ const CONCEPT_RULES: ConceptRule[] = [
 	{
 		id: 'snack-sweet', categoryKey: 'snacks',
 		phrases: ['milk chocolate', 'dark chocolate', 'tortilla chips', 'granola bar', 'cereal bar', 'protein bar', 'energy bar', 'rice cakes', 'gummy bears', 'fruit gummies', 'jelly beans', 'lebkuchen'],
-		headwords: ['schokolade', 'chocolate', 'chips', 'keks', 'kekse', 'cookie', 'cookies', 'candy', 'sweet', 'sweets', 'snack', 'snacks', 'bonbon', 'riegel', 'popcorn', 'cracker', 'crackers', 'praline', 'pralinen', 'lakritze', 'licorice', 'liquorice', 'karamell', 'caramel', 'lollipop', 'nachos', 'marshmallow', 'nougat', 'toffee', 'fudge'],
+		headwords: ['schokolade', 'chocolate', 'chocolat', 'czekolada', 'chips', 'keks', 'kekse', 'cookie', 'cookies', 'candy', 'sweet', 'sweets', 'snack', 'snacks', 'bonbon', 'riegel', 'popcorn', 'cracker', 'crackers', 'praline', 'pralinen', 'lakritze', 'licorice', 'liquorice', 'karamell', 'caramel', 'lollipop', 'nachos', 'marshmallow', 'nougat', 'toffee', 'fudge'],
 		compoundSuffixes: ['schokolade', 'riegel', 'keks']
 	},
 	{
@@ -389,7 +389,8 @@ const CONCEPT_RULES: ConceptRule[] = [
 	{
 		id: 'pantry-staple', categoryKey: 'gewuerze',
 		phrases: ['olive oil', 'sunflower oil', 'rapeseed oil', 'coconut oil', 'sesame oil', 'balsamic vinegar', 'sea salt', 'curry powder', 'vanilla extract', 'bay leaf', 'fennel seeds', 'ginger powder', 'chili powder', 'chili flakes', 'cayenne pepper', 'paprika powder', 'garlic powder', 'onion powder', 'brown sugar', 'cane sugar', 'icing sugar', 'powdered sugar', 'maple syrup', 'agave syrup', 'agave nectar', 'stock cube'],
-		headwords: ['oel', 'oil', 'essig', 'vinegar', 'salz', 'salt', 'pfeffer', 'pepper', 'gewuerz', 'gewuerze', 'spice', 'spices', 'seasoning', 'curry', 'zimt', 'cinnamon', 'vanille', 'vanilla', 'muskat', 'nutmeg', 'oregano', 'kuemmel', 'cumin', 'anis', 'anise', 'kardamom', 'cardamom', 'kurkuma', 'turmeric', 'zucker', 'sugar', 'honig', 'honey', 'stevia', 'bruehe', 'broth', 'stock', 'fond'],
+		headwords: ['oel', 'oil', 'essig', 'vinegar', 'salz', 'salt', 'pfeffer', 'pepper', 'gewuerz', 'gewuerze', 'spice', 'spices', 'seasoning', 'curry', 'zimt', 'zimtstangen', 'cinnamon',
+			'huile', 'cannelle', 'vinaigre', 'muscade', 'épices', 'epices', 'sel', 'poivre', 'sucre', 'miel', 'vanille', 'vanilla', 'muskat', 'nutmeg', 'oregano', 'kuemmel', 'cumin', 'anis', 'anise', 'kardamom', 'cardamom', 'kurkuma', 'turmeric', 'zucker', 'sugar', 'honig', 'honey', 'stevia', 'bruehe', 'broth', 'stock', 'fond'],
 		compoundSuffixes: ['oel', 'essig', 'salz', 'pfeffer', 'gewuerz', 'zucker', 'bruehe']
 	},
 	{
@@ -553,7 +554,7 @@ const LOCALE_COMPILED = compileLocale(normalizeItemName);
 const LOCALE_FOLDED = compileLocale(foldedItemName);
 
 const FLAVOR_WORDS = [
-	'schokolade', 'chocolate', 'kakao', 'cocoa', 'vanille', 'vanilla', 'zimt', 'cinnamon',
+	'schokolade', 'chocolate', 'chocolat', 'kakao', 'cocoa', 'vanille', 'vanilla', 'zimt', 'cinnamon',
 	'karamell', 'caramel', 'honig', 'honey', 'zucker', 'sugar', 'salz', 'salt', 'pfeffer', 'pepper',
 	'suess', 'suesses', 'sweet', 'sweets'
 ];
