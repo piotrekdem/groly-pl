@@ -509,6 +509,13 @@
 		{/if}
 		<div bind:this={scrollContainerEl} onscroll={updateGreetingOpacity} class="absolute inset-0 flex flex-col justify-end overflow-y-auto px-4"
 		     style="z-index: 1; padding-top: {showInstallBanner ? '4.5rem' : '0'}; padding-bottom: 5.5rem">
+		{#if data.receiptEngineSetup}
+			<a href="/einstellungen/admin/odczyt-paragonow/pierwsza-konfiguracja" class="mb-2 flex items-center gap-3 rounded-2xl px-4 py-3 text-sm" data-testid="receipt-setup-banner"
+			   style="background-color: var(--bubble-container-bg); border: 1px solid var(--bubble-container-border); color: var(--color-on-surface)">
+				<span class="flex-1">{t.receipt_engine_setup_banner}</span>
+				<span class="font-semibold" style="color: var(--color-primary)">{t.receipt_engine_setup_banner_action}</span>
+			</a>
+		{/if}
 		{#if loading}
 			<div class="flex justify-center py-8">
 				<div class="w-6 h-6 rounded-full border-2 animate-spin"

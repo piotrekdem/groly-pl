@@ -655,6 +655,18 @@
 			{/if}
 		</div>
 
+		<!-- ── Receipt reading (own page) ─────────────────────────────────────── -->
+		<div>
+			<a href="/einstellungen/admin/odczyt-paragonow" class="w-full flex items-center gap-3 px-4 py-4 text-left active:opacity-70 transition-opacity" data-testid="admin-receipt-engine">
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+					<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>
+				</svg>
+				<span class="flex-1"><span class="block font-semibold text-sm" style="color: var(--color-on-surface)">{t.receipt_engine_panel_title}</span>
+					<span class="block text-xs" style="color: var(--color-on-surface-variant)">{t.receipt_engine_panel_link_hint}</span></span>
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-on-surface-variant)" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+			</a>
+		</div>
+
 		<!-- ── Caffeine Drinks Accordion ──────────────────────────────────────── -->
 		<div>
 			<button

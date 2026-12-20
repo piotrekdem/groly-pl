@@ -62,7 +62,8 @@ export function reconcileExtraction(extraction: ReceiptExtraction, ocr: ParsedRe
 			lines: source ? [...source.lines] : [],
 			lowConfidence,
 			code: entry.code,
-			arithmetic
+			arithmetic,
+			...(!onPhoto && arithmetic !== 'ok' ? { unconfirmed: true } : {})
 		};
 	});
 	// The total the photo confirms wins; otherwise the engine's, then the OCR's.

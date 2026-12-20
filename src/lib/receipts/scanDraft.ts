@@ -36,6 +36,8 @@ export type EditableLine = {
 	box?: ItemBox | null;
 	/** Known name close to the read one, until taken or the name is edited. */
 	suggestion?: NameSuggestion | null;
+	/** The amount as read when no source confirmed it; the mark goes once the amount is edited. */
+	unconfirmed?: string | null;
 };
 
 export type EditableReceipt = {
@@ -122,7 +124,8 @@ export function editableFromScan(response: ScanResponse, qr: ReceiptQrResult[], 
 			lowConfidence: item.lowConfidence,
 			checked: item.arithmetic === 'ok',
 			box: item.box ?? null,
-			suggestion: item.suggestion ?? null
+			suggestion: item.suggestion ?? null,
+			...(item.unconfirmed && !item.priceMissing ? { unconfirmed: moneyText(item.grossPrice) } : {})
 		}))
 	};
 }
@@ -138,14 +141,16 @@ export function takeSuggestion(line: EditableLine): void {
 	line.suggestion = null;
 }
 
-export type LineStatus = 'ok' | 'check' | 'missing';
+export type LineStatus = 'ok' | 'check' | 'unconfirmed' | 'missing';
 
 /**
  * Traffic light of a preview line: missing (red) while it has no valid amount,
+ * unconfirmed (red, dashed) while an engine amount that nothing confirmed is unchanged,
  * check (yellow) when the reading was uncertain or restored, ok (green) otherwise.
  */
 export function lineStatus(line: EditableLine): LineStatus {
 	if (parseDecimal(line.grossPrice) === null) return 'missing';
+	if (line.unconfirmed && line.grossPrice === line.unconfirmed) return 'unconfirmed';
 	return line.lowConfidence ? 'check' : 'ok';
 }
 

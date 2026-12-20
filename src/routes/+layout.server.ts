@@ -3,6 +3,7 @@ import { db } from '#lib/db';
 import { users } from '#lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { languageFromAcceptLanguage } from '#lib/language';
+import { receiptSetupPending } from '#lib/server/receiptEngines/settings';
 
 export const load: LayoutServerLoad = async ({ locals, request }) => {
 	if (!locals.user) return {
@@ -27,6 +28,8 @@ export const load: LayoutServerLoad = async ({ locals, request }) => {
 			role: locals.user.role
 		},
 		settings,
-		settingsRevision: fullUser?.settingsRevision ?? 0
+		settingsRevision: fullUser?.settingsRevision ?? 0,
+		// Admins are offered the one-click first setup of receipt reading until they did it.
+		receiptEngineSetup: locals.user.role === 'admin' && receiptSetupPending(db)
 	};
 };

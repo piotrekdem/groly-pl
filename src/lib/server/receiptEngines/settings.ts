@@ -6,7 +6,7 @@
 // endpoints check adminGuard on the server, this module trusts its caller.
 import { and, desc, eq, like, sql } from 'drizzle-orm';
 import { generateId } from '#lib/auth';
-import { receiptEngineAudit, receiptEngineSettings, receiptEngineUsage } from '#lib/db/schema';
+import { appMeta, receiptEngineAudit, receiptEngineSettings, receiptEngineUsage } from '#lib/db/schema';
 import { SecretUnreadable, maskSecret, type SecretBox } from '#lib/server/secretBox';
 import { EngineNetworkError, parseEngineUrl, resolveEngineTarget, type EngineNetworkCode } from './network';
 
@@ -340,3 +340,14 @@ export function resealKeys(tx: Tx, from: SecretBox, to: SecretBox): { resealed: 
 	return result;
 }
 
+/** Set once an admin went through the first receipt reading setup (one click on the basic engine). */
+export const SETUP_META_KEY = 'receipt_engine_setup_done';
+
+export function receiptSetupPending(tx: Tx): boolean {
+	return !tx.select({ key: appMeta.key }).from(appMeta).where(eq(appMeta.key, SETUP_META_KEY)).get();
+}
+
+export function confirmReceiptSetup(tx: Tx, userId: string, engine: EngineId, now = Date.now()): void {
+	tx.insert(appMeta).values({ key: SETUP_META_KEY, value: String(now) }).onConflictDoNothing().run();
+	audit(tx, userId, 'setup_confirmed', { engine }, now);
+}

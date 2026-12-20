@@ -26,6 +26,8 @@ describe('reconcile an engine reading with the OCR', () => {
 		// Rows of the photo come from the OCR item with the same amount.
 		expect(draft.items[0].lines).toEqual(ocr.items.find(item => item.name === 'CAFE')!.lines);
 		expect(draft.items[3].lines).toEqual([]);
+		// SEL 0,90 is nowhere on the photo and has no quantity x price: marked apart.
+		expect(draft.items.map(item => item.unconfirmed ?? false)).toEqual([false, false, false, true]);
 		expect(draft).toMatchObject({ total: 7.4, itemsTotal: 7.4, currency: 'EUR', purchasedAt: '2026-12-19T17:15', storeName: 'Carrefour' });
 		expect(readingComplete(draft)).toBe(true);
 		expect(preferEngine(ocr, draft)).toBe(true);

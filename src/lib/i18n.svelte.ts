@@ -415,3 +415,27 @@ export function recipeCostPartial(count: number): string {
 	void _lang;
 	return m.recipe_cost_partial({ count }, { locale: currentLang() });
 }
+
+// ── Receipt reading engines (admin panel) ───────────────────────────────────
+export function receiptEngineMemoryTooSmall(available: string, needed: string): string {
+	void _lang;
+	return m.receipt_engine_memory_too_small({ available, needed }, { locale: currentLang() });
+}
+export function receiptEngineKeySaved(mask: string): string {
+	void _lang;
+	return m.receipt_engine_key_saved({ mask }, { locale: currentLang() });
+}
+export function receiptEngineUsage(used: number, limit: number | null): string {
+	void _lang;
+	return limit === null
+		? m.receipt_engine_usage_unlimited({ used: String(used) }, { locale: currentLang() })
+		: m.receipt_engine_usage({ used: String(used), limit: String(limit) }, { locale: currentLang() });
+}
+export function receiptEngineTestResult(seconds: string, matched: number, expected: number): string {
+	void _lang;
+	return m.receipt_engine_test_result({ seconds, matched: String(matched), expected: String(expected) }, { locale: currentLang() });
+}
+export function receiptEngineErrorGeneric(code: string): string {
+	void _lang;
+	return m.receipt_engine_error_generic({ code }, { locale: currentLang() });
+}

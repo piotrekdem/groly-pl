@@ -54,6 +54,11 @@ export type ParsedReceiptItem = {
 	 * 'failed' when it does not hold. null when not checked.
 	 */
 	arithmetic?: 'ok' | 'restored' | 'failed' | null;
+	/**
+	 * An engine reading whose amount is neither on the photo (as the OCR read it) nor
+	 * follows from quantity x unit price: shown apart in the preview, to check first.
+	 */
+	unconfirmed?: boolean;
 };
 
 export type ReceiptWarning =

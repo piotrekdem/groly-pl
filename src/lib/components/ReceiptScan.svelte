@@ -446,8 +446,9 @@
 				{@const problems = showProblems ? lineProblems(line) : []}
 				{@const paid = linePaid(line)}
 				{@const status = lineStatus(line)}
-				<li class="scan-line rounded-xl p-3" class:scan-line-ok={status === 'ok'} class:scan-line-low={status === 'check'} class:scan-line-missing={status === 'missing'} data-status={status}>
-					{#if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
+				<li class="scan-line rounded-xl p-3" class:scan-line-ok={status === 'ok'} class:scan-line-low={status === 'check'} class:scan-line-missing={status === 'missing'} class:scan-line-unconfirmed={status === 'unconfirmed'} data-status={status}>
+					{#if status === 'unconfirmed'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)" data-testid="scan-unconfirmed">⚠ {t.shopping_scan_row_unconfirmed}</p>
+					{:else if status === 'missing'}<p class="mb-2 text-xs font-semibold" style="color: var(--color-error)">✕ {t.shopping_scan_row_missing}</p>
 					{:else if status === 'check'}<p class="mb-2 text-xs font-semibold" style="color: #b45309">⚠ {t.shopping_scan_low_confidence}</p>
 					{:else if line.checked}<p class="mb-2 text-xs font-semibold" style="color: #15803d">✓ {t.shopping_scan_row_checked}</p>{/if}
 					{#if status !== 'ok' && line.suggestion && line.suggestion.name !== line.name}
@@ -513,6 +514,7 @@
 	.scan-crop{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--color-outline-variant)}
 	.scan-line-ok{border-left:4px solid #16a34a}
 	.scan-line-low{border-color:#d97706;border-left-width:4px;background:color-mix(in srgb,#d97706 7%,var(--color-surface))}
+	.scan-line-unconfirmed{border-color:var(--color-error);border-left-width:4px;border-style:dashed;background:color-mix(in srgb,var(--color-error) 10%,var(--color-surface))}
 	.scan-line-missing{border-color:var(--color-error);border-left-width:4px;background:color-mix(in srgb,var(--color-error) 6%,var(--color-surface))}
 	.scan-input{width:100%;min-height:44px;border-radius:12px;padding:10px 12px;background:var(--color-surface);color:var(--color-on-surface);border:1px solid var(--color-outline-variant);font:inherit;font-size:14px}
 	.scan-input:focus{outline:2px solid var(--color-primary);outline-offset:1px}
