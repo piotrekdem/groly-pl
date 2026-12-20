@@ -439,3 +439,23 @@ export function receiptEngineErrorGeneric(code: string): string {
 	void _lang;
 	return m.receipt_engine_error_generic({ code }, { locale: currentLang() });
 }
+export function receiptEngineModelDownloading(done: string, total: string): string {
+	void _lang;
+	return m.receipt_engine_model_downloading({ done, total }, { locale: currentLang() });
+}
+export function receiptEngineModelInfo(size: string, ram: string, license: string): string {
+	void _lang;
+	return m.receipt_engine_model_info({ size, ram, license }, { locale: currentLang() });
+}
+export function receiptEngineModelFailed(code: string): string {
+	void _lang;
+	return m.receipt_engine_model_failed({ code }, { locale: currentLang() });
+}
+export function receiptEngineModelFree(size: string): string {
+	void _lang;
+	return m.receipt_engine_model_free({ size }, { locale: currentLang() });
+}
+export function receiptEngineModelDeleteConfirm(name: string): string {
+	void _lang;
+	return m.receipt_engine_model_delete_confirm({ name }, { locale: currentLang() });
+}

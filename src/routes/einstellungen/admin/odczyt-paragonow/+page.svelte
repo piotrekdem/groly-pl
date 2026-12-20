@@ -8,6 +8,7 @@
 	import AppHeader from '#lib/components/AppHeader.svelte';
 	import AppBottomNav from '#lib/components/AppBottomNav.svelte';
 	import EngineCards from '#lib/components/receiptEngine/EngineCards.svelte';
+	import LocalModels from '#lib/components/receiptEngine/LocalModels.svelte';
 	import { t, currentLang, receiptEngineKeySaved, receiptEngineUsage, receiptEngineTestResult, receiptEngineErrorGeneric } from '#lib/i18n.svelte';
 	import { PRESET_URLS, SENDING, errorMessageKey, formFromSettings, settingsBody, type OpenAiPreset, type PublicSettings } from '#lib/receiptEngineForm';
 
@@ -125,6 +126,7 @@
 				<label class="engine-option"><input type="radio" name="engine-process" value="always_on" bind:group={form.localProcessMode} /><span><b>{t.receipt_engine_process_always_on}</b><small>{t.receipt_engine_process_always_on_hint}</small></span></label>
 				<p class="engine-usage" data-testid="engine-local-state">{t.receipt_engine_local_state}: <b>{messages[`receipt_engine_local_state_${local.state}`]}</b></p>
 			</section>
+			<LocalModels bind:value={form.localModel} />
 		{/if}
 
 		{#if form.engine === 'azure'}
